@@ -240,7 +240,8 @@ VIEWS['entregar'] = async (v, q) => {
             <button type="button" class="tile tile-sm ${origen === 'empacado' ? 'on' : ''}" data-o="empacado" ${tot ? '' : 'disabled'}><span class="tile-e">📦</span><span class="tile-t">Ya empacado</span><span class="tile-s">${tot ? `${tot} piezas que regresaron` : 'no hay piezas devueltas'}</span></button>
           </div></div></div>
         <div id="ebody"></div>
-      </div>`;
+      </div>
+      <div class="card" id="bita"></div>`;
     $$('#vchips .ava-pick', v).forEach((b) => b.addEventListener('click', () => { vendId = b.dataset.v; $$('#vchips .ava-pick', v).forEach((x) => x.classList.toggle('on', x === b)); body(); }));
     $$('#orig .tile', v).forEach((b) => b.addEventListener('click', () => { origen = b.dataset.o; $$('#orig .tile', v).forEach((x) => x.classList.toggle('on', x === b)); body(); }));
     $$('[data-atender]', v).forEach((b) => b.addEventListener('click', () => {
@@ -264,6 +265,39 @@ VIEWS['entregar'] = async (v, q) => {
       });
     }));
     body();
+    pintarBita();
+  }
+
+  // Bitácora: qué día se le entregó producto a cada quien, quién lo entregó y quién lo pidió
+  let bitaDef = 'semana';
+  function pintarBita() {
+    const box = $('#bita', v);
+    if (!box) return;
+    box.innerHTML = `<div class="card-head"><h2>📒 Bitácora de entregas</h2></div>
+      <div style="margin-bottom:10px">${rangoHTML(bitaDef, true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']] })}</div>
+      <div id="bita-l"><div class="small muted">Cargando…</div></div>`;
+    const cargar = async (r) => {
+      bitaDef = $('[data-r=sel]', box)?.value || bitaDef;
+      const [movs, atendidas] = await Promise.all([
+        API.rpc('movimientos_lista', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => []),
+        API.rpc('solicitudes_lista', { p_estado: 'atendida' }).catch(() => []),
+      ]);
+      const l = $('#bita-l', box);
+      if (!l) return;
+      const ents = movs.filter((m) => m.tipo === 'retiro' || m.tipo === 'entrega_empacado');
+      // la solicitud que se atendió con esta entrega: mismo vendedor y producto, atendida al momento de entregar
+      const pidio = (m) => atendidas.find((x) => x.vendedor === m.vendedor && String(x.descripcion || '').startsWith(m.sku)
+        && x.atendida_fecha && Math.abs(new Date(x.atendida_fecha) - new Date(m.fecha)) < 15 * 60e3);
+      l.innerHTML = ents.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Día</th><th>Para</th><th>Producto</th><th class="num">Cantidad</th><th>Entregó</th><th>¿Quién lo pidió?</th></tr></thead><tbody>
+        ${ents.map((m) => { const s = pidio(m); const q = m.tipo === 'entrega_empacado' ? `${fnum(Math.abs(+m.piezas || 0))} pz` : cant(Math.abs(+m.cantidad || 0), m.modo);
+          return `<tr><td class="small">${fecha(m.fecha)}</td><td><b>${esc(m.vendedor || '—')}</b></td>
+            <td>${esc(m.tipo === 'entrega_empacado' ? m.descripcion : m.sku)}${m.tipo === 'entrega_empacado' ? ' <span class="badge">empacado</span>' : ''}${m.nota ? `<div class="small muted">📝 ${esc(m.nota)}</div>` : ''}</td>
+            <td class="num">${q}</td><td class="small">${esc(m.usuario || '—')}</td>
+            <td class="small">${s ? `🔔 <b>${esc(s.vendedor)}</b> pidió ${s.piezas} × ${esc(s.descripcion)}<div class="muted">el ${fecha(s.fecha)}</div>` : '<span class="muted">Entrega directa (sin pedido)</span>'}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '<div class="empty">No hubo entregas en este periodo.</div>';
+    };
+    const leer = bindRango(box, cargar);
+    cargar(leer());
   }
 
   function body() {

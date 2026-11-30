@@ -69,7 +69,7 @@ VIEWS['ventas'] = async (v, q) => {
         <span class="ava-sub" data-sub="${x.id}">&nbsp;</span>
         <span class="ava-vender" data-vender>Vender</span>
       </button>`).join('')}</div>` : ''}
-    <div class="ventas-tabs-row">${tabsHTML('ventas', [['vender', 'Vender'], ['pedidos', 'Pedidos'], ['tablero', 'Tablero'], ['inv', 'Inventario'], ...(admin ? [['equipo', 'Equipo']] : [])], q.pend ? 'pedidos' : 'vender')}
+    <div class="ventas-tabs-row">${tabsHTML('ventas', [['vender', 'Vender'], ['pedidos', 'Pedidos'], ['tablero', 'Tablero'], ['inv', 'Inventario'], ['solicitar', 'Solicitar producto'], ...(admin ? [['equipo', 'Equipo']] : [])], q.pend ? 'pedidos' : 'vender')}
       ${admin ? '<button type="button" class="btn btn-rojo" id="btn-exportar" title="Reporte de ventas en PDF para el vendedor">📄 Exportar</button>' : ''}</div>
     <div data-panel="ventas:vender"><div class="ventas-grid">
       <div class="card venta-card" id="nueva"></div>
@@ -78,6 +78,7 @@ VIEWS['ventas'] = async (v, q) => {
     <div data-panel="ventas:pedidos" hidden><div class="card" id="pedidos"></div></div>
     <div data-panel="ventas:tablero" hidden><div id="dash"></div></div>
     <div data-panel="ventas:inv" hidden><div class="card"><div class="card-head"><h2>Inventario</h2><span class="muted small" id="invsum"></span></div><div id="invbody"></div></div></div>
+    <div data-panel="ventas:solicitar" hidden><div class="card" id="solic"></div></div>
     ${admin ? '<div data-panel="ventas:equipo" hidden><div id="desemp"></div><div id="control-paq"></div></div>' : ''}`;
   const irTab = bindTabs(v, 'ventas', { recordar: !q.pend });
   $('#btn-exportar', v)?.addEventListener('click', () => abrirExportar(vendedores, vendId));
@@ -103,7 +104,13 @@ VIEWS['ventas'] = async (v, q) => {
       <div class="card-head"><h2>Nueva venta${admin ? ` · <span class="brand-t">${esc(vend().nombre)}</span>` : ''}</h2>
         ${cart.length ? '<button type="button" class="btn btn-sm" id="vaciar">Empezar de nuevo</button>' : ''}</div>
       ${!hayStock ? `<div class="alert alert-warn">${admin ? `${esc(vend().nombre)} no tiene piezas. Entrégale producto en <a href="#/entregar?v=${vendId}">Producir y entregar</a>.` : 'No tienes piezas para vender. Pide producto en <a href="#/pedir">Pedir producto</a>.'}</div>` : ''}
-      <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Cómo se entrega?</div>
+      <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Para quién es?</div>
+        <div class="row">
+          <label class="field"><span>Nombre del cliente</span><input id="cliente" list="dl-clientes" placeholder="Ej. Tienda Lupita" autocomplete="off"><datalist id="dl-clientes"></datalist></label>
+          <label class="field"><span>Teléfono <i class="muted" id="tel-nota">(opcional)</i></span><input id="telefono" type="tel" inputmode="tel" placeholder="10 dígitos"></label>
+        </div>
+        <div id="cli-rec"></div></div></div>
+      <div class="paso"><div class="paso-n">2</div><div class="paso-b"><div class="paso-t">¿Cómo se entrega?</div>
         <div class="tiles ${tiposEntrega.length === 1 ? 'tiles-1' : 'tiles-3'}" id="tipos">
           ${tiposEntrega.map(([k, e, t, s]) => {
             const lock = k === 'paqueteria' && !puedePaq();
@@ -111,18 +118,14 @@ VIEWS['ventas'] = async (v, q) => {
               <span class="tile-e">${e}</span><span class="tile-t">${t}</span><span class="tile-s">${lock ? `${admin ? 'Actívalo en Usuarios' : 'No habilitado'}` : s}</span></button>`;
           }).join('')}
         </div></div></div>
-      ${tipo === 'paqueteria' ? `<div class="paso paso-mun ${munId ? '' : 'falta'}" id="pasomun"><div class="paso-n">2</div><div class="paso-b"><div class="paso-t">¿A qué municipio va? <span class="muted small" style="font-weight:400">el cliente paga ${money0(perfil.envio_cobro_paqueteria)}; abajo, lo que cobra la paquetería</span></div>
+      ${tipo === 'paqueteria' ? `<div class="paso paso-mun ${munId ? '' : 'falta'}" id="pasomun"><div class="paso-n">3</div><div class="paso-b"><div class="paso-t">¿A qué municipio va? <span class="muted small" style="font-weight:400">el cliente paga ${money0(perfil.envio_cobro_paqueteria)}; abajo, lo que cobra la paquetería</span></div>
         <div class="mun-grid" id="muns">${municipios.length ? municipios.map((m) => `<button type="button" class="mun ${m.id === munId ? 'on' : ''}" data-mun="${m.id}"><span>${esc(m.nombre)}</span><b>${money0(m.precio)}</b></button>`).join('') : '<div class="empty">No hay municipios. El admin los agrega en Precios.</div>'}</div>
       </div></div>` : ''}
-      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 3 : 2}</div><div class="paso-b"><div class="paso-t">¿Qué se lleva? <span class="muted small" style="font-weight:400">${admin ? `stock de ${esc(vend().nombre)}` : 'tu stock'} · toca para agregar</span></div>
+      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 4 : 3}</div><div class="paso-b"><div class="paso-t">¿Qué se lleva? <span class="muted small" style="font-weight:400">${admin ? `stock de ${esc(vend().nombre)}` : 'tu stock'} · toca para agregar</span></div>
         <div class="pk" id="prods">${stockTiles() || '<div class="empty">Sin piezas para vender</div>'}</div>
         <div id="carrito" class="cesta"></div>
       </div></div>
-      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 4 : 3}</div><div class="paso-b"><div class="paso-t">Cliente y pago</div>
-        <div class="row">
-          <label class="field"><span>Nombre del cliente</span><input id="cliente" list="dl-clientes" placeholder="Ej. Tienda Lupita" autocomplete="off"><datalist id="dl-clientes"></datalist></label>
-          <label class="field"><span>Teléfono <i class="muted" id="tel-nota">(opcional)</i></span><input id="telefono" type="tel" inputmode="tel" placeholder="10 dígitos"></label>
-        </div>
+      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 5 : 4}</div><div class="paso-b"><div class="paso-t">Pago</div>
         <div class="tiles tiles-3 ${admin ? 'tiles-4' : ''}" id="metodos" style="margin-top:12px">
           <button type="button" class="tile ${metodo === 'efectivo' ? 'on' : ''}" data-m="efectivo" ${tipo === 'paqueteria' ? 'disabled' : ''}><span class="tile-e">💵</span><span class="tile-t">Efectivo</span><span class="tile-s">${tipo === 'paqueteria' ? 'No aplica en paquetería' : 'Se cobra en mano'}</span></button>
           <button type="button" class="tile ${metodo === 'transferencia' ? 'on' : ''}" data-m="transferencia"><span class="tile-e">🏦</span><span class="tile-t">Transferencia</span><span class="tile-s">Se verifica en el banco</span></button>
@@ -157,7 +160,7 @@ VIEWS['ventas'] = async (v, q) => {
         <details class="ajuste"><summary>Agregar nota</summary><input id="nota" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></details>
       </div></div>
       <div class="cobrar">
-        <div><div class="muted small">Total a cobrar</div><div class="big" id="vtotal">$0</div><div class="small muted" id="vdesg"></div></div>
+        <div class="cob-izq"><div class="cob-lineas" id="vlineas"></div><div class="muted small">Total a cobrar</div><div class="big" id="vtotal">$0</div><div class="small muted" id="vdesg"></div></div>
         <button class="btn btn-primary btn-lg" id="vguardar" type="button">Cobrar</button>
       </div>`;
 
@@ -206,7 +209,62 @@ VIEWS['ventas'] = async (v, q) => {
     $('#ajv', box)?.addEventListener('input', (e) => { ajuste.valor = e.target.value; totales(); });
     $('#vguardar', box).addEventListener('click', cobrar);
     pintarClientes();
+    if ($('#cliente', box)?.value) recomendarCliente($('#cliente', box).value);
     pintarCarrito();
+  }
+
+  // Cliente conocido: lo que pide seguido (para agregarlo con un toque) y, si suele tener descuento, sugerirlo
+  let recN = 0, recCache = null; // historial del año, guardado 1 minuto
+  async function recomendarCliente(nombre) {
+    const box = $('#cli-rec', v);
+    const n = String(nombre || '').trim().toLowerCase();
+    if (!box) return;
+    if (!n) { box.innerHTML = ''; return; }
+    const yo = ++recN, hoy = diaMX();
+    const ventas = recCache && Date.now() - recCache.t < 60e3 ? recCache.v
+      : (recCache = { t: Date.now(), v: await API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -365)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: null, p_pendientes: false }).catch(() => []) }).v;
+    if (yo !== recN) return;
+    const suyas = ventas.filter((x) => !x.anulada && String(x.cliente || '').trim().toLowerCase() === n).sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+    if (!suyas.length) { box.innerHTML = '<div class="small muted" style="margin-top:6px">Cliente nuevo: todavía no hay compras registradas.</div>'; return; }
+    // cada línea vendida → la opción del catálogo (pieza, pack, 3×2)
+    const opDeItem = (it) => {
+      const pz = it.cantidad ? Math.round((+it.piezas - (+it.piezas_gratis || 0)) / +it.cantidad) || 1 : 1;
+      return catalogo.find((o) => o.presentacion_id === it.presentacion_id && o.piezas === (it.promo ? 1 : pz)) || catalogo.find((o) => o.presentacion_id === it.presentacion_id);
+    };
+    const cuenta = new Map();
+    suyas.forEach((x) => (x.items || []).forEach((it) => {
+      const o = opDeItem(it); if (!o) return;
+      const k = o.opcion_id + (it.promo ? 'p' : '');
+      const c = cuenta.get(k) || { o, promo: !!it.promo, veces: 0, cant: 0 };
+      c.veces++; c.cant += +it.cantidad || 1; cuenta.set(k, c);
+    }));
+    const top = [...cuenta.values()].sort((a, b) => b.veces - a.veces || b.cant - a.cant).slice(0, 4);
+    const ult = (suyas[0].items || []).map((it) => ({ o: opDeItem(it), promo: !!it.promo, cant: +it.cantidad || 1 })).filter((x) => x.o);
+    const conDesc = suyas.filter((x) => +x.descuento > 0);
+    const descProm = conDesc.length ? Math.round(conDesc.reduce((t, x) => t + +x.descuento, 0) / conDesc.length) : 0;
+    const sugiereDesc = admin && conDesc.length >= 2 && conDesc.length / suyas.length >= 0.5;
+    const usual = (c) => Math.max(1, Math.round(c.cant / c.veces));
+    box.innerHTML = `<div class="pp-aviso" style="margin-top:10px">
+      <div class="small" style="margin-bottom:8px">🤖 <b>${esc(suyas[0].cliente)}</b> lleva ${suyas.length} ${suyas.length === 1 ? 'compra' : 'compras'} · la última ${fecha(suyas[0].fecha)} (${money0(suyas[0].total)})</div>
+      <div class="small muted" style="margin-bottom:6px">Lo que pide seguido · toca para agregar:</div>
+      <div class="chips" style="margin-bottom:8px">${top.map((c, i) => `<button type="button" class="chip" data-rec="${i}">${usual(c)} × ${esc(c.o.descripcion)}${c.o.piezas > 1 ? ' · ' + esc(c.o.opcion) : ''}${c.promo ? ' 3×2' : ''} <span class="muted">(${c.veces} ${c.veces === 1 ? 'vez' : 'veces'})</span></button>`).join('')}</div>
+      ${ult.length ? `<button type="button" class="btn btn-sm" id="rec-ult">🔁 Repetir su último pedido</button>` : ''}
+      ${sugiereDesc ? `<div class="small" style="margin-top:8px">💸 Suele tener descuento: ${money0(descProm)} en ${conDesc.length} de ${suyas.length} compras. <button type="button" class="btn btn-sm" id="rec-desc">Aplicar ${money0(descProm)}</button></div>` : ''}
+    </div>`;
+    const poner = (lista, el) => {
+      let ok = 0;
+      lista.forEach(({ o, promo, cant }) => { for (let k = 0; k < cant; k++) { const antes = cart.reduce((t, l) => t + l.cantidad, 0); agregar(o.opcion_id, promo, $(`.stk[data-pres="${o.presentacion_id}"]`, v), el.getBoundingClientRect()); if (cart.reduce((t, l) => t + l.cantidad, 0) > antes) ok++; } });
+      if (ok) pintarCarrito();
+    };
+    $$('[data-rec]', box).forEach((b) => b.addEventListener('click', () => { const c = top[+b.dataset.rec]; poner([{ o: c.o, promo: c.promo, cant: usual(c) }], b); }));
+    $('#rec-ult', box)?.addEventListener('click', (e) => poner(ult, e.currentTarget));
+    $('#rec-desc', box)?.addEventListener('click', () => {
+      ajuste.modo = 'desc'; ajuste.valor = String(descProm);
+      const d = $('details.ajuste', v); if (d) d.open = true;
+      const inp = $('#ajv', v); if (inp) inp.value = descProm;
+      $$('#ajm button', v).forEach((x) => x.classList.toggle('on', x.dataset.a === 'desc'));
+      totales(); toast(`Descuento de ${money0(descProm)} aplicado`);
+    });
   }
 
   function pintarClientes() {
@@ -215,6 +273,7 @@ VIEWS['ventas'] = async (v, q) => {
     const ci = $('#cliente', v);
     if (ci && !ci.dataset.b) {
       ci.dataset.b = 1;
+      ci.addEventListener('change', () => recomendarCliente(ci.value));
       ci.addEventListener('change', () => {
         const c = clientes.find((x) => x.nombre.toLowerCase() === ci.value.trim().toLowerCase());
         if (c?.telefono && !$('#telefono', v).value) $('#telefono', v).value = c.telefono;
@@ -396,6 +455,16 @@ VIEWS['ventas'] = async (v, q) => {
       l.cantidad--; if (l.cantidad <= 0) cart.splice(+b.dataset.i, 1);
       FX.tap(); refrescarOps(); pintarCarrito();
     }));
+    // en la barra de abajo: lo que se lleva, con ✕ para quitarlo de la venta
+    const bl = $('#vlineas', v);
+    if (bl) {
+      bl.innerHTML = cart.map((l, i) => {
+        const o = opDe(l.opcion_id);
+        return `<span class="cob-l"><b>${l.cantidad}×</b> ${esc(o.descripcion)}${o.piezas > 1 ? ' · ' + esc(o.opcion) : ''}${l.promo ? ' 3×2' : ''} <span class="muted">${money0(subLinea(l))}</span>
+          <button type="button" data-quitar="${i}" aria-label="Quitar ${esc(o.descripcion)} de la venta" title="Quitar de la venta">✕</button></span>`;
+      }).join('');
+      $$('[data-quitar]', bl).forEach((b) => b.addEventListener('click', () => { cart.splice(+b.dataset.quitar, 1); FX.tap(); refrescarOps(); pintarCarrito(); }));
+    }
     totales();
   }
   function totales() {
@@ -689,6 +758,77 @@ VIEWS['ventas'] = async (v, q) => {
   }
 
   let cargaN = 0;
+  /* ---------- solicitar producto: recomendaciones de restock ----------
+     Con las ventas de las últimas 4 semanas: cuánto vende de cada presentación entre semana (lun–jue) y en fin de
+     semana (vie–dom, cuando más se vende), para cuántos días le alcanza lo que trae y cuánto conviene pedir para
+     cubrir los próximos 7 días (con 20 % de colchón y descontando lo que ya pidió). */
+  async function pintarSolicitar(yo) {
+    const box = $('#solic', v);
+    if (!box) return;
+    const id = vendId, hoy = diaMX(), VENT = 28;
+    const [ventas, pend] = await Promise.all([
+      API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -VENT)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: admin ? id : null, p_pendientes: false }).catch(() => []),
+      API.rpc('solicitudes_lista').catch(() => []),
+    ]);
+    if (yo !== cargaN || id !== vendId) return;
+    const dow = (d) => new Date(d + 'T12:00:00Z').getUTCDay();          // 0 domingo … 6 sábado
+    const esFinde = (d) => [5, 6, 0].includes(dow(d));
+    let nFinde = 0, nSemana = 0;
+    for (let i = 1; i <= VENT; i++) (esFinde(masDias(hoy, -i)) ? nFinde++ : nSemana++);
+    const vtasDe = {}; // presentacion_id -> { finde, semana }
+    ventas.filter((x) => !x.anulada && diaMX(x.fecha) < hoy).forEach((x) => (x.items || []).forEach((it) => {
+      const g = vtasDe[it.presentacion_id] ||= { finde: 0, semana: 0 };
+      g[esFinde(diaMX(x.fecha)) ? 'finde' : 'semana'] += +it.piezas || 0;
+    }));
+    const pedidas = {};
+    pend.filter((x) => x.vendedor_id === id).forEach((x) => { pedidas[x.presentacion_id] = (pedidas[x.presentacion_id] || 0) + x.piezas; });
+    const tiene = {}; inv.forEach((i) => { tiene[i.presentacion_id] = +i.piezas || 0; });
+    const pres = [...new Map(catalogo.map((o) => [o.presentacion_id, o])).values()];
+    const prox = Array.from({ length: 7 }, (_, i) => masDias(hoy, i));
+    const filas = pres.map((o) => {
+      const vtas = vtasDe[o.presentacion_id] || { finde: 0, semana: 0 };
+      const rf = nFinde ? vtas.finde / nFinde : 0, rs = nSemana ? vtas.semana / nSemana : 0;
+      const q = tiene[o.presentacion_id] || 0, ya = pedidas[o.presentacion_id] || 0;
+      const nec7 = prox.reduce((t, d) => t + (esFinde(d) ? rf : rs), 0);
+      let alcanza = 0, resto = q;
+      if (rf + rs > 0) { while (alcanza < 30) { const d = masDias(hoy, alcanza); const r = esFinde(d) ? rf : rs; if (resto < r) break; resto -= r; alcanza++; } }
+      const pedir = Math.max(0, Math.ceil(nec7 * 1.2 - q - ya));
+      const finde = prox.slice(0, Math.max(alcanza, 1)).some(esFinde) || prox.slice(0, 3).some(esFinde);
+      const urg = !(rf + rs) ? 9 : alcanza < 2 ? 0 : alcanza < 4 ? 1 : pedir > 0 ? 2 : 3;
+      return { o, q, ya, rf, rs, nec7, alcanza, pedir, urg, finde };
+    }).filter((f) => f.rf + f.rs > 0 || f.q > 0).sort((a, b) => a.urg - b.urg || b.pedir - a.pedir);
+    const d0 = dow(hoy), diasF = [5, 6, 0].includes(d0) ? 0 : (5 - d0 + 7) % 7;
+    const intro = diasF === 0 ? '🔥 <b>Es fin de semana</b>: es cuando más se vende. Revisa que no te falte nada para hoy y mañana.'
+      : diasF <= 2 ? `📅 <b>En ${diasF === 1 ? '1 día' : `${diasF} días`} empieza el fin de semana</b> (vie–dom), cuando más se vende. Buen momento para pedir.`
+      : '📅 Entre semana se vende menos: pide con calma lo que te falte para el próximo fin de semana.';
+    const urgTxt = (f) => !(f.rf + f.rs) ? '<span class="muted">sin ventas recientes</span>'
+      : f.alcanza >= 30 ? '<span style="color:var(--ok)">más de un mes</span>'
+      : `<span style="color:${f.urg === 0 ? 'var(--err)' : f.urg === 1 ? 'var(--warn)' : 'inherit'}">${f.alcanza === 0 ? 'se acaba hoy' : f.alcanza === 1 ? '1 día' : `${f.alcanza} días`}</span>`;
+    const quien = admin ? esc(vend().nombre) : 'tú';
+    const puedePedir = !admin || ME?.rol === 'vendedor';
+    const accion = (f) => !f.pedir ? '<span class="small muted">✓ Bien</span>'
+      : puedePedir ? `<button type="button" class="btn btn-sm btn-primary" data-sol="${f.o.presentacion_id}" data-pz="${f.pedir}">Pedir ${f.pedir}</button>`
+      : `<a class="btn btn-sm btn-primary" href="#/entregar?v=${id}&sku=${encodeURIComponent(f.o.sku)}">Entregar ${f.pedir}</a>`;
+    const recs = filas.filter((f) => f.pedir > 0);
+    box.innerHTML = `<div class="card-head"><h2>📦 Solicitar producto</h2>${puedePedir ? '<a class="btn btn-sm" href="#/pedir">Pedido a mano</a>' : ''}</div>
+      <div class="pp-aviso" style="margin-bottom:12px">${intro}</div>
+      ${recs.length ? `<div class="small" style="margin-bottom:10px">🤖 <b>Recomendación para ${quien}:</b> ${recs.slice(0, 4).map((f) => `<b>${f.pedir} × ${esc(f.o.descripcion)}</b>`).join(', ')}${recs.length > 4 ? ` y ${recs.length - 4} más` : ''}. Alcanza para cubrir los próximos 7 días.</div>`
+        : '<div class="small" style="margin-bottom:10px">✓ Con lo que trae y lo que ya pidió, le alcanza para los próximos 7 días.</div>'}
+      ${filas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Producto</th><th class="num">Le quedan</th><th class="num">Vende al día</th><th>Le alcanza</th><th class="num">Sugerido</th><th></th></tr></thead><tbody>
+        ${filas.map((f) => `<tr><td><b>${esc(f.o.descripcion)}</b>${f.ya ? `<div class="small muted">ya pidió ${f.ya}</div>` : ''}</td>
+          <td class="num">${f.q}</td>
+          <td class="num small">${fnum(f.rs, 1)} entre semana<br><b>${fnum(f.rf, 1)} vie–dom</b></td>
+          <td>${urgTxt(f)}</td><td class="num"><b>${f.pedir || '—'}</b></td><td class="actions">${accion(f)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<div class="empty">Todavía no hay ventas para calcular recomendaciones.</div>'}
+      <div class="small muted" style="margin-top:8px">Se calcula con las ventas de las últimas 4 semanas, separando lun–jue de vie–dom, más 20 % de colchón.</div>`;
+    $$('[data-sol]', box).forEach((b) => b.addEventListener('click', async () => {
+      await run(b, async () => {
+        await API.rpc('crear_solicitud', { p_presentacion: +b.dataset.sol, p_piezas: +b.dataset.pz, p_nota: 'Recomendado por la app' });
+        FX.exito(); toast('Solicitud enviada a producción'); pintarSolicitar(cargaN);
+      });
+    }));
+  }
+
   async function cargarTodo() {
     const yo = ++cargaN, id = vendId;
     const r = leer();
@@ -706,6 +846,7 @@ VIEWS['ventas'] = async (v, q) => {
     pintarDesemp(r);
     if (admin) pintarControlPaquetes($('#control-paq', v), r, { vigente: () => yo === cargaN }).catch((e) => console.error(e));
     pintarInventario();
+    pintarSolicitar(yo).catch((e) => console.error(e));
     tableroVendedor($('#dash', v), { vendId, r, p: panel.find((x) => x.vendedor_id === vendId), inv, admin, recargar: cargarTodo, vigente: () => yo === cargaN }).catch((e) => console.error(e));
     await pintarPedidos(r);
   }

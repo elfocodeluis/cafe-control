@@ -555,6 +555,12 @@ details[open] > :not(summary) { animation: panelIn .35s var(--ease); }
   background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--border);
 }
 @media (max-width: 1023px) { .cobrar { bottom: calc(70px + env(safe-area-inset-bottom)); } }
+.cobrar .cob-izq { min-width: 0; flex: 1; }
+.cob-lineas { display: flex; flex-wrap: wrap; gap: 6px; max-height: 76px; overflow-y: auto; margin-bottom: 6px; }
+.cob-lineas:empty { display: none; }
+.cob-l { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: var(--r-pill, 999px); background: var(--surface-2); border: 1px solid var(--border); font-size: 13px; }
+.cob-l button { border: 0; background: transparent; color: var(--err, #c0392b); font-size: 14px; line-height: 1; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
+.cob-l button:hover { background: var(--surface-3); }
 .cobrar .big { font-size: 32px; font-weight: 750; font-variant-numeric: tabular-nums; display: inline-block; letter-spacing: -.03em; }
 .seg-alert { text-align: center; }
 .seg-alert ul { text-align: left; margin: 10px 0; }

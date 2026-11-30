@@ -6,7 +6,7 @@ const catGasto = (k) => CATS_GASTO.find((c) => c[0] === k) || ['otros', '🧾', 
 const TIPO_DIN = { venta: 'Venta', reverso: 'Reverso', pago_comision: 'Comisión', pago_envio: 'Pago a paquetería', gasto: 'Gasto', ingreso: 'Ingreso', deposito: 'Depósito', retiro: 'Retiro', ajuste: 'Ajuste', entrega: 'Efectivo recibido', pago_proveedor: 'Pago a proveedor', compra: 'Compra', extra: '🎁 Extra / propina (del vendedor)' };
 const tipoDin = (m) => m.tipo === 'venta' ? (m.cuenta === 'banco' ? '🔁 Transferencia de venta' : 'Venta en efectivo')
   : m.tipo === 'pago_comision' ? (m.venta_id ? 'Comisión (se la quedó)' : m.cuenta === 'caja' ? 'Comisión/extras tomados de su efectivo' : 'Comisión/extras pagados del banco')
-  : m.tipo === 'deposito' ? (m.cuenta === 'banco' ? '🏧 Depósito de efectivo' : 'Retiro de caja → banco')
+  : m.tipo === 'deposito' ? (/transfiri/i.test(m.concepto || '') ? (m.cuenta === 'banco' ? '📲 Transferencia de su efectivo' : 'Efectivo transferido → banco') : m.cuenta === 'banco' ? '🏧 Depósito de efectivo' : 'Retiro de caja → banco')
   : m.tipo === 'retiro' && RET_CAT[m.categoria] ? RET_CAT[m.categoria] : (TIPO_DIN[m.tipo] || m.tipo);
 const RET_CAT = { prestamo: '🤝 Préstamo a admin', sueldo: '💼 Sueldo de admin', otro: '🏦 Retiro de admin', devolucion: '↩️ Devolución de préstamo' };
 
@@ -631,7 +631,7 @@ VIEWS['caja'] = async (v, q) => {
 
 
   const TIT = {
-    deposito: ['🏧 Depósito de efectivo', 'El vendedor lleva al banco el efectivo de sus ventas (retiro de su caja). No es una venta: queda registrado quién lo depositó.'],
+    deposito: ['🏧 Efectivo al banco', 'El vendedor manda al banco el efectivo de sus ventas: lo deposita o lo transfiere desde su cuenta (sale de su caja). No es una venta: queda registrado quién y cómo.'],
     pago_comision: ['🎁 Pagar comisión y extras', 'Comisiones de ventas por transferencia y extras (propinas que el cliente transfirió de más). Ese dinero cayó al banco: se paga del banco, del efectivo que trae el vendedor o del efectivo de otro vendedor (p. ej. Rola le paga a Padawan).'],
     pago_envio: ['📦 Pagar a la paquetería', 'Lo que se le debe a la paquetería por los envíos ya cobrados.'],
     gasto: ['🧾 Registrar gasto', 'Dinero que sale para operar: gasolina, bolsas, empaque, taxis…'],
@@ -853,7 +853,8 @@ VIEWS['caja'] = async (v, q) => {
     };
     modal(`<h2>${tit}</h2><div class="muted">${desc}</div>
       <form id="fdin">
-        ${tipo === 'deposito' ? `<div class="field"><span>¿Quién depositó?</span>${pickVend(vs, (x) => `trae ${money0(x.en_poder)}`)}</div>` : ''}
+        ${tipo === 'deposito' ? `<div class="field"><span>¿Quién lo mandó al banco?</span>${pickVend(vs, (x) => `trae ${money0(x.en_poder)}`)}</div>
+          <div class="field"><span>¿Cómo llegó al banco?</span><div class="seg" id="dmet"><button type="button" class="${pre.metodo === 'transferencia' ? '' : 'on'}" data-m="deposito">🏧 Depósito</button><button type="button" class="${pre.metodo === 'transferencia' ? 'on' : ''}" data-m="transferencia">📲 Transferencia</button></div></div>` : ''}
         ${tipo === 'pago_comision' ? `<div class="field"><span>¿A quién?</span>${pickVend(conPend, (x) => `se le deben ${money0(x.comision_pendiente)}`)}</div>` : ''}
         ${tipo === 'pago_proveedor' ? `<label class="field"><span>¿A quién le abonas?</span><select name="deuda">${cuentas.some((c) => c.n > 1) ? `<optgroup label="Toda la cuenta">${cuentas.filter((c) => c.n > 1).map((c) => `<option value="p:${esc(c.k)}" ${'p:' + c.k === deuda ? 'selected' : ''}>${esc(c.nombre)} · toda la cuenta (${c.n} compras) — se le debe ${money0(c.saldo)}</option>`).join('')}</optgroup><optgroup label="Una compra">` : ''}${abiertas.map((x) => `<option value="${x.id}" ${!esCuenta(deuda) && x.id === +deuda ? 'selected' : ''}>${esc(x.proveedor)} · ${esc(x.concepto)} — resta ${money0(x.saldo)}</option>`).join('')}${cuentas.some((c) => c.n > 1) ? '</optgroup>' : ''}</select></label>
           <div class="small muted" id="dcuenta" ${esCuenta(deuda) ? '' : 'hidden'} style="margin:-4px 0 10px">El abono se reparte solo entre sus compras, de la más vieja a la más nueva.</div>` : ''}
@@ -899,6 +900,8 @@ VIEWS['caja'] = async (v, q) => {
     };
     bindOrigen();
     f.m.addEventListener('input', pintaMix);
+    let metodoDep = pre.metodo === 'transferencia' ? 'transferencia' : 'deposito';
+    $$('#dmet button', dlg).forEach((x) => x.addEventListener('click', () => { metodoDep = x.dataset.m; $$('#dmet button', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     $$('#dcat .chip', dlg).forEach((x) => x.addEventListener('click', () => { cat = x.dataset.k; $$('#dcat .chip', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     $$('#dvend .pick', dlg).forEach((x) => x.addEventListener('click', () => {
       vend = x.dataset.v; $$('#dvend .pick', dlg).forEach((y) => y.classList.toggle('on', y === x));
@@ -929,7 +932,8 @@ VIEWS['caja'] = async (v, q) => {
           load(); recargarHist();
           return;
         }
-        await API.rpc('registrar_dinero', { p_tipo: tipo, p_cuenta: esMix ? 'mixto' : enCaja ? 'caja' : 'banco', p_monto: +f.m.value, p_concepto: f.c.value,
+        const concDep = tipo === 'deposito' && !f.c.value.trim() && metodoDep === 'transferencia' ? `${vx(vend)?.nombre || ''} transfirió su efectivo al banco` : f.c.value;
+        await API.rpc('registrar_dinero', { p_tipo: tipo, p_cuenta: esMix ? 'mixto' : enCaja ? 'caja' : 'banco', p_monto: +f.m.value, p_concepto: concDep,
           p_vendedor: tipo === 'pago_comision' ? vend : esMix ? mixVend : enCaja ? origen : null, p_categoria: tipo === 'gasto' ? cat : null, p_deuda: tipo === 'pago_proveedor' ? +deuda : null,
           p_beneficiario: tipo === 'gasto' ? (f.b.value.trim() || null) : null, p_efectivo: esMix ? mix.ef : null });
         dlg.close();
@@ -959,5 +963,5 @@ VIEWS['caja'] = async (v, q) => {
   // al revertir un gasto desde el panel, se recalculan los saldos
   const onRev = () => { if (!document.body.contains(v)) return document.removeEventListener('gasto-revertido', onRev); load(); recargarHist(); };
   document.addEventListener('gasto-revertido', onRev);
-  if (q.op && TIT[q.op]) formDinero(q.op, { vendedor: q.v, origen: q.o });
+  if (q.op && TIT[q.op]) formDinero(q.op, { vendedor: q.v, origen: q.o, metodo: q.m });
 };

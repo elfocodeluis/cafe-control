@@ -248,7 +248,7 @@ VIEWS['boveda'] = async (v) => {
     $('#bv-ef', v).innerHTML = `<div class="bv-ef-h"><div><span class="bv-l">Efectivo con vendedores</span><b class="bv-ef-n">${cuenta(caja)}</b></div>
         <span class="small muted">No se guarda en oficina: cada vendedor lo trae hasta que lo deposita al banco.</span></div>
       ${vs.length ? `<div class="holders">${vs.map((x) => `<div class="holder"><span class="mini-ava">${avatar(x)}</span><span>${esc(x.nombre)}${+x.depositado ? `<small class="muted"> · depositó ${money0(x.depositado)} hoy</small>` : ''}</span><b>${money0(x.en_poder)}</b>
-        ${+x.en_poder > 0 ? `<a class="btn btn-sm btn-primary" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}">🏧 Depositó</a>` : '<span class="small muted">✓</span>'}</div>`).join('')}
+        ${+x.en_poder > 0 ? `<a class="btn btn-sm btn-primary" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}">🏧 Depositó</a><a class="btn btn-sm" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}&m=transferencia">📲 Transfirió</a>` : '<span class="small muted">✓</span>'}</div>`).join('')}
         ${Math.abs(resto) > 0.5 ? `<div class="holder"><span class="mini-ava">?</span><span>Sin vendedor activo<small class="muted"> · efectivo de alguien que ya no vende o sin asignar</small></span><b>${money0(resto)}</b><span></span></div>` : ''}</div>`
         : '<div class="empty">No hay vendedores activos</div>'}
       ${(t?.movimientos || []).some((m) => m.cuenta === 'caja') ? `<details class="cb-box bv-ef-movs"><summary>💵 Movimientos del efectivo de hoy</summary>
