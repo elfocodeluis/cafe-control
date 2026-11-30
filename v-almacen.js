@@ -49,6 +49,7 @@ VIEWS['almacen'] = async (v) => {
         <span class="ac-bars"><i class="ac-p" style="width:${(c.pub / maxCat) * 100}%"></i><i class="ac-c" style="width:${(c.costo / maxCat) * 100}%"></i></span>
         <span class="ac-v"><b>${money0(c.pub)}</b><small>costo ${money0(c.costo)}</small></span></div>`).join('')}
     </div>` : ''}
+    <div id="invv"></div>
     ${cats.map((c) => `<section class="alm-sec">
       <div class="alm-sec-h"><h2>${EMO_CAT[c.k] || '📦'} ${esc(CAT[c.k] || c.k)}</h2>${adm ? `<span class="small muted">costo <b>${money0(c.costo)}</b> · público <b>${money0(c.pub)}</b></span>` : ''}</div>
       <div class="prod-grid">${c.items.map((p) => {
@@ -73,6 +74,34 @@ VIEWS['almacen'] = async (v) => {
       <div class="chips">${alm.empacado.map((e) => `<span class="chip chip-static"><b>${e.piezas}</b> × ${esc(e.descripcion)}</span>`).join('')}</div></div>` : ''}
 `;
 
+  // Lo que trae cada vendedor, sumado por producto: el peso total de todas sus presentaciones (o las piezas)
+  (async () => {
+    const box = $('#invv', v);
+    if (!box || !alm.vendedores.length) return;
+    const invs = await Promise.all(alm.vendedores.map((x) => API.rpc('inventario_de', { p_vendedor: x.id }).catch(() => [])));
+    if (!document.body.contains(box)) return;
+    const presG = {}; // gramos de cada presentación, del catálogo (los mismos que usa el almacén)
+    alm.productos.forEach((p) => p.presentaciones.forEach((pr) => { presG[pr.id] = { g: +pr.gramos || 0, modo: p.modo, orden: p.orden, cat: p.categoria }; }));
+    const filas = new Map(); // sku -> { sku, nombre, modo, cat, orden, por: { vendId: { t, det: [] } }, total }
+    alm.vendedores.forEach((vd, i) => (invs[i] || []).filter((it) => +it.piezas > 0).forEach((it) => {
+      const pg = presG[it.presentacion_id] || { g: 0, modo: 'piezas', orden: 999, cat: it.categoria };
+      const modo = pg.modo === 'gramos' && pg.g > 0 ? 'gramos' : 'piezas';
+      let f = filas.get(it.sku);
+      if (!f) filas.set(it.sku, f = { sku: it.sku, nombre: it.producto, modo, cat: it.categoria || pg.cat, orden: pg.orden ?? 999, por: {}, total: 0 });
+      const c = f.por[vd.id] ||= { t: 0, det: [] };
+      const q = modo === 'gramos' ? +it.piezas * pg.g : +it.piezas;
+      c.t += q; f.total += q;
+      c.det.push(`${fnum(it.piezas)}×${esc(it.presentacion)}`);
+    }));
+    const lista = [...filas.values()].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999) || a.sku.localeCompare(b.sku));
+    if (!lista.length) { box.innerHTML = '<div class="card"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2></div><div class="small muted">Ningún vendedor trae producto ahora.</div></div>'; return; }
+    box.innerHTML = `<div class="card"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2><a class="btn btn-sm" href="#/vendedores">Ver detalle</a></div>
+      <div class="small muted" style="margin-bottom:10px">Todas las presentaciones de cada producto, sumadas: el café en peso total y lo demás en piezas.</div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Producto</th>${alm.vendedores.map((x) => `<th class="num">${esc(x.nombre)}</th>`).join('')}<th class="num">Total</th></tr></thead>
+      <tbody>${lista.map((f) => `<tr><td>${CAT_ICO[f.cat] || '📦'} <b>${esc(f.sku)}</b></td>
+        ${alm.vendedores.map((x) => { const c = f.por[x.id]; return `<td class="num">${c ? `<b>${cant(c.t, f.modo)}</b><div class="small muted">${c.det.join(' · ')}</div>` : '<span class="muted">—</span>'}</td>`; }).join('')}
+        <td class="num"><b>${cant(f.total, f.modo)}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+  })();
   const TIPOS = { entrada: ['Entrada', 'b-ok'], ajuste: ['Ajuste', 'b-warn'], retiro: ['A producción', 'b-info'], merma: ['Merma', 'b-err'], devolucion: ['Devolución', 'b-brand'], entrega_empacado: ['Entrega empacado', 'b-info'] };
   let movN = 0;
   const loadMovs = async (r) => {

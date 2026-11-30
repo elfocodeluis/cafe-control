@@ -24,6 +24,7 @@ VIEWS['ventas'] = async (v, q) => {
   if (!vendedores.some((x) => x.id === vendId)) vendId = (vendedores.find((x) => x.id === ME.id) || vendedores[0]).id;
   let verTodos = !!q.pend;
   let soloPend = !!q.pend;
+  const filtroPed = { tipo: '', peso: '', valor: '' };
   let promoHoy = perfil.dia_promo;
   const vend = () => vendedores.find((x) => x.id === vendId);
 
@@ -101,7 +102,7 @@ VIEWS['ventas'] = async (v, q) => {
     box.innerHTML = `
       <div class="card-head"><h2>Nueva venta${admin ? ` · <span class="brand-t">${esc(vend().nombre)}</span>` : ''}</h2>
         ${cart.length ? '<button type="button" class="btn btn-sm" id="vaciar">Empezar de nuevo</button>' : ''}</div>
-      ${!hayStock ? `<div class="alert alert-warn">${admin ? `${esc(vend().nombre)} no tiene piezas. Entrégale producto en <a href="#/entregar?v=${vendId}">Producir y entregar</a>.` : 'No tienes piezas para vender. Pide producto en "Pedir producto".'}</div>` : ''}
+      ${!hayStock ? `<div class="alert alert-warn">${admin ? `${esc(vend().nombre)} no tiene piezas. Entrégale producto en <a href="#/entregar?v=${vendId}">Producir y entregar</a>.` : 'No tienes piezas para vender. Pide producto en <a href="#/pedir">Pedir producto</a>.'}</div>` : ''}
       <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Cómo se entrega?</div>
         <div class="tiles ${tiposEntrega.length === 1 ? 'tiles-1' : 'tiles-3'}" id="tipos">
           ${tiposEntrega.map(([k, e, t, s]) => {
@@ -543,22 +544,54 @@ VIEWS['ventas'] = async (v, q) => {
   }
 
   /* ---------- pedidos ---------- */
+  // filtros de pedidos: tipo de producto, peso total y valor
+  const PF_PESO = [[0, 14.5, 'Hasta 14 g'], [14.5, 28.5, '15 a 28 g'], [28.5, 50, '29 a 49 g'], [50, 125.5, '50 a 125 g'], [125.5, 500.5, '126 a 500 g'], [500.5, 1e9, 'Más de 500 g']];
+  const PF_VALOR = [...Array.from({ length: 10 }, (_, i) => [i * 100, (i + 1) * 100, `$${fnum(i * 100)} a $${fnum((i + 1) * 100)}`]),
+    [1000, 1500, '$1,000 a $1,500'], [1500, 2000, '$1,500 a $2,000'], [2000, 3000, '$2,000 a $3,000'], [3000, 1e12, 'Más de $3,000']];
+  const gramosTxt = (t) => {
+    t = String(t || '').toLowerCase().replace(',', '.');
+    if (/medio\s*kilo|½\s*kg/.test(t)) return 500;
+    const promo = t.match(/(\d+)\s*[×x]\s*\d+\s*de\s*(\d+(?:\.\d+)?)\s*g\b/);
+    if (promo) return +promo[1] * +promo[2];
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(kg|kilo|g)\b/);
+    return m ? +m[1] * (m[2] === 'g' ? 1 : 1000) : 0;
+  };
+  const pfInfo = (x) => {
+    const cats = new Set(), skus = new Set(); let g = 0;
+    (x.items || []).forEach((it) => {
+      const o = catalogo.find((c) => c.presentacion_id === it.presentacion_id);
+      if (o) { cats.add(o.categoria); skus.add(o.sku); }
+      const gp = gramosTxt(o ? o.presentacion : it.descripcion) || gramosTxt(it.descripcion);
+      g += gp * (+it.piezas || 0);
+    });
+    return { cats: [...cats], skus: [...skus], g };
+  };
   async function pintarPedidos(r) {
     const box = $('#pedidos', v);
     const ventas = await API.rpc('ventas_de', { p_desde: r.desde, p_hasta: r.hasta, p_vendedor: admin && !verTodos ? vendId : null, p_pendientes: soloPend });
     const t = totalesVentas(ventas);
+    const pfDe = {}; ventas.forEach((x) => { pfDe[x.id] = pfInfo(x); });
+    const pfCats = [...new Set(Object.values(pfDe).flatMap((i) => i.cats))];
+    const pfSkus = [...new Set(Object.values(pfDe).flatMap((i) => i.skus))].sort();
     const tb = $('[data-tab="pedidos"]', v);
     if (tb) tb.innerHTML = `Pedidos${t.num ? ` <span class="tab-n">${t.num}</span>` : ''}`;
     box.innerHTML = `<div class="card-head"><h2>Pedidos <span class="muted small">${soloPend ? 'por verificar' : esc(r.etiqueta)}</span></h2>
       <div class="inline">${admin ? `<div class="seg seg-sm" id="ptodos"><button type="button" data-t="0" class="${verTodos ? '' : 'on'}">De ${esc(vend().nombre)}</button><button type="button" data-t="1" class="${verTodos ? 'on' : ''}">Todos</button></div>
         <label class="chk small"><input type="checkbox" id="ppend" ${soloPend ? 'checked' : ''}> Solo por verificar</label>` : ''}
         <input id="pbus" type="search" placeholder="Buscar cliente o folio" style="width:190px;min-height:34px;padding:6px 10px"></div></div>
+      ${ventas.length ? `<div class="inline ped-filtros" style="gap:8px;margin:0 0 10px;flex-wrap:wrap">
+        <select id="pf-tipo" style="min-height:34px;padding:4px 8px"><option value="">Todos los productos</option>
+          <optgroup label="Por tipo">${pfCats.map((k) => `<option value="c:${k}" ${filtroPed.tipo === 'c:' + k ? 'selected' : ''}>${CAT_ICO[k] || '📦'} ${esc(CAT[k] || k)}</option>`).join('')}</optgroup>
+          <optgroup label="Por producto">${pfSkus.map((k) => `<option value="s:${esc(k)}" ${filtroPed.tipo === 's:' + k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</optgroup></select>
+        <select id="pf-peso" style="min-height:34px;padding:4px 8px"><option value="">Cualquier peso</option>${PF_PESO.map(([a, b, t], i) => `<option value="${i}" ${filtroPed.peso === String(i) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <select id="pf-valor" style="min-height:34px;padding:4px 8px"><option value="">Cualquier valor</option>${PF_VALOR.map(([a, b, t], i) => `<option value="${i}" ${filtroPed.valor === String(i) ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <span class="small muted" id="pf-res"></span></div>` : ''}
       ${ventas.length ? `<div class="ped-tot small muted">${t.num} pedidos · <b>${money(t.total)}</b> · efectivo ${money0(t.efectivo)} · transferencia ${money0(t.transferencia)}${t.extra ? ` · <span class="badge b-extra">🎁 ${money0(t.extra)} de extras en ${t.extraNum} ${t.extraNum === 1 ? 'venta' : 'ventas'}</span>` : ''}${t.pendiente ? ` · <span style="color:var(--warn)">${money0(t.pendiente)} por verificar</span>` : ''}</div>
       <div class="tbl-wrap"><table class="tbl ped"><thead><tr><th>Hora</th><th>Folio</th><th>Cliente</th><th>Producto</th><th class="num">Pz</th><th class="num">Total</th><th>Pago</th><th>Entrega</th><th></th></tr></thead><tbody>
       ${ventas.map((x) => {
         const pz = (x.items || []).reduce((s, i) => s + i.piezas, 0);
         const esTr = pagoTr(x) > 0;
-        return `<tr class="${x.anulada ? 'anul' : ''}${+x.extra && !x.anulada ? ' con-extra' : ''}" data-busca="${esc((x.cliente + ' ' + folio(x.id) + ' ' + (x.telefono || '')).toLowerCase())}">
+        return `<tr class="${x.anulada ? 'anul' : ''}${+x.extra && !x.anulada ? ' con-extra' : ''}" data-busca="${esc((x.cliente + ' ' + folio(x.id) + ' ' + (x.telefono || '')).toLowerCase())}" data-id="${x.id}">
           <td class="small">${r.hoy ? hora(x.fecha) : fecha(x.fecha)}</td>
           <td><button type="button" class="link" data-ver="${x.id}">${folio(x.id)}</button></td>
           <td><b>${esc(x.cliente)}</b>${x.canal === 'revendedor' ? ' <span class="badge b-info">Revendedor</span>' : ''}${x.telefono ? `<div class="small muted">${esc(x.telefono)}</div>` : ''}${verTodos && admin ? `<div class="small muted">${esc(x.vendedor)}</div>` : ''}</td>
@@ -574,7 +607,25 @@ VIEWS['ventas'] = async (v, q) => {
       }).join('')}</tbody></table></div>` : `<div class="empty">${soloPend ? 'No hay transferencias por verificar 🎉' : 'Aún no hay pedidos en este periodo'}</div>`}`;
     $$('#ptodos button', box).forEach((b) => b.addEventListener('click', () => { verTodos = b.dataset.t === '1'; pintarPedidos(leer()); }));
     $('#ppend', box)?.addEventListener('change', (e) => { soloPend = e.target.checked; if (soloPend) verTodos = true; pintarPedidos(leer()); });
-    $('#pbus', box).addEventListener('input', (e) => { const s = e.target.value.trim().toLowerCase(); $$('tbody tr', box).forEach((tr) => tr.classList.toggle('hidden', s && !tr.dataset.busca.includes(s))); });
+    const aplicarPed = () => {
+      const s = ($('#pbus', box)?.value || '').trim().toLowerCase();
+      const pe = filtroPed.peso !== '' ? PF_PESO[+filtroPed.peso] : null, va = filtroPed.valor !== '' ? PF_VALOR[+filtroPed.valor] : null;
+      let n = 0, tot = 0;
+      $$('tbody tr', box).forEach((tr) => {
+        const x = ventas.find((y) => y.id === +tr.dataset.id), i = pfDe[+tr.dataset.id];
+        let ok = !s || tr.dataset.busca.includes(s);
+        if (ok && filtroPed.tipo) ok = filtroPed.tipo.startsWith('c:') ? i.cats.includes(filtroPed.tipo.slice(2)) : i.skus.includes(filtroPed.tipo.slice(2));
+        if (ok && pe) ok = i.g > 0 && i.g >= pe[0] && i.g < pe[1]; // solo ventas con producto en gramos
+        if (ok && va) ok = +x.total >= va[0] && +x.total < va[1];
+        tr.classList.toggle('hidden', !ok);
+        if (ok) { n++; if (!x.anulada) tot += +x.total; }
+      });
+      const filtrando = s || filtroPed.tipo || pe || va;
+      const r = $('#pf-res', box); if (r) r.innerHTML = filtrando ? `Mostrando <b>${n}</b> de ${ventas.length} · ${money0(tot)}` : '';
+    };
+    $('#pbus', box).addEventListener('input', aplicarPed);
+    [['#pf-tipo', 'tipo'], ['#pf-peso', 'peso'], ['#pf-valor', 'valor']].forEach(([sel, k]) => $(sel, box)?.addEventListener('change', (e) => { filtroPed[k] = e.target.value; aplicarPed(); }));
+    aplicarPed();
     $$('[data-ver]', box).forEach((b) => b.addEventListener('click', () => {
       const x = ventas.find((y) => y.id === +b.dataset.ver);
       modal(`<h2>Pedido ${folio(x.id)}</h2>${ventaHTML(x, admin)}`, true);
