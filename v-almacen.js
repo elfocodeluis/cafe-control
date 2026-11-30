@@ -195,7 +195,8 @@ VIEWS['entregar'] = async (v, q) => {
   }
   let vendId = alm.vendedores.some((x) => x.id === q.v) ? q.v : alm.vendedores[0].id;
   let origen = q.o === 'empacado' ? 'empacado' : 'almacen';
-  let prodId = '';
+  // atajo desde Vender (?sku=…): llega con el producto ya elegido
+  let prodId = String(alm.productos.find((p) => p.sku === q.sku)?.id || '');
   let estado = {}; // presentacion_id -> piezas
   let retirar = 0;
   let sols = await API.rpc('solicitudes_lista');
