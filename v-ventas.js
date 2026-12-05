@@ -541,12 +541,21 @@ VIEWS['ventas'] = async (v, q) => {
     const t = total();
     const ef = efectivoN(t), ex = extraN();
     if (metodo === 'mixto' && !(ef > 0 && ef < t)) { $('#efmix', v).focus(); return toast(`Escribe cuánto pagó en efectivo (menos de ${money0(t)})`, true); }
-    // ¿ya hay una venta hoy a este cliente o a este teléfono? Solo avisa: se puede seguir
-    const dup = await API.rpc('posibles_duplicados', { p_cliente: cliente, p_telefono: $('#telefono', v).value || null }).catch(() => []);
+    // ¿ya hay una venta reciente a este cliente o a este teléfono? (también las que otro registró tarde
+    // por ti). Solo avisa: se puede seguir. Si la base aún no tiene ventas_parecidas, usa la de solo hoy.
+    const dupArgs = { p_cliente: cliente, p_telefono: $('#telefono', v).value || null };
+    const dup = await API.rpc('ventas_parecidas', dupArgs)
+      .catch(() => API.rpc('posibles_duplicados', dupArgs)).catch(() => []);
     if (dup && dup.length) {
-      const lista = dup.slice(0, 4).map((d) => `• ${folio(d.id)} · ${d.cliente} · ${money0(d.total)} · ${new Date(d.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}${d.vendedor ? ` · ${d.vendedor}` : ''}${d.por === 'telefono' ? ' (mismo teléfono)' : ''}`).join('\n');
-      const seguir = await confirmar('⚠️ ¿Venta duplicada?',
-        `Hoy ya ${dup.length === 1 ? 'hay una venta' : `hay ${dup.length} ventas`} a este cliente:\n${lista}\n\nSi es una compra nueva, regístrala. Si es la misma, regresa para no contarla dos veces.`,
+      const hoyTxt = new Date().toDateString();
+      const cuando = (f) => {
+        const d = new Date(f);
+        const hora = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+        return d.toDateString() === hoyTxt ? `hoy ${hora}` : `${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} ${hora}`;
+      };
+      const lista = dup.slice(0, 4).map((d) => `• ${folio(d.id)} · ${d.cliente} · ${money0(d.total)} · ${cuando(d.fecha)}${d.vendedor ? ` · de ${d.vendedor}` : ''}${d.por === 'telefono' ? ' (mismo teléfono)' : ''}`).join('\n');
+      const seguir = await confirmar('⚠️ Esta venta parece ya registrada',
+        `${dup.length === 1 ? 'Ya hay una venta' : `Ya hay ${dup.length} ventas`} a este cliente o teléfono:\n${lista}\n\nSi es la misma, NO la registres otra vez (alguien pudo registrarla por ti). Si de verdad es una compra nueva, sigue.`,
         'Sí, es otra venta');
       if (!seguir) return;
     }
