@@ -10,7 +10,7 @@ VIEWS['revendedores'] = async (v) => {
   let cart = {};    // opcion_id -> cantidad
   let precios = {}; // opcion_id -> precio corregido a mano
   let descPct = '';
-  let tipo = 'tienda', metodo = 'efectivo', munId = null, efMix = '';
+  let tipo = 'tienda', metodo = 'efectivo', munId = null, efMix = '', plazo = 15;
 
   const adm = () => datos.admins.find((a) => a.id === admId);
   const invDe = (presId) => +(adm()?.inventario.find((i) => i.presentacion_id === presId)?.piezas || 0);
@@ -34,6 +34,7 @@ VIEWS['revendedores'] = async (v) => {
 
   v.innerHTML = `<div class="page-head"><div><span class="eyebrow">Solo administradores</span><h1>Revendedores</h1>
       <div class="muted small">Precio mínimo = costo + $200 · puedes cobrar más, nunca menos · sin comisión</div></div></div>
+    <div id="rev-rec"></div>
     ${tabsHTML('rev', [['vender', 'Vender'], ['panel', 'Revendedores']], 'vender')}
     <div data-panel="rev:vender"><div class="rev-grid">
       <div class="rev-main">
@@ -67,7 +68,11 @@ VIEWS['revendedores'] = async (v) => {
           <div class="chips" id="rmet">
             <button type="button" class="chip on" data-m="efectivo">💵 Efectivo</button>
             <button type="button" class="chip" data-m="transferencia">🏦 Transferencia</button>
-            <button type="button" class="chip" data-m="mixto">🔀 Mixto</button></div>
+            <button type="button" class="chip" data-m="mixto">🔀 Mixto</button>
+            <button type="button" class="chip" data-m="credito">🤝 A crédito</button></div>
+          <div id="rplazo-w" hidden style="margin-top:8px"><div class="small muted" style="margin-bottom:6px">¿En cuántos días paga?</div>
+            <div class="chips" id="rplazo">${[7, 15, 30].map((d) => `<button type="button" class="chip ${d === 15 ? 'on' : ''}" data-d="${d}">${d} días</button>`).join('')}
+              <label class="inline small" style="gap:6px">otro: <input id="rdias" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="días" style="width:80px;min-height:34px;padding:4px 8px"></label></div></div>
           <label class="field" id="ref-w" hidden style="margin-top:8px"><span>¿Cuánto en efectivo?</span><input id="ref" type="number" min="0" step="any" inputmode="decimal"></label></div>
         <div class="small muted" id="rnotas" style="margin:10px 0 12px"></div>
         <button type="button" class="btn btn-primary btn-block btn-lg" id="rcobrar" disabled>Registrar venta</button>
@@ -163,6 +168,7 @@ VIEWS['revendedores'] = async (v) => {
   // Resumen: líneas con precio editable; los totales se repintan solos sin perder el foco del campo
   const pintarTotales = () => {
     const ef = metodo === 'efectivo' ? total() : metodo === 'mixto' ? Math.min(total(), Math.max(0, +efMix || 0)) : 0;
+    const vence = new Date(Date.now() + plazo * 864e5).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
     $('#rtot', v).innerHTML = `
       <div class="bq-r"><span>Productos</span><b>${money0(productos())}</b></div>
       ${descuento() ? `<div class="bq-r" style="color:var(--ok)"><span>Descuento ${pct()}%</span><b>−${money0(descuento())}</b></div>` : ''}
@@ -172,7 +178,7 @@ VIEWS['revendedores'] = async (v) => {
       ${ahorro() > 0 ? `<div class="rev-ahorro">El revendedor ahorra ${money0(ahorro())} vs. precio al público</div>` : ''}
       ${Object.keys(cart).length ? `<div class="small muted" style="margin-top:6px">Ganancia: <b style="color:${total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta() >= 0 ? 'var(--ok)' : 'var(--err)'}">${money0(total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta())}</b> sobre un costo de ${money0(costoVenta())}</div>` : ''}
       `;
-    $('#rnotas', v).textContent = `Sin comisión · sale del inventario de ${adm()?.nombre || '—'} (lo que falte, del almacén)${metodo !== 'efectivo' && total() ? ` · ${money0(total() - ef)} por transferencia, queda por verificar` : ''}`;
+    $('#rnotas', v).textContent = `Sin comisión · sale del inventario de ${adm()?.nombre || '—'} (lo que falte, del almacén)${metodo === 'credito' && total() ? ` · 🤝 a crédito: paga ${money0(total())} en ${plazo} días (vence ${vence}); te lo recuerdo a ti` : metodo !== 'efectivo' && total() ? ` · ${money0(total() - ef)} por transferencia, queda por verificar` : ''}`;
     $('#rcobrar', v).disabled = !Object.keys(cart).length;
     Object.keys(cart).forEach((id) => { const el = $(`[data-sub="${id}"]`, v); if (el) el.textContent = money0(cart[id] * pu(id)); });
   };
@@ -189,15 +195,22 @@ VIEWS['revendedores'] = async (v) => {
     if (!nombre) { toast('Escribe el nombre del revendedor', true); $('#rnom', v).focus(); return; }
     if (tipo === 'paqueteria' && !munId) { toast('Elige el municipio de destino', true); return; }
     if (metodo === 'mixto' && !(+efMix > 0 && +efMix < total())) { toast(`Escribe cuánto paga en efectivo (menos de ${money0(total())})`, true); $('#ref', v).focus(); return; }
+    if (metodo === 'credito' && !(plazo >= 1 && plazo <= 365)) { toast('Elige en cuántos días paga (1 a 365)', true); return; }
     await run(btn, async () => {
-      const r = await API.rpc('registrar_venta_revendedor', {
+      const items = Object.entries(cart).map(([id, c]) => ({ opcion_id: +id, cantidad: c, ...(pu(id) > minDe(id) ? { precio: pu(id) } : {}) }));
+      const r = metodo === 'credito' ? await API.rpc('registrar_venta_revendedor_credito', {
+        p_admin: admId, p_revendedor: nombre, p_items: items, p_dias: plazo,
+        p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
+        p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
+      }) : await API.rpc('registrar_venta_revendedor', {
         p_admin: admId, p_revendedor: nombre, p_metodo: metodo,
         p_items: Object.entries(cart).map(([id, c]) => ({ opcion_id: +id, cantidad: c, ...(pu(id) > minDe(id) ? { precio: pu(id) } : {}) })),
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
         p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
       });
       FX.caja();
-      toast(`Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
+      toast(r.credito ? `Venta ${folio(r.venta_id)} a ${r.revendedor} a crédito · ${money0(r.total)} · paga en ${r.dias} días` : `Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
+      Deudores.recordatorio($('#rev-rec', v));
       cart = {}; precios = {}; descPct = ''; $('#rdesc', v).value = ''; $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.d === '0'));
       $('#rnom', v).value = ''; $('#rtel', v).value = ''; $('#rnota', v).value = '';
       datos = await API.rpc('revendedores_datos');
@@ -211,16 +224,19 @@ VIEWS['revendedores'] = async (v) => {
     const r = datos.revendedores.find((x) => x.nombre.toUpperCase() === $('#rnom', v).value.trim().toUpperCase());
     if (r && r.telefono && !$('#rtel', v).value) $('#rtel', v).value = r.telefono;
   });
-  const ponMetodo = (m) => { metodo = m; $$('#rmet .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.m === m)); $('#ref-w', v).hidden = m !== 'mixto'; };
+  const ponMetodo = (m) => { metodo = m; $$('#rmet .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.m === m)); $('#ref-w', v).hidden = m !== 'mixto'; $('#rplazo-w', v).hidden = m !== 'credito'; };
+  $$('#rplazo .chip', v).forEach((b) => b.addEventListener('click', () => { plazo = +b.dataset.d; $('#rdias', v).value = ''; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', x === b)); pintarTotales(); }));
+  $('#rdias', v).addEventListener('input', (e) => { const d = Math.round(+e.target.value); if (d >= 1) { plazo = d; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', +x.dataset.d === d)); pintarTotales(); } });
+  Deudores.recordatorio($('#rev-rec', v));
   $$('#rtipo .chip', v).forEach((b) => b.addEventListener('click', () => {
     tipo = b.dataset.t; $$('#rtipo .chip', v).forEach((x) => x.classList.toggle('on', x === b));
     $('#rmun-w', v).hidden = tipo !== 'paqueteria';
-    if (tipo === 'paqueteria' && metodo !== 'transferencia') ponMetodo('transferencia');
+    if (tipo === 'paqueteria' && !['transferencia', 'credito'].includes(metodo)) ponMetodo('transferencia');
     pintarTotales();
   }));
   $('#rmun', v).addEventListener('change', (e) => { munId = +e.target.value || null; pintarTotales(); });
   $$('#rmet .chip', v).forEach((b) => b.addEventListener('click', () => {
-    if (tipo === 'paqueteria' && b.dataset.m !== 'transferencia') { toast('Las ventas por paquetería se pagan por transferencia', true); return; }
+    if (tipo === 'paqueteria' && !['transferencia', 'credito'].includes(b.dataset.m)) { toast('Las ventas por paquetería se pagan por transferencia (o a crédito)', true); return; }
     FX.tap(); ponMetodo(b.dataset.m); if (metodo === 'mixto') $('#ref', v).focus(); pintarTotales();
   }));
   $('#ref', v).addEventListener('input', (e) => { efMix = e.target.value; pintarTotales(); });

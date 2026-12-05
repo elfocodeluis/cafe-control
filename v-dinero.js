@@ -269,6 +269,7 @@ VIEWS['resumen'] = async (v) => {
   v.innerHTML = `<div class="fin-head" id="fin-h"><div><h1>Finanzas</h1><div class="muted small">${hoyTxt()}</div></div>
       <div class="tools">${rangoHTML('hoy', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']], cal: true })}</div></div>
     <div class="fin-per" id="fin-per"></div>
+    <div id="fin-rec"></div>
     <div id="fin-deu"></div>
     <div id="res"></div>
     <div class="ana-head" id="ana-h"><div><span class="eyebrow">Tendencia</span><h1 id="ana-tit">Analítica</h1><div class="muted small" id="ana-sub"></div></div></div>
@@ -349,6 +350,7 @@ VIEWS['resumen'] = async (v) => {
   };
   const leer = bindRango($('#fin-h', v), cargar);
   Deudores.aviso($('#fin-deu', v));
+  Deudores.recordatorio($('#fin-rec', v));
   await cargar(leer());
 };
 
@@ -437,14 +439,21 @@ VIEWS['caja'] = async (v, q) => {
   let salTab = 'gastos';
   const recargarHist = () => {}; // el historial se fue: banco a la Bóveda, pagos hechos a Finanzas
   let d = null;
-  let adminsCache = [];
+  let adminsCache = [], gpCache = {};
 
   const load = async () => {
     const r = hoyRango();
-    let admins, sinVerif;
-    [d, admins, sinVerif] = await Promise.all([API.rpc('tesoreria', { p_desde: r.desde, p_hasta: r.hasta }), API.rpc('retiros_admin', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => []),
-      API.rpc('ventas_de', { p_desde: null, p_hasta: null, p_vendedor: null, p_pendientes: true }).catch(() => [])]);
+    let admins, sinVerif, gpend;
+    [d, admins, sinVerif, gpend] = await Promise.all([API.rpc('tesoreria', { p_desde: r.desde, p_hasta: r.hasta }), API.rpc('retiros_admin', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => []),
+      API.rpc('ventas_de', { p_desde: null, p_hasta: null, p_vendedor: null, p_pendientes: true }).catch(() => []),
+      API.rpc('gastos_pendientes_abiertos').catch(() => [])]);
     adminsCache = admins;
+    // gastos que alguien pagó de su bolsa y se le deben: agrupados por persona
+    const gp = {};
+    (gpend || []).forEach((g) => { const x = gp[g.persona_id] ||= { m: 0, n: 0, nombre: g.nombre, usuario: g.usuario, en_poder: +g.en_poder, items: [] }; x.m += +g.monto; x.n++; x.items.push(g); });
+    gpCache = gp;
+    const gpTot = Object.values(gp).reduce((t, x) => t + x.m, 0);
+    const gpTxt = (id) => gp[id] ? ` · <span class="pp-esp">⏳ ${money0(gp[id].m)} de ${gp[id].n === 1 ? '1 gasto pendiente' : `${gp[id].n} gastos pendientes`} que pagó de su bolsa</span>` : '';
     const per = r.hoy ? 'hoy' : r.etiqueta.toLowerCase();
     const vs = d.vendedores;
     const pp = d.por_pagar, pg = d.pagado, bp = d.banco_periodo;
@@ -453,7 +462,7 @@ VIEWS['caja'] = async (v, q) => {
     const totGastos = d.gastos.reduce((s, g) => s + +g.total, 0);
     const maxG = Math.max(1, ...d.gastos.map((g) => +g.total));
     const paqVs = vs.filter((x) => x.envio_nacional || +x.paq.num);
-    const totPorPagar = +pp.comisiones + +pp.paqueteria;
+    const totPorPagar = +pp.comisiones + +pp.paqueteria + gpTot;
     // lo que se va a deber en cuanto se verifiquen las transferencias que faltan
     const espCom = {}, espPaq = { m: 0, n: 0 };
     let espN = 0;
@@ -480,10 +489,15 @@ VIEWS['caja'] = async (v, q) => {
         <div class="small muted" style="margin-bottom:10px">Las ventas por transferencia caen completas al banco, así que ahí se le debe la comisión al vendedor y el envío a la paquetería (cuentan en cuanto verificas la transferencia).</div>
         ${espTot ? `<div class="pp-aviso">⏳ <b>${money0(espTot)}</b> más se van a sumar aquí cuando verifiques ${espN === 1 ? '1 transferencia' : `${espN} transferencias`}. <a class="btn btn-sm" href="#/boveda">Ir a verificar →</a></div>` : ''}
         <div class="pp-list">
-          ${vs.map((x) => `<div class="pp ${+x.comision_pendiente ? '' : 'ok'}"><span class="mini-ava">${avatar(x)}</span>
-            <div><b>Comisiones${+x.extra ? ' y extras' : ''} de ${esc(x.nombre)}</b><div class="small muted">${+x.comision_pendiente ? `de transferencias ya verificadas, sin pagar` : espCom[x.vendedor_id] ? 'Todavía no se le debe' : 'No se le debe nada'}${espTxt(espCom[x.vendedor_id])}${+x.extra ? ` · 🎁 extras ${esc(per)} ${money0(x.extra)} (${x.extra_num}) · <a href="#/ventas?v=${x.vendedor_id}">ver sus ventas</a>` : ''}${+x.comision_pagada ? ` · pagado ${esc(per)} ${money0(x.comision_pagada)}` : ''}</div></div>
-            <b class="pp-m">${money0(x.comision_pendiente)}</b>
-            ${+x.comision_pendiente ? `<div class="pp-b"><button class="btn btn-sm ${+x.en_poder > 0 ? 'btn-primary' : ''}" data-pcom="${x.vendedor_id}" data-o="caja" ${+x.en_poder > 0 ? '' : 'disabled'}>💵 Descontar de su efectivo</button><button class="btn btn-sm ${+x.en_poder > 0 ? '' : 'btn-primary'}" data-pcom="${x.vendedor_id}" data-o="banco">🏦 Pagar del banco</button></div>` : '<span class="pp-b small muted">✓</span>'}
+          ${vs.map((x) => { const g = gp[x.vendedor_id]; const debe = +x.comision_pendiente + (g ? g.m : 0); return `<div class="pp ${debe ? '' : 'ok'}"><span class="mini-ava">${avatar(x)}</span>
+            <div><b>Comisiones${+x.extra ? ' y extras' : ''}${g ? ' y gastos' : ''} de ${esc(x.nombre)}</b><div class="small muted">${+x.comision_pendiente ? `de transferencias ya verificadas, sin pagar` : g ? 'Sin comisiones por pagar' : espCom[x.vendedor_id] ? 'Todavía no se le debe' : 'No se le debe nada'}${gpTxt(x.vendedor_id)}${espTxt(espCom[x.vendedor_id])}${+x.extra ? ` · 🎁 extras ${esc(per)} ${money0(x.extra)} (${x.extra_num}) · <a href="#/ventas?v=${x.vendedor_id}">ver sus ventas</a>` : ''}${+x.comision_pagada ? ` · pagado ${esc(per)} ${money0(x.comision_pagada)}` : ''}</div></div>
+            <b class="pp-m">${money0(debe)}</b>
+            ${debe ? `<div class="pp-b"><button class="btn btn-sm ${+x.en_poder > 0 ? 'btn-primary' : ''}" data-pcom="${x.vendedor_id}" data-o="caja" ${+x.en_poder > 0 ? '' : 'disabled'}>💵 Descontar de su efectivo</button><button class="btn btn-sm ${+x.en_poder > 0 ? '' : 'btn-primary'}" data-pcom="${x.vendedor_id}" data-o="banco">🏦 Pagar del banco</button></div>` : '<span class="pp-b small muted">✓</span>'}
+          </div>`; }).join('')}
+          ${Object.entries(gp).filter(([id]) => !vs.some((x) => x.vendedor_id === id)).map(([id, g]) => `<div class="pp"><span class="mini-ava">${avatar(g)}</span>
+            <div><b>Gastos pendientes de ${esc(g.nombre)}</b><div class="small muted">${g.n === 1 ? '1 gasto' : `${g.n} gastos`} que pagó de su bolsa, sin reembolsar</div></div>
+            <b class="pp-m">${money0(g.m)}</b>
+            <div class="pp-b">${g.en_poder > 0 ? `<button class="btn btn-sm btn-primary" data-pcom="${id}" data-o="caja">💵 Descontar de su efectivo</button>` : ''}<button class="btn btn-sm ${g.en_poder > 0 ? '' : 'btn-primary'}" data-pcom="${id}" data-o="banco">🏦 Pagar del banco</button></div>
           </div>`).join('')}
           <div class="pp ${+pp.paqueteria ? '' : 'ok'}"><span class="mini-ava mini-of">📦</span>
             <div><b>Paquetería</b><div class="small muted">${+pp.paqueteria ? `envíos ya cobrados y verificados, sin pagar` : espPaq.m ? 'Todavía no se le debe' : 'No se le debe nada'}${espTxt(espPaq)}${+pg.paqueteria ? ` · pagado ${esc(per)} ${money0(pg.paqueteria)}` : ''}</div></div>
@@ -574,7 +588,11 @@ VIEWS['caja'] = async (v, q) => {
     $$('[data-devolver]', box).forEach((b) => b.addEventListener('click', () => formDevolver(admins.find((a) => a.id === b.dataset.devolver))));
     animarNumeros(box);
     $$('[data-depositar]', box).forEach((b) => b.addEventListener('click', () => formDinero('deposito', { vendedor: b.dataset.depositar })));
-    $$('[data-pcom]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_comision', { vendedor: b.dataset.pcom, origen: b.dataset.o })));
+    $$('[data-pcom]', box).forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.pcom, o = b.dataset.o, g = gpCache[id];
+      if (!g) return formDinero('pago_comision', { vendedor: id, origen: o });
+      formPagarPendientes(id, o, g, +(vs.find((x) => x.vendedor_id === id)?.comision_pendiente || 0));
+    }));
     $$('[data-abonar]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { deuda: +b.dataset.abonar })));
     $$('[data-abonar-prov]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { prov: b.dataset.abonarProv })));
     $$('[data-op]', box).forEach((b) => b.addEventListener('click', () => formDinero(b.dataset.op)));
@@ -837,15 +855,23 @@ VIEWS['caja'] = async (v, q) => {
     const otrosConEf = () => vs.filter((x) => x.vendedor_id !== vend && +x.en_poder > 0);
     const conEf = () => (tipo === 'pago_comision' ? [vx(vend), ...otrosConEf()] : vs).filter((x) => x && +x.en_poder > 0);
     let mixVend = '';
+    // gasto pendiente: lo pagó alguien de su bolsa (vendedor o admin) y se le reembolsa después
+    const personas = [...vs.map((x) => ({ id: x.vendedor_id, nombre: x.nombre, usuario: x.usuario })),
+      ...adminsCache.filter((a) => !vs.some((x) => x.vendedor_id === a.id)).map((a) => ({ id: a.id, nombre: a.nombre, usuario: a.usuario }))];
+    let quien = '';
+    const pickQuien = () => origen !== 'pendiente' ? '' : `<div class="small muted" style="margin:10px 0 6px">¿Quién lo pagó de su bolsa?</div>
+      <div class="pick-row" id="dquien">${personas.map((x) => `<button type="button" class="pick ${quien === x.id ? 'on' : ''}" data-q="${x.id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}</button>`).join('')}</div>
+      <div class="small muted" style="margin-top:6px">Queda como pendiente junto a sus comisiones. Cuenta como gasto el día que se le pague.</div>`;
     const pickOrigen = () => {
       const lista = tipo === 'pago_comision' ? [vx(vend), ...otrosConEf()].filter(Boolean) : vs;
       const entra = ['ingreso', 'ajuste'].includes(tipo);
       const mixOk = puedeMix && conEf().length > 0;
       if (origen === 'mixto' && !mixOk) origen = 'banco';
       if (origen === 'mixto' && !conEf().some((x) => x.vendedor_id === mixVend)) mixVend = conEf()[0].vendedor_id;
-      return `<div class="pick-row" id="dorig"><button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
+      return `<div class="pick-row" id="dorig">${tipo === 'gasto' ? `<button type="button" class="pick ${origen === 'pendiente' ? 'on' : ''}" data-o="pendiente"><span class="mini-ava mini-of">⏳</span>Pendiente<small>lo pagó de su bolsa</small></button>` : ''}<button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
         ${lista.map((x) => `<button type="button" class="pick ${origen === x.vendedor_id ? 'on' : ''}" data-o="${x.vendedor_id}" ${!entra && +x.en_poder <= 0 ? 'disabled' : ''}><span class="mini-ava">${avatar(x)}</span>${tipo === 'pago_comision' && x.vendedor_id === vend ? 'De su efectivo' : `Efectivo de ${esc(x.nombre)}`}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}
         ${puedeMix ? `<button type="button" class="pick ${origen === 'mixto' ? 'on' : ''}" data-o="mixto" ${mixOk ? '' : 'disabled'}><span class="mini-ava mini-of">🔀</span>Mixto<small>efectivo + banco</small></button>` : ''}</div>
+        ${pickQuien()}
         <div class="small" id="dwarn" style="color:var(--err);margin-top:8px" hidden></div>
         ${puedeMix ? `<div id="dmixw" ${origen === 'mixto' ? '' : 'hidden'}>
           ${conEf().length > 1 ? `<div class="small muted" style="margin:10px 0 6px">¿Efectivo de quién?</div><div class="pick-row" id="dmixv">${conEf().map((x) => `<button type="button" class="pick ${mixVend === x.vendedor_id ? 'on' : ''}" data-mv="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}</div>` : ''}
@@ -871,7 +897,7 @@ VIEWS['caja'] = async (v, q) => {
     const pintaMix = () => {
       const monto = +f.m.value || 0;
       const w = $('#dwarn', dlg);
-      const vo = origen !== 'banco' && origen !== 'mixto' ? vx(origen) : null;
+      const vo = !['banco', 'mixto', 'pendiente'].includes(origen) ? vx(origen) : null;
       const sale = !['ingreso', 'ajuste', 'deposito'].includes(tipo);
       const sin = !!(vo && sale && monto > +vo.en_poder + 0.005);
       mix = origen === 'mixto' ? mixPinta($('#dmix', dlg), monto, +(vx(mixVend)?.en_poder || 0), vx(mixVend)?.nombre || '') : null;
@@ -896,6 +922,7 @@ VIEWS['caja'] = async (v, q) => {
     const bindOrigen = () => {
       $$('#dorig .pick', dlg).forEach((x) => x.addEventListener('click', () => { if (!x.disabled) ponOrigen(x.dataset.o); }));
       $$('#dmixv .pick', dlg).forEach((x) => x.addEventListener('click', () => { mixVend = x.dataset.mv; ponOrigen('mixto'); }));
+      $$('#dquien .pick', dlg).forEach((x) => x.addEventListener('click', () => { quien = x.dataset.q; $$('#dquien .pick', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
       $('#dmix [data-efmix]', dlg)?.addEventListener('input', pintaMix);
     };
     bindOrigen();
@@ -913,7 +940,14 @@ VIEWS['caja'] = async (v, q) => {
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (mix?.err) { $('#dmix [data-efmix]', dlg).focus(); return toast(mix.err, true); }
+      if (tipo === 'gasto' && origen === 'pendiente' && !quien) return toast('Elige quién lo pagó de su bolsa', true);
       await run($('.btn-primary', f), async () => {
+        if (tipo === 'gasto' && origen === 'pendiente') {
+          await API.rpc('registrar_gasto_pendiente', { p_persona: quien, p_monto: +f.m.value, p_concepto: f.c.value, p_categoria: cat, p_beneficiario: f.b.value.trim() || null });
+          dlg.close(); FX.exito();
+          toast(`Gasto pendiente anotado a ${personas.find((x) => x.id === quien)?.nombre}`); load(); recargarHist();
+          return;
+        }
         const esMix = origen === 'mixto';
         const enCaja = !esMix && origen !== 'banco';
         const pagador = esMix ? mixVend : enCaja ? origen : null;
@@ -943,6 +977,33 @@ VIEWS['caja'] = async (v, q) => {
     });
     pintaMix();
     f.m.focus(); f.m.select();
+  }
+  function formPagarPendientes(id, o, g, com) {
+    const caja = o === 'caja';
+    const falta = caja && g.m > g.en_poder + 0.005;
+    modal(`<h2>⏳ Gastos pendientes de ${esc(g.nombre)}</h2>
+      <div class="muted">Los pagó de su bolsa. Al pagárselos se registran como gasto ${caja ? 'de su efectivo' : 'del banco'}.</div>
+      <div class="pp-list" style="margin:12px 0">${g.items.map((x) => `<div class="pp"><span class="mini-ava mini-of">${catGasto(x.categoria)[1]}</span>
+        <div><b>${esc(x.concepto)}</b><div class="small muted">${new Date(x.creado).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}${x.beneficiario ? ' · a ' + esc(x.beneficiario) : ''}${x.registro ? ' · lo anotó ' + esc(x.registro) : ''}</div></div>
+        <b class="pp-m">${money0(x.monto)}</b>
+        <div class="pp-b"><button type="button" class="btn btn-sm" data-gpx="${x.id}">Quitar</button></div></div>`).join('')}</div>
+      ${falta ? `<div class="small" style="color:var(--err)">${esc(g.nombre)} solo trae ${money0(g.en_poder)} en efectivo. Págalo del banco.</div>` : ''}
+      ${com ? `<div class="small muted" style="margin-top:8px">Después se abre el pago de sus comisiones (${money0(com)}).</div>` : ''}
+      <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button>
+        <button type="button" class="btn btn-primary" id="gpok" ${falta ? 'disabled' : ''}>${caja ? '💵' : '🏦'} Pagar ${money0(g.m)}</button></div>`);
+    $$('[data-gpx]', dlg).forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('¿Quitar este gasto pendiente? Se quita de la lista sin registrar ningún pago.')) return;
+      await run(b, async () => { await API.rpc('cancelar_gasto_pendiente', { p_id: +b.dataset.gpx }); dlg.close(); toast('Gasto pendiente quitado'); load(); });
+    }));
+    $('#gpok', dlg).addEventListener('click', async (e) => {
+      await run(e.currentTarget, async () => {
+        const r = await API.rpc('pagar_gastos_pendientes', { p_persona: id, p_cuenta: caja ? 'caja' : 'banco' });
+        dlg.close(); FX.caja();
+        toast(`Reembolsados ${money0(r.total)} a ${g.nombre}`);
+        await load(); recargarHist();
+        if (com) formDinero('pago_comision', { vendedor: id, origen: o });
+      });
+    });
   }
   function formDeuda() {
     modal(`<h2>🤝 Nueva deuda con proveedor</h2><div class="muted">Para algo que se compró a crédito fuera del almacén. (La mercancía a consignación se registra sola al meterla al almacén.)</div>

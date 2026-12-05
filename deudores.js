@@ -18,12 +18,27 @@
     $('[data-deu-abrir]', el).onclick = () => abrir(() => aviso(el));
   }
 
+  // recordatorio para el admin que surtió a crédito: "Te toca cobrar a X $Y · vence en N días"
+  const plazoTxt = (d) => d < 0 ? `venció hace ${-d} día${d === -1 ? '' : 's'}` : d === 0 ? 'vence hoy' : d === 1 ? 'vence mañana' : `vence en ${d} días`;
+  async function recordatorio(el) {
+    if (!el || ME?.rol !== 'admin') return;
+    const l = (await API.rpc('creditos_con_plazo').catch(() => [])).filter((x) => x.admin_id === ME.id && +x.dias <= 3);
+    if (!l.length) { el.innerHTML = ''; return; }
+    el.innerHTML = `<button type="button" class="deu-aviso" data-rec-abrir style="margin-bottom:12px">
+      <span class="deu-ico" aria-hidden="true">🔔</span>
+      <span class="deu-txt"><b>Te toca cobrar${l.length > 1 ? ` a ${l.length} revendedores` : ''}</b>
+        <small>${l.slice(0, 3).map((x) => `${esc(x.cliente)} <b>${money0(x.por_cobrar)}</b> · <span style="color:${+x.dias < 0 ? 'var(--err)' : 'var(--warn)'}">${plazoTxt(+x.dias)}</span>`).join(' · ')}</small></span>
+      <span class="deu-ir">Ver y cobrar</span></button>`;
+    $('[data-rec-abrir]', el).onclick = () => abrir(() => recordatorio(el));
+  }
+
   // panel: cada cliente con sus ventas pendientes y un botón para cobrar
   async function abrir(alCambiar) {
     modal('<h2>💳 Deudores</h2><div class="muted small">Cargando…</div>', true);
     const pintar = async () => {
-      const d = await API.rpc('deudores').catch((e) => { toast(e.message, true); return null; });
+      const [d, plz] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => [])]);
       if (!d || !dlg.open) return;
+      const venc = Object.fromEntries((plz || []).map((x) => [x.venta_id, x]));
       const cuerpo = d.clientes.length ? d.clientes.map((c) => `
         <div class="deu-cli">
           <div class="deu-cli-h"><div><b>${esc(c.cliente)}</b>
@@ -33,7 +48,8 @@
             <div class="deu-v-i"><span>${folio(x.id)} · ${fecha(x.fecha)}${x.vendedor ? ` · ${esc(x.vendedor)}` : ''}</span>
               <small>${esc(x.productos || '')}</small>
               ${x.nota ? `<small class="muted">📝 ${esc(x.nota)}</small>` : ''}
-              <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small></div>
+              <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
+              ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}</div>
             <button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
           </div>`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
@@ -80,5 +96,5 @@
     await pintar();
   }
 
-  window.Deudores = { aviso, abrir };
+  window.Deudores = { aviso, abrir, recordatorio };
 })();
