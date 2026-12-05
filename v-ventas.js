@@ -37,6 +37,25 @@ VIEWS['ventas'] = async (v, q) => {
   let munId = null; // municipio de destino (paquetería)
   const mun = () => municipios.find((m) => m.id === munId);
   let efMix = '', extra = '', extraAbierto = false; // pago mixto: cuánto en efectivo · extra (propina) por transferencia
+  // venta a medias guardada al ir al almacén con «+ Agregar del almacén» (se recupera al volver y se borra)
+  const BORR = 'cafe:venta-borrador';
+  let borrCampos = null;
+  try {
+    const b = JSON.parse(sessionStorage.getItem(BORR) || 'null');
+    sessionStorage.removeItem(BORR);
+    if (b && admin && vendedores.some((x) => x.id === b.vendId)) {
+      vendId = b.vendId; cart = b.cart || []; tipo = b.tipo || tipo; metodo = b.metodo || ''; ajuste = b.ajuste || ajuste;
+      munId = b.munId ?? null; efMix = b.efMix || ''; extra = b.extra || '';
+      borrCampos = { cliente: b.cliente || '', telefono: b.telefono || '', nota: b.nota || '' };
+    }
+  } catch { /* sin almacenamiento: se empieza de cero */ }
+  const guardarBorrador = () => {
+    try {
+      sessionStorage.setItem(BORR, JSON.stringify({ vendId, cart, tipo, metodo, ajuste, munId, efMix, extra,
+        cliente: $('#cliente', v)?.value || '', telefono: $('#telefono', v)?.value || '', nota: $('#nota', v)?.value || '',
+        hash: `#/ventas?v=${vendId}` }));
+    } catch { /* sin almacenamiento */ }
+  };
   const hayTr = () => metodo === 'transferencia' || metodo === 'mixto';
   const extraN = () => (hayTr() ? Math.max(0, +extra || 0) : 0);
   const extraSub = () => (extraN() ? `es ${admin ? `de ${esc(vend().nombre)}` : 'tuyo'} · no cuenta como venta` : 'Toca si el cliente te transfirió propina o servicio');
@@ -103,7 +122,7 @@ VIEWS['ventas'] = async (v, q) => {
     box.innerHTML = `
       <div class="card-head"><h2>Nueva venta${admin ? ` · <span class="brand-t">${esc(vend().nombre)}</span>` : ''}</h2>
         ${cart.length ? '<button type="button" class="btn btn-sm" id="vaciar">Empezar de nuevo</button>' : ''}</div>
-      ${!hayStock ? `<div class="alert alert-warn">${admin ? `${esc(vend().nombre)} no tiene piezas. Entrégale producto en <a href="#/entregar?v=${vendId}">Producir y entregar</a>.` : 'No tienes piezas para vender. Pide producto en <a href="#/pedir">Pedir producto</a>.'}</div>` : ''}
+      ${!hayStock ? `<div class="alert alert-warn">${admin ? `${esc(vend().nombre)} no tiene piezas. Entrégale producto en <a href="#/entregar?v=${vendId}&volver=1">Producir y entregar</a>.` : 'No tienes piezas para vender. Pide producto en <a href="#/pedir">Pedir producto</a>.'}</div>` : ''}
       <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Para quién es?</div>
         <div class="row">
           <label class="field"><span>Nombre del cliente</span><input id="cliente" list="dl-clientes" placeholder="Ej. Tienda Lupita" autocomplete="off"><datalist id="dl-clientes"></datalist></label>
@@ -165,6 +184,11 @@ VIEWS['ventas'] = async (v, q) => {
       </div>`;
 
     keep.forEach(([id, val]) => { const el = $('#' + id, box); if (el && val) el.value = val; });
+    if (borrCampos) {
+      Object.entries(borrCampos).forEach(([id, val]) => { const el = $('#' + id, box); if (el && val) el.value = val; });
+      borrCampos = null;
+      setTimeout(() => { $('#nueva', v)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Regresaste a la venta: sigue donde ibas'); }, 80);
+    }
     $$('#tipos .tile', box).forEach((b) => b.addEventListener('click', () => {
       tipo = b.dataset.t;
       if (tipo === 'paqueteria' && !munId) { // cliente conocido: su último municipio
@@ -314,7 +338,7 @@ VIEWS['ventas'] = async (v, q) => {
   const ordenCat = (presId) => { const k = catalogo.findIndex((o) => o.presentacion_id === presId); return k < 0 ? 9999 : k; };
   function addHTML(i) {
     const tam = i.presentacion === 'Pieza' ? '1 pieza' : i.presentacion;
-    return `<div class="stk-w"><a class="stk-add" href="#/entregar?v=${vendId}&sku=${encodeURIComponent(i.sku)}" title="Entregarle ${esc(i.producto)} ${esc(tam)} desde el almacén"
+    return `<div class="stk-w"><a class="stk-add" href="#/entregar?v=${vendId}&sku=${encodeURIComponent(i.sku)}&volver=1" title="Entregarle ${esc(i.producto)} ${esc(tam)} desde el almacén"
       style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:96px;padding:10px;border:1.5px dashed currentColor;border-radius:var(--r-sm);opacity:.75;text-decoration:none;color:inherit">
       <span style="font-weight:700">${esc(tam)}</span><span class="small">+ Agregar</span><span class="small muted">del almacén</span></a></div>`;
   }
@@ -862,6 +886,8 @@ VIEWS['ventas'] = async (v, q) => {
     $$('#avas .ava-pick', v).forEach((x) => x.classList.toggle('on', x === b));
     cargarTodo();
   }));
+  // ir al almacén desde la venta: guardar lo que se lleva para regresar al mismo punto
+  $('#nueva', v)?.addEventListener('click', (e) => { if (e.target.closest('a[href*="volver=1"]')) guardarBorrador(); });
   leer = bindRango(v, () => cargarTodo());
   await cargarTodo();
 };

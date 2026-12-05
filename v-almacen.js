@@ -212,6 +212,12 @@ VIEWS['entregar'] = async (v, q) => {
     }
     FX.fiesta(90);
     toast(msg);
+    // vino de una venta a medias (+ Agregar del almacén): regresa a la venta donde iba
+    if (q.volver) {
+      let b = null; try { b = JSON.parse(sessionStorage.getItem('cafe:venta-borrador') || 'null'); } catch { /* */ }
+      location.hash = b?.hash || `#/ventas?v=${vendId}`;
+      return;
+    }
     [alm, sols] = await Promise.all([API.rpc('almacen'), API.rpc('solicitudes_lista')]);
     estado = {}; retirar = 0; prodId = '';
     shell();
@@ -229,7 +235,7 @@ VIEWS['entregar'] = async (v, q) => {
   function shell() {
     const tot = alm.empacado.reduce((s, e) => s + e.piezas, 0);
     v.innerHTML = `
-      <div class="page-head"><div><h1>Producir y entregar</h1><div class="muted small">Del almacén a las manos del vendedor, en 4 pasos</div></div></div>
+      <div class="page-head"><div><h1>Producir y entregar</h1><div class="muted small">Del almacén a las manos del vendedor, en 4 pasos</div></div>${q.volver ? `<a class="btn btn-sm" href="#/ventas?v=${esc(vendId)}">← Volver a la venta</a>` : ''}</div>
       ${solicitudesHTML()}
       <div class="card">
         <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Para quién es?</div>

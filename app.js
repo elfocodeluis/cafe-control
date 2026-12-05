@@ -921,7 +921,9 @@ function bindCambiarPago(root, ventas, admin, recargar) {
   }));
 }
 
+const VENTAS_VISTAS = new Map(); // id -> venta, para corregir precio / pasar a otro vendedor desde su detalle
 function ventaHTML(v, admin) {
+  VENTAS_VISTAS.set(+v.id, v);
   const items = (v.items || []).map((i) => {
     const det = i.promo ? ` <span class="badge b-brand">3x2: ${i.piezas} pz, ${i.piezas_gratis} gratis</span>`
       : (i.piezas !== i.cantidad ? ` <span class="small">(${i.piezas} pz)</span>` : '');
@@ -955,6 +957,7 @@ function ventaHTML(v, admin) {
     ${!v.anulada && (admin || puedeCambiarPago(v, admin)) ? `<div class="venta-acts">
       ${admin && esTr ? `<label class="chk"><input type="checkbox" data-verif="${v.id}" data-esp="${pagoTr(v)}" data-cli="${esc(v.cliente)}" ${v.verificada ? 'checked' : ''}> Transferencia de ${money0(pagoTr(v))} verificada en el banco</label>` : '<span></span>'}
       <span class="inline">${puedeCambiarPago(v, admin) ? `<button class="btn btn-sm" data-cpago="${v.id}">💱 Cambiar pago</button>` : ''}
+      ${admin && v.canal !== 'revendedor' && !v.credito ? `<button class="btn btn-sm" data-cprecio="${v.id}">✏️ Corregir precio</button><button class="btn btn-sm" data-pasar="${v.id}">🔀 Pasar a otro vendedor</button>` : ''}
       ${admin ? `<button class="btn btn-sm btn-danger" data-anular="${v.id}">Cancelar venta</button>` : ''}</span></div>` : ''}
   </div>`;
 }
@@ -1012,7 +1015,52 @@ function verificarRecibido(id, esperado, cliente) {
   });
 }
 
+// ✏️ Corregir precio y 🔀 Pasar a otro vendedor (solo admin; quedan en el historial de la venta)
+function bindCorregirVenta(root, recargar) {
+  $$('[data-cprecio]', root).forEach((b) => b.addEventListener('click', () => {
+    const v = VENTAS_VISTAS.get(+b.dataset.cprecio);
+    if (!v) return;
+    if (v.verificada && pagoTr(v) > 0) return toast('La transferencia ya está confirmada en el banco: para cambiar el precio cancela la venta y regístrala de nuevo', true);
+    const items = v.items || [];
+    const mult = (i) => i.cantidad * (i.promo ? 2 : 1);
+    modal(`<h2>✏️ Corregir precio · ${folio(v.id)}</h2><div class="muted">${esc(v.cliente)} · ahora ${money0(v.total)}. Escribe el precio correcto de cada producto. Se recalculan el total y ${v.metodo === 'transferencia' ? 'lo que falta verificar en el banco' : 'el efectivo que trae el vendedor'}.</div>
+      <form id="fcp">${items.map((i, k) => `<label class="field"><span>${i.cantidad}× ${esc(i.descripcion)} <i class="muted">(antes ${money0(i.precio_unit)} c/u)</i></span>
+          <input name="p${k}" type="number" step="any" min="0" inputmode="decimal" required value="${+i.precio_unit}" data-k="${k}"></label>`).join('')}
+        <div class="paq-tot"><span>Total nuevo</span><b id="cp-tot"></b></div>
+        <label class="field"><span>¿Por qué se corrige?</span><input name="m" required maxlength="200" placeholder="Ej. el precio acordado era $900 por pieza"></label>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary" id="cp-go">Guardar precio</button></div></form>`);
+    const f = $('#fcp', dlg);
+    const precios = () => items.map((_, k) => +f[`p${k}`].value || 0);
+    const pinta = () => { const prod = items.reduce((t, i, k) => t + precios()[k] * mult(i), 0); $('#cp-tot', f).textContent = money0(prod - (+v.descuento || 0) + (+v.envio_cobro || 0)); };
+    $$('[data-k]', f).forEach((x) => x.addEventListener('input', pinta)); pinta();
+    f.addEventListener('submit', (e) => { e.preventDefault(); run($('#cp-go', f), async () => {
+      const r = await API.rpc('corregir_precio_venta', { p_venta: v.id, p_precios: precios(), p_motivo: f.m.value });
+      dlg.close(); FX.exito(); toast(`${folio(v.id)}: de ${money0(r.antes)} a ${money0(r.total)}`); recargar();
+    }); });
+  }));
+  $$('[data-pasar]', root).forEach((b) => b.addEventListener('click', async () => {
+    const v = VENTAS_VISTAS.get(+b.dataset.pasar);
+    if (!v) return;
+    const perfiles = await API.rpc('perfiles_lista').catch((e) => { toast(e.message, true); return null; });
+    if (!perfiles) return;
+    const vends = perfiles.filter((p) => p.activo && (p.rol === 'vendedor' || (p.rol === 'admin' && p.vende)) && p.id !== v.vendedor_id);
+    if (!vends.length) return toast('No hay otro vendedor activo', true);
+    let a = '';
+    modal(`<h2>🔀 Pasar ${folio(v.id)} a otro vendedor</h2><div class="muted">Hoy es de <b>${esc(v.vendedor)}</b>. Al pasarla, las piezas regresan a su inventario y salen del inventario del nuevo; el efectivo${+v.comision ? ', la comisión' : ''} y lo cobrado quedan a nombre del nuevo.</div>
+      <form id="fpv"><div class="field"><span>¿Quién la entregó y cobró?</span><div class="pick-row" id="pv-v">${vends.map((p) => `<button type="button" class="pick" data-v="${p.id}"><span class="mini-ava">${avatar(p)}</span>${esc(p.nombre)}</button>`).join('')}</div></div>
+        <label class="field"><span>¿Por qué?</span><input name="m" required maxlength="200" placeholder="Ej. la entregó Rola pero la registró Vicente"></label>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary" id="pv-go" disabled>Pasar venta</button></div></form>`);
+    const f = $('#fpv', dlg);
+    $$('#pv-v .pick', f).forEach((x) => x.addEventListener('click', () => { a = x.dataset.v; $$('#pv-v .pick', f).forEach((y) => y.classList.toggle('on', y === x)); $('#pv-go', f).disabled = false; }));
+    f.addEventListener('submit', (e) => { e.preventDefault(); if (!a) return; run($('#pv-go', f), async () => {
+      const r = await API.rpc('pasar_venta_vendedor', { p_venta: v.id, p_vendedor: a, p_motivo: f.m.value });
+      dlg.close(); FX.exito(); toast(`${folio(v.id)} pasó de ${r.de} a ${r.a}`); recargar();
+    }); });
+  }));
+}
+
 function bindAnular(root, recargar) {
+  bindCorregirVenta(root, recargar);
   $$('[data-anular]', root).forEach((b) => b.addEventListener('click', () => {
     modal(`<h2>Cancelar venta ${folio(b.dataset.anular)}</h2><div class="muted">Las piezas regresan al inventario del vendedor y el dinero sale de caja o banco.</div>
       <form id="fan"><label class="field"><span>Motivo</span><input name="m" required placeholder="Ej. se capturó dos veces"></label>

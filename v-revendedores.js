@@ -35,6 +35,7 @@ VIEWS['revendedores'] = async (v) => {
   v.innerHTML = `<div class="page-head"><div><span class="eyebrow">Solo administradores</span><h1>Revendedores</h1>
       <div class="muted small">Precio mínimo = costo + $200 · puedes cobrar más, nunca menos · sin comisión</div></div></div>
     <div id="rev-rec"></div>
+    <div class="card" id="rev-cred" hidden></div>
     ${tabsHTML('rev', [['vender', 'Vender'], ['panel', 'Revendedores']], 'vender')}
     <div data-panel="rev:vender"><div class="rev-grid">
       <div class="rev-main">
@@ -211,6 +212,7 @@ VIEWS['revendedores'] = async (v) => {
       FX.caja();
       toast(r.credito ? `Venta ${folio(r.venta_id)} a ${r.revendedor} a crédito · ${money0(r.total)} · paga en ${r.dias} días` : `Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
       Deudores.recordatorio($('#rev-rec', v));
+      pintarCreditos();
       cart = {}; precios = {}; descPct = ''; $('#rdesc', v).value = ''; $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.d === '0'));
       $('#rnom', v).value = ''; $('#rtel', v).value = ''; $('#rnota', v).value = '';
       datos = await API.rpc('revendedores_datos');
@@ -218,6 +220,40 @@ VIEWS['revendedores'] = async (v) => {
     });
   }
   $('#rcobrar', v).addEventListener('click', (e) => cobrar(e.currentTarget));
+
+  // Créditos activos de revendedores: cuándo se le entregó, cuántos días tiene, cuántos le quedan y cuándo vence
+  async function pintarCreditos() {
+    const box = $('#rev-cred', v);
+    if (!box) return;
+    const hoy = diaMX();
+    const [cr, vs] = await Promise.all([
+      API.rpc('creditos_con_plazo').catch(() => []),
+      API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -400)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: null, p_pendientes: false }).catch(() => []),
+    ]);
+    if (!cr.length) { box.hidden = true; return; }
+    const vta = {}; vs.forEach((x) => { vta[x.id] = x; });
+    const dia = (d) => new Date(d + 'T12:00:00Z');
+    const fDia = (d) => dia(d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const entre = (a, b) => Math.round((dia(b) - dia(a)) / 864e5);
+    const quedan = (d) => d < 0 ? `<b style="color:var(--err)">venció hace ${-d} día${d === -1 ? '' : 's'}</b>`
+      : d === 0 ? '<b style="color:var(--err)">vence hoy</b>'
+      : `<b style="color:${d <= 3 ? 'var(--warn)' : 'inherit'}">${d} día${d === 1 ? '' : 's'}</b>`;
+    const tot = cr.reduce((t, x) => t + +x.por_cobrar, 0);
+    box.hidden = false;
+    box.innerHTML = `<div class="card-head"><h2>💳 Créditos activos</h2><span class="small muted">${cr.length} ${cr.length === 1 ? 'crédito' : 'créditos'} · deben <b>${money0(tot)}</b></span>
+        <button type="button" class="btn btn-sm" id="rev-cred-cobrar">Cobrar</button></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Revendedor</th><th>Entregado</th><th class="num">Plazo</th><th>Vence</th><th>Le quedan</th><th class="num">Debe</th><th>Cobra</th></tr></thead><tbody>
+      ${cr.map((x) => { const ve = vta[x.venta_id], ent = ve ? diaMX(ve.fecha) : null;
+        return `<tr><td><b>${esc(x.cliente)}</b><div class="small muted">${folio(x.venta_id)}${ve ? ` · total ${money0(ve.total)}` : ''}</div></td>
+          <td class="small">${ent ? fDia(ent) : '—'}</td>
+          <td class="num">${ent ? `${entre(ent, x.vence)} días` : '—'}</td>
+          <td class="small">${fDia(x.vence)}</td>
+          <td>${quedan(+x.dias)}</td>
+          <td class="num"><b>${money0(x.por_cobrar)}</b></td>
+          <td class="small">${esc(x.admin || '—')}</td></tr>`; }).join('')}
+      </tbody></table></div>`;
+    $('#rev-cred-cobrar', box).addEventListener('click', () => Deudores.abrir(() => { pintarCreditos(); Deudores.recordatorio($('#rev-rec', v)); }));
+  }
 
   // revendedor conocido: llena su teléfono
   $('#rnom', v).addEventListener('change', () => {
@@ -228,6 +264,7 @@ VIEWS['revendedores'] = async (v) => {
   $$('#rplazo .chip', v).forEach((b) => b.addEventListener('click', () => { plazo = +b.dataset.d; $('#rdias', v).value = ''; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', x === b)); pintarTotales(); }));
   $('#rdias', v).addEventListener('input', (e) => { const d = Math.round(+e.target.value); if (d >= 1) { plazo = d; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', +x.dataset.d === d)); pintarTotales(); } });
   Deudores.recordatorio($('#rev-rec', v));
+  pintarCreditos();
   $$('#rtipo .chip', v).forEach((b) => b.addEventListener('click', () => {
     tipo = b.dataset.t; $$('#rtipo .chip', v).forEach((x) => x.classList.toggle('on', x === b));
     $('#rmun-w', v).hidden = tipo !== 'paqueteria';
