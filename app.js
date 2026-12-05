@@ -32,6 +32,11 @@ const store = {
 };
 
 let ME = null;
+// Tiempo conectado (informe de Telegram): un latido por minuto mientras la app está abierta y a la vista.
+// La base no cuenta doble si hay dos pestañas abiertas.
+setInterval(() => {
+  if (ME && document.visibilityState === 'visible' && navigator.onLine !== false) API.rpc('latido').catch(() => {});
+}, 60 * 1000);
 const app = $('#app');
 
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
