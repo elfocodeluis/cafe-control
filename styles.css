@@ -766,6 +766,11 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .holders { display: grid; gap: 6px; margin-top: 14px; }
 .holder { display: grid; grid-template-columns: 28px 1fr auto 92px; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
 .holder .mini-ava { width: 28px; height: 28px; }
+.holder .bv-ult { grid-column: 2 / -1; justify-self: stretch; }
+.holder .bv-acc { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.bv-ult summary { cursor: pointer; }
+.bv-ult-l { display: grid; gap: 4px; margin-top: 6px; }
+.bv-ult-i { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 4px 8px; border-radius: 8px; background: var(--surface-3, transparent); }
 .holder > :last-child { justify-self: end; }
 .pv-link { display: block; margin-top: 12px; padding: 11px 13px; border-radius: 12px; background: var(--warn-soft); color: var(--warn); text-decoration: none; border: 0; font: inherit; font-weight: 600; width: 100%; text-align: left; cursor: pointer; transition: transform .25s var(--spring); }
 .pv-link:hover { transform: translateX(3px); }

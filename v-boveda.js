@@ -248,12 +248,32 @@ VIEWS['boveda'] = async (v) => {
     $('#bv-ef', v).innerHTML = `<div class="bv-ef-h"><div><span class="bv-l">Efectivo con vendedores</span><b class="bv-ef-n">${cuenta(caja)}</b></div>
         <span class="small muted">No se guarda en oficina: cada vendedor lo trae hasta que lo deposita al banco.</span></div>
       ${vs.length ? `<div class="holders">${vs.map((x) => `<div class="holder"><span class="mini-ava">${avatar(x)}</span><span>${esc(x.nombre)}${+x.depositado ? `<small class="muted"> · depositó ${money0(x.depositado)} hoy</small>` : ''}</span><b>${money0(x.en_poder)}</b>
-        ${+x.en_poder > 0 ? `<a class="btn btn-sm btn-primary" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}">🏧 Depositó</a><a class="btn btn-sm" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}&m=transferencia">📲 Transfirió</a>` : '<span class="small muted">✓</span>'}</div>`).join('')}
+        ${+x.en_poder > 0 ? `<span class="bv-acc"><a class="btn btn-sm btn-primary" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}">🏧 Depositó</a><a class="btn btn-sm" href="#/caja?op=deposito&v=${esc(x.vendedor_id)}&m=transferencia">📲 Transfirió</a></span>` : '<span class="small muted">✓</span>'}
+        <div class="bv-ult" data-ult="${esc(x.vendedor_id)}"></div></div>`).join('')}
         ${Math.abs(resto) > 0.5 ? `<div class="holder"><span class="mini-ava">?</span><span>Sin vendedor activo<small class="muted"> · efectivo de alguien que ya no vende o sin asignar</small></span><b>${money0(resto)}</b><span></span></div>` : ''}</div>`
         : '<div class="empty">No hay vendedores activos</div>'}
       ${(t?.movimientos || []).some((m) => m.cuenta === 'caja') ? `<details class="cb-box bv-ef-movs"><summary>💵 Movimientos del efectivo de hoy</summary>
         ${tablaMovs(t.movimientos.filter((m) => m.cuenta === 'caja'), hoyRango(), 'hoy')}</details>` : ''}`;
     animarNumeros(v);
+    pintaUltimasEf();
+  };
+
+  // A un lado del efectivo de cada vendedor: sus últimas 5 ventas cobradas en efectivo (últimos 60 días)
+  let nUlt = 0;
+  const pintaUltimasEf = async () => {
+    const yo = ++nUlt, hoy = diaMX();
+    const vs = await API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -60)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: null, p_pendientes: false }).catch(() => null);
+    if (yo !== nUlt || !vs) return;
+    const efDe = (x) => +x.pago_efectivo > 0 ? +x.pago_efectivo : x.metodo === 'efectivo' ? +x.total : 0;
+    const porVend = {};
+    vs.filter((x) => !x.anulada && efDe(x) > 0).forEach((x) => { (porVend[x.vendedor_id] ||= []).push(x); });
+    $$('[data-ult]', v).forEach((box) => {
+      const l = (porVend[box.dataset.ult] || []).sort((a, b) => new Date(b.fecha) - new Date(a.fecha)).slice(0, 5);
+      box.innerHTML = l.length ? `<details><summary class="small">💵 Últimas ${l.length} ventas en efectivo · ${money0(l.reduce((t, x) => t + efDe(x), 0))}</summary>
+        <div class="bv-ult-l">${l.map((x) => `<div class="bv-ult-i"><span class="small muted">${folio(x.id)} · ${fecha(x.fecha)}</span>
+          <span class="small">${esc(x.cliente || 'Sin nombre')}${x.metodo === 'mixto' ? ' <span class="muted">(mixto)</span>' : ''}</span><b class="small">${money0(efDe(x))}</b></div>`).join('')}</div></details>`
+        : '<span class="small muted">Sin ventas en efectivo en los últimos 60 días</span>';
+    });
   };
 
   // Transferencias de ventas que ya se confirmaron con la banca
