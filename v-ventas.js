@@ -94,7 +94,7 @@ VIEWS['ventas'] = async (v, q) => {
       <div class="card venta-card" id="nueva"></div>
       <div id="lado"></div>
     </div></div>
-    <div data-panel="ventas:pedidos" hidden><div class="card" id="pedidos"></div></div>
+    <div data-panel="ventas:pedidos" hidden>${admin ? '<div class="card" id="depos"></div>' : ''}<div class="card" id="pedidos"></div></div>
     <div data-panel="ventas:tablero" hidden><div id="dash"></div></div>
     <div data-panel="ventas:inv" hidden><div class="card"><div class="card-head"><h2>Inventario</h2><span class="muted small" id="invsum"></span></div><div id="invbody"></div></div></div>
     <div data-panel="ventas:solicitar" hidden><div class="card" id="solic"></div></div>
@@ -529,6 +529,11 @@ VIEWS['ventas'] = async (v, q) => {
       $('#telefono', v).focus();
       return toast('Para vender a crédito escribe el teléfono del cliente (10 dígitos)', true);
     }
+    // transferencia o mixto: sin teléfono no se puede emparejar el depósito ni avisarle al cliente de su envío
+    if ((metodo === 'transferencia' || metodo === 'mixto') && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
+      $('#telefono', v).focus();
+      return toast('Si paga por transferencia, escribe el teléfono del cliente (10 dígitos)', true);
+    }
     if (cart.some((l) => opDe(l.opcion_id)?.paquete) && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
       $('#telefono', v).focus();
       return toast('Para vender Pack 28 g o 3×2 escribe el teléfono del cliente (10 dígitos)', true);
@@ -679,6 +684,7 @@ VIEWS['ventas'] = async (v, q) => {
   async function pintarPedidos(r) {
     const box = $('#pedidos', v);
     const ventas = await API.rpc('ventas_de', { p_desde: r.desde, p_hasta: r.hasta, p_vendedor: admin && !verTodos ? vendId : null, p_pendientes: soloPend });
+    const envios = {}; (await API.rpc('envios_de', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => [])).forEach((e) => { envios[e.venta_id] = e; });
     const t = totalesVentas(ventas);
     const pfDe = {}; ventas.forEach((x) => { pfDe[x.id] = pfInfo(x); });
     const pfCats = [...new Set(Object.values(pfDe).flatMap((i) => i.cats))];
@@ -712,7 +718,7 @@ VIEWS['ventas'] = async (v, q) => {
           <td class="num">${pz}</td>
           <td class="num"><b>${money0(x.total)}</b>${+x.descuento ? `<div class="small muted">−${money0(x.descuento)}</div>` : ''}</td>
           <td>${pagoBadges(x, false)}${x.metodo === 'mixto' && !x.anulada ? `<div class="small muted">💵 ${money0(x.pago_efectivo)} · 🏦 ${money0(x.pago_transfer)}</div>` : ''}</td>
-          <td><span class="badge ${x.tipo === 'paqueteria' ? 'b-brand' : ''}">${TIPOS_VENTA[x.tipo]}</span>${x.municipio ? `<div class="small muted">📍 ${esc(x.municipio)}</div>` : ''}</td>
+          <td><span class="badge ${x.tipo === 'paqueteria' ? 'b-brand' : ''}">${TIPOS_VENTA[x.tipo]}</span>${x.municipio ? `<div class="small muted">📍 ${esc(x.municipio)}</div>` : ''}${x.tipo === 'paqueteria' && !x.anulada ? envioHTML(x.id, envios[x.id], x.fecha) : ''}</td>
           <td class="actions">${admin && !x.anulada && esTr ? `<label class="chk small" title="Verificada en el banco (${money0(pagoTr(x))})"><input type="checkbox" data-verif="${x.id}" data-esp="${pagoTr(x)}" data-cli="${esc(x.cliente)}" ${x.verificada ? 'checked' : ''}> ok</label>` : ''}
             ${puedeCambiarPago(x, admin) ? `<button class="btn btn-sm btn-ghost" data-cpago="${x.id}" title="Cambiar cómo pagó">💱</button>` : ''}
             ${admin && !x.anulada ? `<button class="btn btn-sm btn-ghost" data-anular="${x.id}" title="Cancelar venta">✕</button>` : ''}</td>
@@ -759,6 +765,7 @@ VIEWS['ventas'] = async (v, q) => {
     bindVerificar(box, cargarTodo);
     bindAnular(box, cargarTodo);
     bindCambiarPago(box, ventas, admin, cargarTodo);
+    bindEnvio(box, envios, () => pintarPedidos(leer()));
   }
 
   /* ---------- desempeño (admin) ---------- */
@@ -881,6 +888,7 @@ VIEWS['ventas'] = async (v, q) => {
     pintarInventario();
     pintarSolicitar(yo).catch((e) => console.error(e));
     tableroVendedor($('#dash', v), { vendId, r, p: panel.find((x) => x.vendedor_id === vendId), inv, admin, recargar: cargarTodo, vigente: () => yo === cargaN }).catch((e) => console.error(e));
+    if (admin) pintarDepositos($('#depos', v), () => pintarPedidos(leer())).catch((e) => console.error(e));
     await pintarPedidos(r);
   }
 

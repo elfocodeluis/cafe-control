@@ -1,0 +1,181 @@
+/* =====================================================================
+   DEPÓSITOS DEL BANCO (solo admin) — Ventas › Pedidos
+   Cada transferencia que llega a Mercado Pago se anota una vez. El sistema busca su venta
+   (mismo monto en ±2 días, nombre parecido) y con «Es esta» la liga y la verifica con la hora real.
+   Lo que no es venta: «Dinero del negocio» o «Descartar». Así el cuadre deja de hacerse de memoria.
+   ===================================================================== */
+const ahoraLocal = () => {
+  const d = new Date(); d.setSeconds(0, 0);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+function pedirTexto(titulo, texto, etiqueta, ok = 'Guardar') {
+  return new Promise((resolve) => {
+    modal(`<h2>${esc(titulo)}</h2><p class="muted" style="white-space:pre-line">${esc(texto)}</p>
+      <label class="field"><span>${esc(etiqueta)}</span><input id="pt-in" maxlength="200" autocomplete="off"></label>
+      <div class="modal-actions"><button class="btn" data-no>Regresar</button><button class="btn btn-primary" data-si>${esc(ok)}</button></div>`);
+    let fin = false;
+    const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
+    const inp = $('#pt-in', dlg); inp.focus();
+    $('[data-si]', dlg).onclick = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return toast('Escribe el motivo', true); } done(v); };
+    $('[data-no]', dlg).onclick = () => done(null);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-si]', dlg).click(); });
+    dlg.addEventListener('close', () => done(null), { once: true });
+  });
+}
+
+function elegirDestino(sobra) {
+  return new Promise((resolve) => {
+    modal(`<h2>Llegaron ${money(sobra)} de más</h2><p class="muted">¿De quién son?</p>
+      <div class="modal-actions"><button class="btn" data-d="">Regresar</button>
+      <button class="btn" data-d="vendedor">Del vendedor (propina)</button><button class="btn btn-primary" data-d="negocio">Del negocio</button></div>`);
+    let fin = false;
+    const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
+    $$('[data-d]', dlg).forEach((b) => { b.onclick = () => done(b.dataset.d || null); });
+    dlg.addEventListener('close', () => done(null), { once: true });
+  });
+}
+
+function formDeposito(alGuardar) {
+  modal(`<h2>🏦 Anotar depósito</h2>
+    <p class="muted small">Cópialo tal cual de Mercado Pago. Se anota una sola vez; el sistema busca de qué venta es.</p>
+    <div class="inline" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <label class="field"><span>Fecha y hora</span><input id="dp-f" type="datetime-local" value="${ahoraLocal()}"></label>
+      <label class="field"><span>Monto</span><input id="dp-m" type="number" min="0" step="0.01" inputmode="decimal" placeholder="350"></label>
+    </div>
+    <label class="field"><span>Nombre de quien envía</span><input id="dp-r" maxlength="120" placeholder="Como sale en el banco" autocomplete="off"></label>
+    <label class="field"><span>Referencia o concepto (opcional)</span><input id="dp-ref" maxlength="60" autocomplete="off"></label>
+    <div class="modal-actions"><button class="btn" data-close>Regresar</button><button class="btn btn-primary" id="dp-ok">Anotar</button></div>`);
+  $('#dp-m', dlg).focus();
+  const guardar = async (forzar = false) => {
+    const f = $('#dp-f', dlg).value, m = +$('#dp-m', dlg).value;
+    if (!f) return toast('Escribe la fecha y hora', true);
+    if (!(m > 0)) { $('#dp-m', dlg).focus(); return toast('Escribe el monto', true); }
+    const args = { p_fecha: new Date(f).toISOString(), p_monto: m, p_remitente: $('#dp-r', dlg).value || null, p_referencia: $('#dp-ref', dlg).value || null, p_forzar: forzar };
+    try {
+      const r = await API.rpc('registrar_deposito', args);
+      dlg.close();
+      const exactos = (r.candidatos || []).filter((c) => c.exacto && !c.verificada).length;
+      toast(exactos ? `Depósito anotado · ${exactos === 1 ? 'hay 1 venta que coincide' : `${exactos} ventas coinciden`}` : 'Depósito anotado · sin venta que coincida todavía');
+      alGuardar();
+    } catch (e) {
+      if (/Ya está anotado/.test(e.message)) {
+        if (await confirmar('¿Es otro depósito?', `${e.message}.\n\nSi son dos transferencias distintas por el mismo monto, anótalo de todos modos.`, 'Sí, es otro')) {
+          formDeposito(alGuardar); // el formulario se cerró con la confirmación: se vuelve a abrir con lo mismo
+          $('#dp-f', dlg).value = f; $('#dp-m', dlg).value = m; $('#dp-r', dlg).value = args.p_remitente || ''; $('#dp-ref', dlg).value = args.p_referencia || '';
+          return guardar(true);
+        }
+        return;
+      }
+      toast(e.message, true);
+    }
+  };
+  $('#dp-ok', dlg).onclick = (e) => run(e.currentTarget, () => guardar(false));
+}
+
+async function pintarDepositos(box, alCambiar = () => {}) {
+  if (!box) return;
+  let lista;
+  try { lista = await API.rpc('depositos_lista', { p_estado: 'sin_venta' }); }
+  catch (e) { box.innerHTML = `<div class="muted small">Depósitos: ${esc(e.message)}</div>`; return; }
+  const total = lista.reduce((s, d) => s + +d.monto, 0);
+  const refrescar = () => { pintarDepositos(box, alCambiar); alCambiar(); };
+  box.innerHTML = `<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
+      <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
+    <div class="inline"><button type="button" class="btn btn-sm" id="dp-auto" ${lista.length ? '' : 'hidden'} title="Liga solo los que tienen una única venta con el monto exacto y el mismo nombre">🔗 Emparejar solos</button>
+      <button type="button" class="btn btn-sm btn-primary" id="dp-nuevo">+ Anotar depósito</button></div></div>
+    ${lista.length ? `<div class="dep-lista">${lista.map((d) => {
+      const cands = d.candidatos || [];
+      return `<div class="dep-item" data-dep="${d.id}">
+        <div class="dep-cab"><b>${money(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · <b>${esc(d.remitente)}</b>` : ''}${d.referencia ? ` <span class="muted small">(${esc(d.referencia)})</span>` : ''}
+          <span class="inline" style="margin-left:auto;gap:6px">
+            <button type="button" class="btn btn-sm btn-ghost" data-ingreso="${d.id}" title="No es de ninguna venta: entra al banco como dinero del negocio">💼 Dinero del negocio</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error o dos veces">✕</button></span></div>
+        ${cands.length ? `<div class="small muted" style="margin:4px 0 2px">¿De cuál venta es?</div>
+          <div class="dep-cands">${cands.map((c) => {
+            const dif = Math.round((+d.monto - +c.esperado) * 100) / 100;
+            const etiqueta = c.verificada ? '<span class="badge b-info">ya verificada</span>'
+              : dif === 0 ? '<span class="badge b-ok">monto exacto</span>'
+              : `<span class="badge b-warn">${dif > 0 ? `llegó ${money0(dif)} de más` : `faltan ${money0(-dif)}`}</span>`;
+            return `<button type="button" class="dep-cand" data-ligar="${c.venta_id}" data-dep="${d.id}" data-dif="${dif}" data-ver="${c.verificada ? 1 : 0}" ${dif < 0 && !c.verificada ? 'disabled title="Llegó menos: corrige la venta con 💱 Cambiar pago o pregúntale al vendedor"' : ''}>
+              <b>${folio(c.venta_id)}</b> ${esc(c.cliente)} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
+              ${etiqueta}${+c.nombre ? ' <span class="badge b-ok">mismo nombre</span>' : ''}</button>`;
+          }).join('')}</div>`
+        : '<div class="small muted" style="margin-top:4px">Ninguna venta coincide (mismo monto ±$100 en 2 días). Si es de un vendedor que no ha registrado, que la registre con la hora del depósito y vuelve aquí.</div>'}
+      </div>`;
+    }).join('')}</div>` : ''}`;
+
+  $('#dp-nuevo', box).onclick = () => formDeposito(refrescar);
+  $('#dp-auto', box).onclick = (e) => run(e.currentTarget, async () => {
+    const r = await API.rpc('emparejar_depositos');
+    toast(r.ligados ? `Ligué ${r.ligados} ${r.ligados === 1 ? 'depósito' : 'depósitos'} · quedan ${r.pendientes}` : 'Ninguno es seguro: elige tú la venta de cada uno');
+    refrescar();
+  });
+  $$('[data-ligar]', box).forEach((b) => b.addEventListener('click', () => run(b, async () => {
+    const dif = +b.dataset.dif, yaVer = b.dataset.ver === '1';
+    let destino = null;
+    if (dif > 0 && !yaVer) { destino = await elegirDestino(dif); if (!destino) return; }
+    else if (!(await confirmar('Ligar depósito', `¿Este depósito es de la venta ${folio(b.dataset.ligar)}?${yaVer ? '\n(La venta ya estaba verificada: solo se liga, no mueve el banco.)' : '\nSe verifica y entra al banco con la hora del depósito.'}`, 'Sí, es esta'))) return;
+    await API.rpc('ligar_deposito', { p_deposito: +b.dataset.dep, p_venta: +b.dataset.ligar, p_destino: destino });
+    FX.exito(); toast(`Depósito ligado a ${folio(b.dataset.ligar)}`);
+    refrescar();
+  })));
+  $$('[data-ingreso]', box).forEach((b) => b.addEventListener('click', async () => {
+    const motivo = await pedirTexto('💼 Dinero del negocio', 'Entra al banco con la hora del depósito, sin venta. Úsalo solo si de verdad nadie tiene la venta.', '¿Por qué? (ej. nadie tiene la venta, cashback, rendimientos)');
+    if (!motivo) return;
+    await run(null, async () => { await API.rpc('deposito_ingreso', { p_deposito: +b.dataset.ingreso, p_concepto: motivo }); toast('Anotado como dinero del negocio'); refrescar(); });
+  }));
+  $$('[data-descartar]', box).forEach((b) => b.addEventListener('click', async () => {
+    const motivo = await pedirTexto('Descartar depósito', 'No mueve dinero. Úsalo si se anotó por error o dos veces.', 'Motivo', 'Descartar');
+    if (!motivo) return;
+    await run(null, async () => { await API.rpc('descartar_deposito', { p_deposito: +b.dataset.descartar, p_motivo: motivo }); toast('Depósito descartado'); refrescar(); });
+  }));
+}
+
+/* ---------- ENVÍOS de paquetería: Por enviar → Enviado (hora, guía) → Entregado ---------- */
+// los envíos se empezaron a registrar el 5 dic 2026: lo anterior no se sabe, así que no sale como pendiente
+const ENVIOS_DESDE = new Date('2026-12-05T06:00:00Z');
+function envioHTML(ventaId, e, fechaVenta) {
+  const est = e?.estado || 'por_enviar';
+  if (est === 'por_enviar') {
+    const viejo = fechaVenta && new Date(fechaVenta) < ENVIOS_DESDE;
+    return `<div class="envio">${viejo ? '' : '<span class="badge b-warn">📦 Por enviar</span>'}
+      <button type="button" class="btn btn-sm" data-envio="${ventaId}" data-a="enviado" title="Ya salió el paquete">🚚 Enviado</button></div>`;
+  }
+  if (est === 'enviado') {
+    return `<div class="envio"><span class="badge b-info" title="${esc(e.enviado_por || '')}">🚚 Enviado ${fecha(e.enviado_fecha)}</span>${e.guia ? `<div class="small muted">Guía ${esc(e.guia)}</div>` : ''}
+      <button type="button" class="btn btn-sm btn-ghost" data-envio="${ventaId}" data-a="entregado" title="El cliente ya lo recibió">✅ Entregado</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-envio="${ventaId}" data-a="" title="Regresar a por enviar">↩</button></div>`;
+  }
+  return `<div class="envio"><span class="badge b-ok">✅ Entregado ${e.entregado_fecha ? fecha(e.entregado_fecha) : ''}</span>${e.guia ? `<div class="small muted">Guía ${esc(e.guia)}</div>` : ''}
+    <button type="button" class="btn btn-sm btn-ghost" data-envio="${ventaId}" data-a="enviado" title="Regresar a enviado">↩</button></div>`;
+}
+
+function bindEnvio(box, envios, recargar) {
+  $$('[data-envio]', box).forEach((b) => b.addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    const id = +b.dataset.envio, a = b.dataset.a || null;
+    let guia = null;
+    // envios_de trae todas las de paquetería (también las «por_enviar»): la guía se pide solo al salir
+    if (a === 'enviado' && (envios[id]?.estado || 'por_enviar') === 'por_enviar') {
+      guia = await new Promise((resolve) => {
+        modal(`<h2>🚚 Paquete enviado · ${folio(id)}</h2><p class="muted">Queda la hora de ahora. Así se sabe que ya va.</p>
+          <label class="field"><span>Número de guía (opcional)</span><input id="eg" maxlength="60" autocomplete="off"></label>
+          <div class="modal-actions"><button class="btn" data-no>Regresar</button><button class="btn btn-primary" data-si>Marcar enviado</button></div>`);
+        let fin = false;
+        const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
+        $('#eg', dlg).focus();
+        $('[data-si]', dlg).onclick = () => done($('#eg', dlg).value.trim());
+        $('[data-no]', dlg).onclick = () => done(undefined);
+        dlg.addEventListener('close', () => done(undefined), { once: true });
+      });
+      if (guia === undefined) return;
+    }
+    await run(b, async () => {
+      await API.rpc('marcar_envio', { p_venta: id, p_estado: a, p_guia: guia || null });
+      FX.exito();
+      toast(a === 'enviado' ? `${folio(id)} enviado` : a === 'entregado' ? `${folio(id)} entregado` : `${folio(id)} regresó a por enviar`);
+      recargar();
+    });
+  }));
+}
