@@ -97,7 +97,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
         <div class="dep-cab"><b>${money(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · <b>${esc(d.remitente)}</b>` : ''}${d.referencia ? ` <span class="muted small">(${esc(d.referencia)})</span>` : ''}
           <span class="inline" style="margin-left:auto;gap:6px">
             <button type="button" class="btn btn-sm btn-ghost" data-ingreso="${d.id}" title="No es de ninguna venta: entra al banco como dinero del negocio">💼 Dinero del negocio</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error o dos veces">✕</button></span></div>
+            <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error, dos veces o fue una prueba: no mueve dinero">✕ Descartar</button></span></div>
         ${cands.length ? `<div class="small muted" style="margin:4px 0 2px">¿De cuál venta es?</div>
           <div class="dep-cands">${cands.map((c) => {
             const dif = Math.round((+d.monto - +c.esperado) * 100) / 100;
