@@ -1786,6 +1786,7 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 }
 
 /* depósitos del banco y envíos de paquetería (Fase 0, 5 dic 2026) */
+.dep-lector { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 10px; }
 .dep-lista { display: grid; gap: 10px; }
 .dep-item { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
 .dep-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

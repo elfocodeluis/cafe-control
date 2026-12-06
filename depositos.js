@@ -80,10 +80,17 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   catch (e) { box.innerHTML = `<div class="muted small">Depósitos: ${esc(e.message)}</div>`; return; }
   const total = lista.reduce((s, d) => s + +d.monto, 0);
   const refrescar = () => { pintarDepositos(box, alCambiar); alCambiar(); };
+  const lectores = (await API.rpc('lector_banco_estado').catch(() => null)) || [];
+  const lec = lectores.filter((l) => l.activo).pop();
   box.innerHTML = `<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
       <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
     <div class="inline"><button type="button" class="btn btn-sm" id="dp-auto" ${lista.length ? '' : 'hidden'} title="Liga solo los que tienen una única venta con el monto exacto y el mismo nombre">🔗 Emparejar solos</button>
       <button type="button" class="btn btn-sm btn-primary" id="dp-nuevo">+ Anotar depósito</button></div></div>
+    <div class="small muted dep-lector">🤖 Lector de Mercado Pago: ${!lec ? 'sin conectar'
+      : lec.ultimo_uso == null ? 'llave creada, todavía no lee'
+      : +lec.minutos_sin_leer > 15 ? `<span class="badge b-warn">no lee desde hace ${lec.minutos_sin_leer} min</span> (¿Chrome cerrado o sesión de Mercado Pago cerrada?)`
+      : `<span class="badge b-ok">leyendo</span> hace ${lec.minutos_sin_leer} min`}${lec?.ultimo_error ? ` · <span class="badge b-warn">${esc(lec.ultimo_error)}</span>` : ''}
+      <button type="button" class="btn btn-sm btn-ghost" id="dp-llave">🔑 ${lec ? 'Nueva llave' : 'Crear llave'}</button></div>
     ${lista.length ? `<div class="dep-lista">${lista.map((d) => {
       const cands = d.candidatos || [];
       return `<div class="dep-item" data-dep="${d.id}">
@@ -106,6 +113,17 @@ async function pintarDepositos(box, alCambiar = () => {}) {
     }).join('')}</div>` : ''}`;
 
   $('#dp-nuevo', box).onclick = () => formDeposito(refrescar);
+  $('#dp-llave', box).onclick = async () => {
+    if (!(await confirmar('🔑 Llave del lector', 'Se crea una llave para la extensión de Chrome que lee Mercado Pago. Solo sirve para anotar depósitos recibidos de ahora en adelante.\nSe muestra una sola vez: pégala en la extensión.', 'Crear llave'))) return;
+    try {
+      const r = await API.rpc('lector_banco_crear', { p_nombre: 'Chrome' });
+      modal(`<h2>🔑 Llave del lector</h2><p class="muted">Cópiala y pégala en la extensión (ícono ☕ › Llave del lector). No se vuelve a mostrar ni se guarda en ningún otro lado.</p>
+        <input id="llv" readonly value="${esc(r.llave)}" style="width:100%;font-family:ui-monospace,monospace;font-size:12px">
+        <div class="modal-actions"><button class="btn btn-primary" id="llc">Copiar</button><button class="btn" data-close>Listo</button></div>`);
+      $('#llc', dlg).onclick = async () => { await navigator.clipboard.writeText(r.llave).catch(() => {}); $('#llv', dlg).select(); toast('Llave copiada'); };
+      refrescar();
+    } catch (e) { toast(e.message, true); }
+  };
   $('#dp-auto', box).onclick = (e) => run(e.currentTarget, async () => {
     const r = await API.rpc('emparejar_depositos');
     toast(r.ligados ? `Ligué ${r.ligados} ${r.ligados === 1 ? 'depósito' : 'depósitos'} · quedan ${r.pendientes}` : 'Ninguno es seguro: elige tú la venta de cada uno');
