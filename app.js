@@ -90,7 +90,14 @@ function confirmar(titulo, texto, ok = 'Confirmar', peligro = false) {
       <div class="modal-actions"><button class="btn" data-no>Regresar</button>
       <button class="btn ${peligro ? 'btn-danger' : 'btn-primary'}" data-si>${esc(ok)}</button></div>`);
     let fin = false;
-    const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
+    // Se responde hasta que la ventanita terminó de cerrarse: si no, el aviso de «cerrada» llega tarde
+    // y cierra la ventanita siguiente (por ejemplo «Verifica la transferencia») sin registrar nada.
+    const done = (v) => {
+      if (fin) return; fin = true;
+      if (!dlg.open) return resolve(v);
+      dlg.addEventListener('close', () => resolve(v), { once: true });
+      dlg.close();
+    };
     $('[data-si]', dlg).onclick = () => done(true);
     $('[data-no]', dlg).onclick = () => done(false);
     dlg.addEventListener('close', () => done(false), { once: true });
