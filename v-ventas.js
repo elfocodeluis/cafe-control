@@ -35,6 +35,9 @@ VIEWS['ventas'] = async (v, q) => {
   let abono = '', abonoCta = 'banco'; // venta a crédito (solo admin): lo que paga hoy y a dónde entra
   municipios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   let munId = null; // municipio de destino (paquetería)
+  // Pedido que armó el bot de WhatsApp (public.pedidos_bot_buscar): se encuentra por teléfono o nombre del cliente.
+  // Al guardar la venta se llama public.pedido_bot_ligar, que cierra el pedido y liga solo el depósito ya verificado.
+  let pedBot = null, pedBotLista = [], pedBotN = 0, pedBotT = null;
   const mun = () => municipios.find((m) => m.id === munId);
   let efMix = '', extra = '', extraAbierto = false; // pago mixto: cuánto en efectivo · extra (propina) por transferencia
   // venta a medias guardada al ir al almacén con «+ Agregar del almacén» (se recupera al volver y se borra)
@@ -128,6 +131,7 @@ VIEWS['ventas'] = async (v, q) => {
           <label class="field"><span>Nombre del cliente</span><input id="cliente" list="dl-clientes" placeholder="Ej. Tienda Lupita" autocomplete="off"><datalist id="dl-clientes"></datalist></label>
           <label class="field"><span>Teléfono <i class="muted" id="tel-nota">(opcional)</i></span><input id="telefono" type="tel" inputmode="tel" placeholder="10 dígitos"></label>
         </div>
+        <div id="bot-ped"></div>
         <div id="cli-rec"></div></div></div>
       <div class="paso"><div class="paso-n">2</div><div class="paso-b"><div class="paso-t">¿Cómo se entrega?</div>
         <div class="tiles ${tiposEntrega.length === 1 ? 'tiles-1' : 'tiles-3'}" id="tipos">
@@ -234,7 +238,69 @@ VIEWS['ventas'] = async (v, q) => {
     $('#vguardar', box).addEventListener('click', cobrar);
     pintarClientes();
     if ($('#cliente', box)?.value) recomendarCliente($('#cliente', box).value);
+    $('#telefono', box).addEventListener('input', buscarPedBot);
+    $('#cliente', box).addEventListener('change', buscarPedBot);
+    pintarPedBot();
     pintarCarrito();
+  }
+
+  /* ---------- pedido del bot de WhatsApp ---------- */
+  function buscarPedBot() {
+    clearTimeout(pedBotT);
+    pedBotT = setTimeout(async () => {
+      const tel = ($('#telefono', v)?.value || '').replace(/\D/g, '').slice(-10);
+      const cli = ($('#cliente', v)?.value || '').trim();
+      const yo = ++pedBotN;
+      const r = tel.length < 10 && cli.length < 3 ? []
+        : await API.rpc('pedidos_bot_buscar', { p_telefono: tel.length === 10 ? tel : null, p_cliente: cli.length >= 3 ? cli : null }).catch(() => []);
+      if (yo !== pedBotN) return;
+      pedBotLista = Array.isArray(r) ? r : [];
+      if (pedBot && !pedBotLista.some((p) => p.id === pedBot.id)) pedBot = null;
+      pintarPedBot();
+    }, 400);
+  }
+  function pintarPedBot() {
+    const box = $('#bot-ped', v);
+    if (!box) return;
+    const lista = pedBot ? [pedBot] : pedBotLista;
+    if (!lista.length) { box.innerHTML = ''; return; }
+    box.innerHTML = lista.slice(0, 3).map((p) => `<div class="pp-aviso" style="margin-top:10px">
+      <div class="small">🤖 <b>Pedido del bot #${p.id}</b> · ${esc(p.cliente || 'sin nombre')}${p.telefono ? ' · ' + esc(p.telefono) : ''} · ${money0(p.total)}
+        · ${p.tipo === 'municipio' ? '📦 ' + esc(p.municipio || '') : '🛵 local'}</div>
+      <div class="small" style="margin:4px 0">${(p.items || []).map((i) => `${i.cantidad} × ${esc(i.producto)} ${esc(i.piezas > 1 ? i.opcion || '' : i.presentacion)}`).join(' · ')}</div>
+      <div class="small">${p.metodo === 'efectivo' ? '💵 Paga en efectivo al recibir'
+        : p.deposito_verificado ? `✅ <b>Depósito verificado</b> ${money0(p.deposito?.monto)} · ${fecha(p.deposito?.fecha)}` : '⏳ Depósito sin verificar'}</div>
+      <div class="inline" style="margin-top:8px">${pedBot ? `<span class="small muted">Al guardar la venta se cierra este pedido${p.deposito_verificado ? ' y se liga su depósito' : ''}.</span>
+        <button type="button" class="btn btn-sm" data-pbq>Quitar</button>`
+        : `<button type="button" class="btn btn-sm btn-primary" data-pbu="${p.id}">Usar este pedido</button>`}</div></div>`).join('');
+    $$('[data-pbu]', box).forEach((b) => b.addEventListener('click', () => usarPedBot(pedBotLista.find((x) => x.id === +b.dataset.pbu))));
+    $('[data-pbq]', box)?.addEventListener('click', () => { pedBot = null; pintarPedBot(); });
+  }
+  // Llena la venta con el pedido del bot: cliente, teléfono, entrega, método y productos (el vendedor revisa y guarda).
+  function usarPedBot(p) {
+    if (!p) return;
+    pedBot = p;
+    if (p.cliente) $('#cliente', v).value = p.cliente;
+    if (p.telefono) $('#telefono', v).value = p.telefono;
+    tipo = p.tipo === 'municipio' && puedePaq() ? 'paqueteria' : 'local';
+    munId = tipo === 'paqueteria' ? (municipios.find((m) => m.nombre === p.municipio)?.id ?? null) : null;
+    metodo = p.metodo === 'efectivo' ? 'efectivo' : 'transferencia';
+    cart = [];
+    pintarNueva();
+    const desde = $('#bot-ped', v)?.getBoundingClientRect();
+    let faltan = 0;
+    for (const it of p.items || []) {
+      const o = catalogo.find((x) => x.producto === it.producto && x.presentacion === it.presentacion && x.piezas === (+it.piezas || 1));
+      if (!o) { faltan++; continue; }
+      // el bot cobró 3×2 si el subtotal salió menor que precio × cantidad: cada 3 piezas van como una línea 3×2
+      const tres = +it.subtotal < +it.precio_unit * +it.cantidad - 0.005 ? Math.floor(+it.cantidad / 3) : 0;
+      for (let k = 0; k < tres; k++) agregar(o.opcion_id, true, null, desde);
+      for (let k = 0; k < +it.cantidad - tres * 3; k++) agregar(o.opcion_id, false, null, desde);
+    }
+    pintarPedBot();
+    if (faltan) toast(`${faltan} producto(s) del pedido no están en tu catálogo: agrégalos a mano`, true);
+    else if (Math.abs(total() - +p.total) > 0.5) toast(`Revisa: la venta suma ${money0(total())} y el bot cobró ${money0(p.total)}`, true);
+    else toast(`Pedido #${p.id} listo: revisa y guarda la venta`);
   }
 
   // Cliente conocido: lo que pide seguido (para agregarlo con un toque) y, si suele tener descuento, sugerirlo
@@ -586,7 +652,8 @@ VIEWS['ventas'] = async (v, q) => {
       await cargarTodo();
       return;
     }
-    if (hayTr()) {
+    const pbDep = pedBot && pedBot.deposito_verificado && Math.abs(+pedBot.deposito?.monto - (t - ef + ex)) < 0.005;
+    if (hayTr() && !pbDep) {
       const r = await alertaTransferencia(t - ef + ex, cliente, ex);
       if (!r) return;
     }
@@ -604,9 +671,18 @@ VIEWS['ventas'] = async (v, q) => {
     if (!r) return; // no se registró: el carrito sigue igual para intentar de nuevo
     // la venta ya existe: se limpia el carrito pase lo que pase con la verificación
     const eraTransf = hayTr();
+    let ligado = null;
+    if (pedBot) {
+      const pb = pedBot;
+      ligado = await API.rpc('pedido_bot_ligar', { p_pedido: pb.id, p_venta: r.venta_id })
+        .catch((e) => ({ ok: false, motivo: e.message || String(e) }));
+      if (!ligado.ok) toast(`La venta quedó, pero no pude cerrar el pedido del bot #${pb.id}: ${ligado.motivo}`, true);
+      else if (pb.deposito_verificado && !ligado.ligado) toast(`Pedido #${pb.id} cerrado; el depósito no se ligó solo (${ligado.motivo}). Lo revisa un administrador.`, true);
+    }
+    pedBot = null; pedBotLista = [];
     cart = []; metodo = ''; ajuste.valor = ''; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false;
     FX.fiesta();
-    toast(`Venta ${folio(r.venta_id)} registrada: ${money(r.total)}${eraTransf ? ' · transferencia por verificar' : ''}`);
+    if (!ligado || ligado.ok) toast(`Venta ${folio(r.venta_id)} registrada: ${money(r.total)}${ligado?.ligado ? ' · ✅ depósito verificado' : eraTransf ? ' · transferencia por verificar' : ''}`);
     API.rpc('clientes_lista').then((c) => { clientes = c; }).catch(() => {});
     await cargarTodo();
   }
