@@ -82,7 +82,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   const refrescar = () => { pintarDepositos(box, alCambiar); alCambiar(); };
   const lectores = (await API.rpc('lector_banco_estado').catch(() => null)) || [];
   const lec = lectores.filter((l) => l.activo).pop();
-  box.innerHTML = `${ME?.dueno ? '<div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
+  box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
       <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
     <div class="inline"><button type="button" class="btn btn-sm" id="dp-auto" ${lista.length ? '' : 'hidden'} title="Liga solo los que tienen una única venta con el monto exacto y el mismo nombre">🔗 Emparejar solos</button>
       <button type="button" class="btn btn-sm btn-primary" id="dp-nuevo">+ Anotar depósito</button></div></div>
@@ -114,6 +114,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
 
   $('#dp-nuevo', box).onclick = () => formDeposito(refrescar);
   pintarAvisosDeposito($('#avisos-dep', box), refrescar);
+  if (window.pintarVigia) window.pintarVigia($('#vigia-dep', box));   // Café Seguro: lo que no cuadra
   $('#dp-llave', box).onclick = async () => {
     if (!(await confirmar('🔑 Llave del lector', 'Se crea una llave para la extensión de Chrome que lee Mercado Pago. Solo sirve para anotar depósitos recibidos de ahora en adelante.\nSe muestra una sola vez: pégala en la extensión.', 'Crear llave'))) return;
     try {

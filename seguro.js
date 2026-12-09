@@ -209,3 +209,41 @@ window.pintarRecargas = async (box, recargar = () => {}) => {
     await run(b, async () => { await API.rpc('recarga_cancelar', { p_id: +b.dataset.rcan }); toast('Recarga cancelada'); window.pintarRecargas(box, recargar); });
   }));
 };
+
+/* ---------- Café Seguro fase 5: vigía de ventas (en Depósitos) y paquetes por marcar ---------- */
+window.pintarVigia = async (box) => {
+  if (!box) return;
+  let l;
+  try { l = await API.rpc('vigia_ventas'); } catch (e) { return; }
+  const n = l.sin_deposito.length + l.deposito_sin_venta.length + l.sin_envio.length;
+  if (!n) { box.innerHTML = ''; return; }
+  const fila = (ic, txt, sub) => `<div class="pp" style="margin-top:6px"><span class="mini-ava mini-of">${ic}</span><div>${txt}<div class="small muted">${sub}</div></div></div>`;
+  box.innerHTML = `<div class="alert alert-warn" style="margin-bottom:12px"><b>🔎 Vigía: ${n} cosa${n === 1 ? '' : 's'} que no cuadra${n === 1 ? '' : 'n'}</b>
+    ${l.sin_deposito.map((x) => fila('🏦', `Venta #${x.venta_id} de <b>${esc(x.vendedor)}</b> · ${money0(x.monto)} por transferencia <b>sin depósito</b>${x.verificada ? ' (marcada verificada)' : ''}`, `${esc(x.cliente || '')} · ${fecha(x.fecha)}`)).join('')}
+    ${l.deposito_sin_venta.map((x) => fila('💸', `Depósito #${x.deposito_id} de <b>${money0(x.monto)}</b> sin venta`, `${esc(x.remitente || 'sin nombre')} · ${fecha(x.fecha)} · ¿alguien vendió y no lo registró?`)).join('')}
+    ${l.sin_envio.map((x) => fila('🚚', `Paquete de la venta #${x.venta_id} (<b>${esc(x.vendedor)}</b>) sin marcar enviado`, `${esc(x.cliente || '')} · ${fecha(x.fecha)}`)).join('')}</div>`;
+};
+
+window.pintarMisEnvios = async (v) => {
+  if (ME?.rol === 'produccion') return;
+  let l;
+  try { l = await API.rpc('mis_envios_pendientes'); } catch (e) { return; }
+  if (!l.length || !v.isConnected) return;
+  const box = document.createElement('div');
+  box.className = 'card acuse-card';
+  box.innerHTML = `<div class="acuse-h"><b>🚚 Marca tus paquetes</b><span class="small muted">Llevan más de un día sin marcarse. ¿Ya los enviaste?</span></div>
+    ${l.map((x) => `<div class="pp" data-envf="${x.venta_id}"><span class="mini-ava mini-of">📦</span>
+      <div><b>${esc(x.cliente || 'Venta #' + x.venta_id)}</b><div class="small muted">${esc(x.municipio || '')} · ${money0(x.total)} · ${fecha(x.fecha)}</div></div><span></span>
+      <div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-env="enviado" data-id="${x.venta_id}">Enviado</button>
+        <button type="button" class="btn btn-sm" data-env="entregado" data-id="${x.venta_id}">Entregado</button></div></div>`).join('')}`;
+  (v.querySelector('.acuse-card') || v.firstChild) ? v.insertBefore(box, (v.querySelector('.acuse-card')?.nextSibling) || v.firstChild) : v.prepend(box);
+  $$('[data-env]', box).forEach((b) => b.addEventListener('click', async () => {
+    const guia = b.dataset.env === 'enviado' ? await pedirTexto('Paquete enviado', 'Si tienes la guía, escríbela (o pon «sin guía»).', 'Guía', 'Marcar enviado') : '';
+    if (guia === null) return;
+    await run(b, async () => {
+      await API.rpc('marcar_envio', { p_venta: +b.dataset.id, p_estado: b.dataset.env, p_guia: guia && guia !== 'sin guía' ? guia : null });
+      toast(b.dataset.env === 'enviado' ? 'Marcado como enviado' : 'Marcado como entregado');
+      $(`[data-envf="${b.dataset.id}"]`, box)?.remove(); if (!$('[data-envf]', box)) box.remove();
+    });
+  }));
+};

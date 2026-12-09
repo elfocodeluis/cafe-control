@@ -784,6 +784,7 @@ async function route() {
   view.classList.remove('saliendo');
   view.replaceChildren(v);
   if (window.pintarAcuses) window.pintarAcuses(v);   // Café Seguro: «confirma lo que te entregaron»
+  if (window.pintarMisEnvios) window.pintarMisEnvios(v);   // Café Seguro: paquetes sin marcar
   if (cambia) { window.scrollTo({ top: 0 }); v.classList.add('entra'); revelar(v); }
   AvaVivo.mirar();
   v.dispatchEvent(new Event('vista-lista'));
@@ -1025,7 +1026,9 @@ function verificarRecibido(id, esperado, cliente) {
     f.rec.addEventListener('input', pinta); pinta();
     f.addEventListener('submit', (e) => { e.preventDefault(); run(go, async () => {
       const r = await API.rpc('verificar_recibido', { p_venta: id, p_recibido: +f.rec.value, p_destino: destino || null, p_referencia: f.ref.value || null });
-      listo = true; dlg.close(); FX.caja();
+      listo = true; dlg.close();
+      if (r?.pendiente) return;   // Café Seguro: sin depósito de Mercado Pago se le manda a Luis (el aviso ya salió)
+      FX.caja();
       toast(+r.diferencia ? `Verificada · ${money0(r.diferencia)} de más ${r.destino === 'negocio' ? 'para el negocio' : 'de propina'}` : 'Transferencia verificada: ya cuenta en el banco');
     }); });
     dlg.addEventListener('close', () => resolve(listo), { once: true });
