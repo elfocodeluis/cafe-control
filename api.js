@@ -151,7 +151,7 @@
         if (!r.ok) throw new Error(j.message);
         return ordenarPres(j.data);
       } catch (e) {
-        if (/BLOQUEO_EFECTIVO/.test(e.message) && fn !== 'mi_perfil' && window.alBloqueo) window.alBloqueo();
+        if (/BLOQUEO_EFECTIVO|TOPE_EFECTIVO/.test(e.message) && fn !== 'mi_perfil' && window.alBloqueo) window.alBloqueo();
         throw new Error(traducir(e.message));
       }
     },

@@ -635,8 +635,9 @@ async function boot() {
     app.innerHTML = `<div class="login"><div class="login-card pop"><h1>Sin conexión</h1><div class="muted" style="margin:8px 0 16px">${esc(e.message)}</div><button type="button" class="btn btn-primary btn-block" onclick="boot()">Reintentar</button></div></div>`;
     return;
   }
-  if (ME.bloqueo) return renderBloqueo();   // Café Seguro: tope de efectivo rebasado
+  if (ME.bloqueo && !ME.bloqueo.solo_efectivo) return renderBloqueo();   // Café Seguro: tope de efectivo rebasado (frena todo)
   renderShell();
+  if (ME.bloqueo && window.pintarAvisoTope) window.pintarAvisoTope();   // tope solo para efectivo: aviso arriba
   route();
 }
 
@@ -757,7 +758,7 @@ const esqueleto = () => `<div class="skel" aria-busy="true" aria-label="Cargando
 // una respuesta vieja ya no pisa a la nueva.
 let rutaN = 0, rutaPrev = '';
 async function route() {
-  if (!ME || ME.bloqueo || !$('#view')) return;   // pantalla de bloqueo o sin menú: no hay vista que pintar
+  if (!ME || (ME.bloqueo && !ME.bloqueo.solo_efectivo) || !$('#view')) return;   // pantalla de bloqueo o sin menú: no hay vista que pintar
   const n = ++rutaN;
   const [rawName, qs] = (location.hash.replace(/^#\/?/, '') || '').split('?');
   const allowed = nav().map((x) => x[0]);

@@ -28,8 +28,9 @@ const ESTADO_AVISO = { pendiente: '⏳ Esperando a Luis', aprobado: '✓ Aprobad
 function renderBloqueo() {
   const b = ME.bloqueo;
   app.innerHTML = `<div class="login"><div class="login-card pop" style="max-width:440px">
-    <h1>🔒 Sistema bloqueado</h1>
-    <p>Traes <b>${money0(b.efectivo)}</b> en efectivo y el tope es <b>${money0(b.tope)}</b>.</p>
+    <h1>🔒 ${b.solo_efectivo ? 'Efectivo bloqueado' : 'Sistema bloqueado'}</h1>
+    <p>Traes <b>${money0(b.efectivo)}</b> en efectivo y ${b.solo_efectivo ? 'tu' : 'el'} tope es <b>${money0(b.tope)}</b>.</p>
+    ${b.solo_efectivo ? '<p class="muted small">Puedes seguir vendiendo por transferencia; en efectivo no hasta que deposites.</p>' : ''}
     <p class="muted small">Para seguir: deposita tu efectivo a la cuenta del negocio y manda aquí la foto del comprobante.
       Luis lo revisa contra el banco y en cuanto lo apruebe se desbloquea solo.</p>
     <form id="fbloq">
@@ -41,7 +42,7 @@ function renderBloqueo() {
     ${(b.avisos || []).length ? `<div style="margin-top:16px"><div class="muted small">Tus avisos</div>${b.avisos.map((a) =>
       `<div class="small" style="margin-top:6px">${money0(a.monto)} · ${fecha(a.creado)} · <b>${ESTADO_AVISO[a.estado] || esc(a.estado)}</b>${a.nota && a.estado === 'rechazado' ? ` — ${esc(a.nota)}` : ''}</div>`).join('')}</div>` : ''}
     <div class="inline" style="margin-top:16px;gap:8px">
-      <button type="button" class="btn btn-block" id="bloq-rev">Ya me aprobaron · revisar</button>
+      <button type="button" class="btn btn-block" id="bloq-rev">${b.solo_efectivo ? 'Volver' : 'Ya me aprobaron · revisar'}</button>
       <button type="button" class="btn btn-ghost" id="bloq-salir">Salir</button></div>
   </div></div>`;
   $('#fbloq').addEventListener('submit', async (e) => {
@@ -58,6 +59,17 @@ function renderBloqueo() {
   $('#bloq-rev').onclick = () => boot();
   $('#bloq-salir').onclick = async () => { await API.logout(); renderLogin(); };
 }
+
+// Tope solo para efectivo: aviso arriba de la vista (la app sigue funcionando), con botón para mandar el comprobante
+window.pintarAvisoTope = () => {
+  const b = ME?.bloqueo, view = $('#view');
+  if (!b || !view || $('#aviso-tope')) return;
+  const cs = getComputedStyle(view);   // mismo margen que la vista (a la derecha del menú lateral)
+  view.insertAdjacentHTML('beforebegin', `<div id="aviso-tope" class="alert alert-err" style="margin:12px ${cs.paddingRight} 0 calc(${cs.marginLeft} + ${cs.paddingLeft})">
+    🔒 Traes <b>${money0(b.efectivo)}</b> en efectivo y tu tope es <b>${money0(b.tope)}</b>: no puedes cobrar en efectivo hasta depositar.
+    <button type="button" class="btn btn-sm" id="aviso-tope-btn" style="margin-left:8px">Ya deposité · mandar comprobante</button></div>`);
+  $('#aviso-tope-btn').onclick = () => renderBloqueo();
+};
 
 // Cualquier llamada que la base rechace por el tope manda a la pantalla de bloqueo
 let bloqueoT = null;
