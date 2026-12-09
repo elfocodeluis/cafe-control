@@ -14,7 +14,7 @@ const BOT_ESTADO = {
 };
 // Códigos de motivo con los que el motor del bot pasa un chat a una persona (bot-whatsapp/motor.js → escalar() y escalarPago()).
 const BOT_MOTIVO = {
-  queja: 'Queja', pide_persona: 'Pidió hablar con una persona', pago_mixto: 'Quiere pagar mixto',
+  queja: 'Queja', queja_cobro: 'Queja de dinero (cobro o reembolso)', pide_persona: 'Pidió hablar con una persona', pago_mixto: 'Quiere pagar mixto',
   ubicacion_fuera_de_mexico: 'Ubicación fuera de México', no_alcanza_minimo: 'No alcanza el mínimo', falta_config_envio: 'Falta configurar el envío',
   pedido_mayor_al_limite: 'Pedido mayor al límite', no_se_entiende_el_producto: 'No se entiende el producto', sin_catalogo: 'Sin catálogo',
   pregunta_por_pedido: 'Pregunta por su pedido', no_se_entiende: 'No se entiende el mensaje', faltan_datos_bancarios: 'Faltan datos bancarios',
