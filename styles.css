@@ -1805,3 +1805,10 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .acuse-card{border:1px solid var(--warn, #e0a030);margin-bottom:14px}
 .acuse-h{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
 .acuse-card .pp{margin-top:10px}
+/* Café Seguro: recargas inteligentes */
+.rec-card .rec{padding:10px 0;border-top:1px solid var(--line, rgba(255,255,255,.08))}
+.rec-card .rec:first-of-type{border-top:0}
+.rec-h{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.rec-i{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}
+.rec-pz{width:78px;text-align:right}
+.chip-err{border-color:var(--err)}

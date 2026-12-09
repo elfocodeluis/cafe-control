@@ -238,6 +238,7 @@ VIEWS['entregar'] = async (v, q) => {
     v.innerHTML = `
       <div class="page-head"><div><h1>Producir y entregar</h1><div class="muted small">Del almacén a las manos del vendedor, en 4 pasos</div></div>${q.volver ? `<a class="btn btn-sm" href="#/ventas?v=${esc(vendId)}">← Volver a la venta</a>` : ''}</div>
       ${solicitudesHTML()}
+      <div id="recargas-box"></div>
       <div class="card">
         <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Para quién es?</div>
           <div class="ava-row ava-row-sm" id="vchips">${alm.vendedores.map((x) => `<button type="button" class="ava-pick ${x.id === vendId ? 'on' : ''}" data-v="${x.id}"><span class="ava-wrap">${avatar(x)}</span><span class="ava-name">${esc(x.nombre)}</span></button>`).join('')}</div></div></div>
@@ -249,6 +250,7 @@ VIEWS['entregar'] = async (v, q) => {
         <div id="ebody"></div>
       </div>
       <div class="card" id="bita"></div>`;
+    if (window.pintarRecargas) window.pintarRecargas($('#recargas-box', v), route);   // Café Seguro: recargas inteligentes
     $$('#vchips .ava-pick', v).forEach((b) => b.addEventListener('click', () => { vendId = b.dataset.v; $$('#vchips .ava-pick', v).forEach((x) => x.classList.toggle('on', x === b)); body(); }));
     $$('#orig .tile', v).forEach((b) => b.addEventListener('click', () => { origen = b.dataset.o; $$('#orig .tile', v).forEach((x) => x.classList.toggle('on', x === b)); body(); }));
     $$('[data-atender]', v).forEach((b) => b.addEventListener('click', () => {

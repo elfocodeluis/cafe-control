@@ -163,3 +163,49 @@ window.pintarListaAcuses = async (v) => {
     });
   }));
 };
+
+/* ---------- Café Seguro fase 4: recargas inteligentes ----------
+   En «Producir y entregar»: el almacén propone qué surtir a cada vendedor según lo que vende y lo que trae.
+   Aceptar → queda «por entregar» (con lo que hay que empacar) → «Entregué» hace las entregas → el vendedor confirma. */
+window.pintarRecargas = async (box, recargar = () => {}) => {
+  if (!box) return;
+  let sug, pend;
+  try { [sug, pend] = await Promise.all([API.rpc('recargas_sugeridas'), API.rpc('recargas_por_entregar')]); } catch (e) { return; }
+  if (!sug.length && !pend.length) { box.innerHTML = ''; return; }
+  const diasTxt = (d) => +d < 1 ? '<b style="color:var(--err)">se le acaba hoy</b>' : `le alcanza ~${String(d).replace('.0', '')} día${+d === 1 ? '' : 's'}`;
+  box.innerHTML = `
+    ${pend.length ? `<div class="card rec-card"><div class="card-head"><h2>📦 Recargas por entregar <span class="badge b-warn">${pend.length}</span></h2></div>
+      ${pend.map((r) => {
+        const falta = r.items.filter((i) => i.disponibles < i.piezas);
+        const empacar = r.items.filter((i) => i.piezas > i.empacadas);
+        return `<div class="rec">
+        <div class="rec-h"><span class="mini-ava">${avatar({ nombre: r.nombre })}</span><b>${esc(r.nombre)}</b><span class="small muted">aceptó ${esc(r.acepto || '—')} · ${fecha(r.creada)}</span></div>
+        <div class="chips">${r.items.map((i) => `<span class="chip chip-static ${i.disponibles < i.piezas ? 'chip-err' : ''}"><b>${i.piezas}</b> × ${esc(i.desc)}</span>`).join('')}</div>
+        ${empacar.length ? `<div class="small muted" style="margin-top:6px">Por empacar: ${empacar.map((i) => `${i.piezas - Math.min(i.piezas, i.empacadas)} × ${esc(i.desc)}`).join(' · ')}</div>` : ''}
+        ${falta.length ? `<div class="small" style="color:var(--err);margin-top:4px">⚠️ No alcanza en almacén: ${falta.map((i) => `${esc(i.desc)} (hay para ${i.disponibles})`).join(', ')}. Toca producir o comprar.</div>` : ''}
+        <div class="inline" style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-rent="${r.id}" ${falta.length ? 'disabled' : ''}>Entregué a ${esc(r.nombre.split(' ')[0])}</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-rcan="${r.id}">Cancelar</button></div></div>`;
+      }).join('')}</div>` : ''}
+    ${sug.length ? `<div class="card rec-card"><div class="card-head"><h2>🧠 Recargas sugeridas</h2><span class="small muted">según lo que vendió cada quien en 14 días</span></div>
+      ${sug.map((s) => `<div class="rec" data-rv="${s.vendedor_id}">
+        <div class="rec-h"><span class="mini-ava">${avatar({ nombre: s.nombre })}</span><b>${esc(s.nombre)}</b></div>
+        ${s.items.map((i) => `<div class="rec-i"><div><b>${esc(i.desc)}</b><div class="small muted">vende ${i.por_dia}/día · trae ${i.trae}${i.en_camino ? ` (+${i.en_camino} en camino)` : ''} · ${diasTxt(i.dias_le_quedan)}${i.disponibles < i.sugeridas ? ` · <span style="color:var(--err)">en almacén hay para ${i.disponibles}</span>` : ''}</div></div>
+          <input type="number" min="0" step="1" inputmode="numeric" class="rec-pz" data-pres="${i.presentacion_id}" data-sug="${i.sugeridas}" value="${i.sugeridas}" aria-label="Piezas de ${esc(i.desc)}"></div>`).join('')}
+        <div class="inline" style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-racc="${s.vendedor_id}">Aceptar recarga</button></div></div>`).join('')}</div>` : ''}`;
+  $$('[data-racc]', box).forEach((b) => b.addEventListener('click', () => run(b, async () => {
+    const card = b.closest('[data-rv]');
+    const items = $$('.rec-pz', card).map((x) => ({ presentacion_id: +x.dataset.pres, piezas: Math.max(0, Math.floor(+x.value || 0)), sugeridas: +x.dataset.sug }));
+    await API.rpc('recarga_aceptar', { p_vendedor: b.dataset.racc, p_items: items });
+    toast('Recarga aceptada: queda por entregar'); window.pintarRecargas(box, recargar);
+  })));
+  $$('[data-rent]', box).forEach((b) => b.addEventListener('click', async () => {
+    const r = pend.find((x) => x.id === +b.dataset.rent);
+    const det = r.items.map((i) => `${i.piezas} × ${i.desc}`).join('\n');
+    if (!(await confirmar(`Entregar a ${r.nombre}`, `${det}\n\nSe descuenta del almacén y ${r.nombre} tendrá que confirmar que lo recibió.`, 'Entregué'))) return;
+    await run(b, async () => { await API.rpc('recarga_entregar', { p_id: r.id }); FX.fiesta(90); toast(`Entregado a ${r.nombre}`); recargar(); });
+  }));
+  $$('[data-rcan]', box).forEach((b) => b.addEventListener('click', async () => {
+    if (!(await confirmar('Cancelar recarga', 'La recarga se quita de «por entregar». No se mueve nada del almacén.', 'Cancelar recarga', true))) return;
+    await run(b, async () => { await API.rpc('recarga_cancelar', { p_id: +b.dataset.rcan }); toast('Recarga cancelada'); window.pintarRecargas(box, recargar); });
+  }));
+};
