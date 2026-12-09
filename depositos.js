@@ -194,7 +194,7 @@ function bindEnvio(box, envios, recargar) {
     await run(b, async () => {
       await API.rpc('marcar_envio', { p_venta: id, p_estado: a, p_guia: guia || null });
       FX.exito();
-      toast(a === 'enviado' ? `${folio(id)} enviado` : a === 'entregado' ? `${folio(id)} entregado` : `${folio(id)} regresó a por enviar`);
+      toast(a === 'enviado' ? `${folio(id)} enviado · la paquetería se paga sola del efectivo del vendedor` : a === 'entregado' ? `${folio(id)} entregado` : `${folio(id)} regresó a por enviar`);
       recargar();
     });
   }));

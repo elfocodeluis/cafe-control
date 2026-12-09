@@ -242,7 +242,7 @@ window.pintarMisEnvios = async (v) => {
     if (guia === null) return;
     await run(b, async () => {
       await API.rpc('marcar_envio', { p_venta: +b.dataset.id, p_estado: b.dataset.env, p_guia: guia && guia !== 'sin guía' ? guia : null });
-      toast(b.dataset.env === 'enviado' ? 'Marcado como enviado' : 'Marcado como entregado');
+      toast(b.dataset.env === 'enviado' ? 'Marcado como enviado · la paquetería se paga sola de tu efectivo' : 'Marcado como entregado');
       $(`[data-envf="${b.dataset.id}"]`, box)?.remove(); if (!$('[data-envf]', box)) box.remove();
     });
   }));
