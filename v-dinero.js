@@ -1,7 +1,16 @@
 /* =====================================================================
    FINANZAS y CAJA Y BANCO (solo admin)
    ===================================================================== */
-const CATS_GASTO = [['gasolina', '⛽', 'Gasolina'], ['taxis', '🚕', 'Taxis / transporte'], ['empaque', '📦', 'Empaque'], ['bolsas', '🛍️', 'Bolsas'], ['insumos', '🧴', 'Insumos'], ['servicios', '💡', 'Servicios'], ['otros', '🧾', 'Otros']];
+const CATS_GASTO = [['gasolina', '⛽', 'Gasolina'], ['taxis', '🚕', 'Taxis / transporte'], ['empaque', '📦', 'Empaque'], ['bolsas', '🛍️', 'Bolsas'], ['insumos', '🧴', 'Insumos'], ['servicios', '💡', 'Servicios'], ['otros', '🧾', 'Otros'], ['sueldos', '👤', 'Pagos a personas'], ['renta', '🏠', 'Renta del almacén'], ['recarga', '📱', 'Recarga de la línea']];
+// Café Seguro fase 2: un gasto se registra con un botón; cada botón trae sus reglas (la base las vuelve a revisar)
+const BOTONES_GASTO = [
+  ['gas', '⛽ Gas', 'Gasolina de los envíos. Hasta $60 por cada envío del día (mínimo $100).', 'Gasolina de los envíos.'],
+  ['ml', '🛒 Mercado Libre', 'Bolsas, empaque e insumos. Lleva la foto del comprobante. Más de $500, o más de $1,000 en la semana: lo aprueba Luis.', 'Bolsas, empaque e insumos.'],
+  ['recarga', '📱 Recarga', 'La recarga mensual de la línea ($100). Una por mes.', 'La recarga mensual de la línea.'],
+  ['otro', '🧾 Otro pago', 'Todo lo demás (pagos al Padawan, taxis, una pluma…). Siempre lo aprueba Luis; el dinero no se mueve hasta entonces.', 'Todo lo demás (pagos al Padawan, taxis, una pluma…).'],
+  ['renta', '🏠 Renta', 'Se cobra sola cada lunes.', 'Se cobra sola cada lunes.'],
+];
+const CATS_BOTON = { ml: ['bolsas', 'empaque', 'insumos'], otro: ['otros', 'taxis', 'servicios', 'sueldos', 'insumos'] };
 const catGasto = (k) => CATS_GASTO.find((c) => c[0] === k) || (k === 'proveedor' ? ['proveedor', '🤝', 'Proveedor'] : k === 'paqueteria' ? ['paqueteria', '📦', 'Paquetería'] : ['otros', '🧾', k || 'Otros']);
 const TIPO_DIN = { venta: 'Venta', reverso: 'Reverso', pago_comision: 'Comisión', pago_envio: 'Pago a paquetería', gasto: 'Gasto', ingreso: 'Ingreso', deposito: 'Depósito', retiro: 'Retiro', ajuste: 'Ajuste', entrega: 'Efectivo recibido', pago_proveedor: 'Pago a proveedor', compra: 'Compra', extra: '🎁 Extra / propina (del vendedor)' };
 const tipoDin = (m) => m.tipo === 'venta' ? (m.cuenta === 'banco' ? '🔁 Transferencia de venta' : 'Venta en efectivo')
@@ -847,6 +856,22 @@ VIEWS['caja'] = async (v, q) => {
       dlg.close(); toast(`Pagado ${money0(t.tot)}${ids.length ? ` · ${ids.length} ${ids.length === 1 ? 'envío' : 'envíos'}` : ''}${t.com ? ' + comisión' : ''}${origen === 'mixto' ? ` · 💵 ${money0(ef)} + 🏦 ${money0(t.tot - ef)}` : ''}`); load(); recargarHist();
     }); });
   }
+  // 🏠 Renta: no se registra a mano; aquí solo se ve cómo va (y se pone al día)
+  const diaL = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' });
+  async function verRenta() {
+    modal(`<h2>🧾 Registrar gasto</h2><div class="seg seg-sm" id="dboton" style="flex-wrap:wrap;margin:6px 0 8px">${BOTONES_GASTO.map(([k, l]) => `<button type="button" data-b="${k}" class="${k === 'renta' ? 'on' : ''}">${l}</button>`).join('')}</div><div id="drenta"><div class="empty">Cargando…</div></div>`);
+    $$('#dboton [data-b]', dlg).forEach((x) => x.addEventListener('click', () => { if (x.dataset.b !== 'renta') { dlg.close(); formDinero('gasto', { boton: x.dataset.b }); } }));
+    try {
+      await API.rpc('renta_al_dia');
+      const g = await API.rpc('gastos_fijos');
+      const est = (r) => r.estado === 'pagada' ? (r.cuenta === 'caja' ? `✓ del efectivo de ${esc(r.de || '—')}` : '✓ del banco') : r.estado === 'por_pagar' ? '⏳ por pagar del banco (Luis)' : '↩ revertida';
+      $('#drenta', dlg).innerHTML = `<p class="muted">${money0(g.renta_monto)} cada lunes, solos: del efectivo del administrador que traiga; si nadie trae, Luis la paga del banco. Siguiente: ${diaL(g.proximo_lunes)}.</p>
+        ${g.rentas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Lunes</th><th>Cómo se pagó</th></tr></thead><tbody>${g.rentas.map((r) => `<tr><td>${diaL(r.lunes)}</td><td>${est(r)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todavía no toca ninguna</div>'}
+        <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button></div>`;
+      $('#drenta [data-close]', dlg).addEventListener('click', () => dlg.close());
+      load(); recargarHist();
+    } catch (e) { $('#drenta', dlg).innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; }
+  }
   function formDinero(tipo, pre = {}) {
     if (!d) return toast('Espera un segundo, todavía se están cargando los saldos', true);
     if (tipo === 'pago_envio') return formPaq(pre);
@@ -872,14 +897,17 @@ VIEWS['caja'] = async (v, q) => {
     abiertas.forEach((x) => { const k = provKey(x); let c = cuentas.find((y) => y.k === k); if (!c) cuentas.push(c = { k, nombre: x.proveedor, n: 0, saldo: 0 }); c.n++; c.saldo += +x.saldo; });
     const esCuenta = (v) => String(v).startsWith('p:');
     let deuda = pre.prov ? 'p:' + pre.prov : pre.deuda || abiertas[0]?.id;
-    let cat = 'gasolina';
+    const boton = tipo === 'gasto' ? (pre.boton || 'gas') : null;
+    if (boton === 'renta') return verRenta();
+    let cat = boton === 'ml' ? 'bolsas' : boton === 'otro' ? 'otros' : boton === 'recarga' ? 'recarga' : 'gasolina';
     const vx = (id) => vs.find((x) => x.vendedor_id === id);
-    const conceptoReq = ['gasto', 'ingreso', 'ajuste'].includes(tipo);
+    const conceptoReq = tipo === 'gasto' ? ['ml', 'otro'].includes(boton) : ['ingreso', 'ajuste'].includes(tipo);
     const sugerido = () => {
       if (tipo === 'deposito') return +(vx(vend)?.en_poder || 0);
       if (tipo === 'pago_comision') { const p = +(vx(vend)?.comision_pendiente || 0); return origen === 'banco' || origen === 'mixto' ? p : Math.min(p, +(vx(origen)?.en_poder || 0)); }
       if (tipo === 'pago_envio') return +d.por_pagar.paqueteria;
       if (tipo === 'pago_proveedor') return esCuenta(deuda) ? +(cuentas.find((c) => 'p:' + c.k === deuda)?.saldo || 0) : +(abiertas.find((x) => x.id === +deuda)?.saldo || 0);
+      if (boton === 'recarga') return 100;
       return '';
     };
     const pickVend = (lista, sub) => `<div class="pick-row" id="dvend">${lista.map((x) => `<button type="button" class="pick ${vend === x.vendedor_id ? 'on' : ''}" data-v="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>${sub(x)}</small></button>`).join('')}</div>`;
@@ -902,7 +930,7 @@ VIEWS['caja'] = async (v, q) => {
       const mixOk = puedeMix && conEf().length > 0;
       if (origen === 'mixto' && !mixOk) origen = 'banco';
       if (origen === 'mixto' && !conEf().some((x) => x.vendedor_id === mixVend)) mixVend = conEf()[0].vendedor_id;
-      return `<div class="pick-row" id="dorig">${['gasto', 'pago_proveedor'].includes(tipo) ? `<button type="button" class="pick ${origen === 'pendiente' ? 'on' : ''}" data-o="pendiente"><span class="mini-ava mini-of">⏳</span>Pendiente<small>lo pagó de su bolsa</small></button>` : ''}<button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
+      return `<div class="pick-row" id="dorig">${tipo === 'pago_proveedor' || (tipo === 'gasto' && ME?.dueno && boton === 'otro') ? `<button type="button" class="pick ${origen === 'pendiente' ? 'on' : ''}" data-o="pendiente"><span class="mini-ava mini-of">⏳</span>Pendiente<small>lo pagó de su bolsa</small></button>` : ''}<button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
         ${lista.map((x) => `<button type="button" class="pick ${origen === x.vendedor_id ? 'on' : ''}" data-o="${x.vendedor_id}" ${!entra && +x.en_poder <= 0 ? 'disabled' : ''}><span class="mini-ava">${avatar(x)}</span>${tipo === 'pago_comision' && x.vendedor_id === vend ? 'De su efectivo' : `Efectivo de ${esc(x.nombre)}`}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}
         ${puedeMix ? `<button type="button" class="pick ${origen === 'mixto' ? 'on' : ''}" data-o="mixto" ${mixOk ? '' : 'disabled'}><span class="mini-ava mini-of">🔀</span>Mixto<small>efectivo + banco</small></button>` : ''}</div>
         ${pickQuien()}
@@ -911,18 +939,21 @@ VIEWS['caja'] = async (v, q) => {
           ${conEf().length > 1 ? `<div class="small muted" style="margin:10px 0 6px">¿Efectivo de quién?</div><div class="pick-row" id="dmixv">${conEf().map((x) => `<button type="button" class="pick ${mixVend === x.vendedor_id ? 'on' : ''}" data-mv="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}</div>` : ''}
           ${mixBox('dmix', '')}</div>` : ''}`;
     };
-    modal(`<h2>${tit}</h2><div class="muted">${desc}</div>
+    const bInfo = BOTONES_GASTO.find((b) => b[0] === boton);
+    modal(`<h2>${tit}</h2>${tipo === 'gasto' ? `<div class="seg seg-sm" id="dboton" style="flex-wrap:wrap;margin:6px 0 8px">${BOTONES_GASTO.map(([k, l]) => `<button type="button" data-b="${k}" class="${k === boton ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="small muted">${esc(ME?.dueno ? bInfo[3] : bInfo[2])}</div>` : `<div class="muted">${desc}</div>`}
       <form id="fdin">
         ${tipo === 'deposito' ? `<div class="field"><span>¿Quién lo mandó al banco?</span>${pickVend(vs, (x) => `trae ${money0(x.en_poder)}`)}</div>
           <div class="field"><span>¿Cómo llegó al banco?</span><div class="seg" id="dmet"><button type="button" class="${pre.metodo === 'transferencia' ? '' : 'on'}" data-m="deposito">🏧 Depósito</button><button type="button" class="${pre.metodo === 'transferencia' ? 'on' : ''}" data-m="transferencia">📲 Transferencia</button></div></div>` : ''}
         ${tipo === 'pago_comision' ? `<div class="field"><span>¿A quién?</span>${pickVend(conPend, (x) => `se le deben ${money0(x.comision_pendiente)}`)}</div>` : ''}
         ${tipo === 'pago_proveedor' ? `<label class="field"><span>¿A quién le abonas?</span><select name="deuda">${cuentas.some((c) => c.n > 1) ? `<optgroup label="Toda la cuenta">${cuentas.filter((c) => c.n > 1).map((c) => `<option value="p:${esc(c.k)}" ${'p:' + c.k === deuda ? 'selected' : ''}>${esc(c.nombre)} · toda la cuenta (${c.n} compras) — se le debe ${money0(c.saldo)}</option>`).join('')}</optgroup><optgroup label="Una compra">` : ''}${abiertas.map((x) => `<option value="${x.id}" ${!esCuenta(deuda) && x.id === +deuda ? 'selected' : ''}>${esc(x.proveedor)} · ${esc(x.concepto)} — resta ${money0(x.saldo)}</option>`).join('')}${cuentas.some((c) => c.n > 1) ? '</optgroup>' : ''}</select></label>
           <div class="small muted" id="dcuenta" ${esCuenta(deuda) ? '' : 'hidden'} style="margin:-4px 0 10px">El abono se reparte solo entre sus compras, de la más vieja a la más nueva.</div>` : ''}
-        ${tipo === 'gasto' ? `<div class="field"><span>¿En qué?</span><div class="chips" id="dcat">${CATS_GASTO.map(([k, e, l]) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-k="${k}">${e} ${l}</button>`).join('')}</div></div>` : ''}
+        ${CATS_BOTON[boton] ? `<div class="field"><span>${boton === 'ml' ? '¿Qué compraste?' : '¿Qué es?'}</span><div class="chips" id="dcat">${CATS_BOTON[boton].map((k) => catGasto(k)).map(([k, e, l]) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-k="${k}">${e} ${l}</button>`).join('')}</div></div>` : ''}
         ${tipo !== 'deposito' ? `<div class="field"><span>${['ingreso'].includes(tipo) ? '¿A dónde entra?' : tipo === 'ajuste' ? '¿Qué saldo corriges?' : '¿De dónde sale?'}</span><div id="dorig-w">${pickOrigen()}</div></div>` : ''}
         <label class="field"><span>Monto</span><input name="m" type="number" step="any" ${tipo === 'ajuste' ? '' : 'min="0.01"'} required inputmode="decimal" class="input-big" value="${sugerido()}"></label>
-        ${tipo === 'gasto' ? `<label class="field"><span>¿A quién se le paga? <i class="muted">(proveedor, vendedor o cualquier nombre)</i></span><input name="b" list="dbenef" maxlength="120" autocomplete="off" placeholder="Ej. Juan Pablo"><datalist id="dbenef">${(d.beneficiarios || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>` : ''}
-        <label class="field"><span>${tipo === 'gasto' ? 'Detalle' : 'Concepto'}${conceptoReq ? '' : ' <i class="muted">(opcional)</i>'}</span><input name="c" ${conceptoReq ? 'required' : ''} placeholder="${tipo === 'gasto' ? 'Ej. 100 bolsas kraft' : tipo === 'deposito' ? 'Ej. depósito en OXXO' : ''}"></label>
+        ${boton === 'otro' ? `<label class="field"><span>¿A quién se le paga? <i class="muted">(proveedor, persona o cualquier nombre)</i></span><input name="b" list="dbenef" maxlength="120" autocomplete="off" placeholder="Ej. Juan Pablo"><datalist id="dbenef">${(d.beneficiarios || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>` : ''}
+        ${['ml', 'otro'].includes(boton) ? `<label class="field"><span>Foto del comprobante ${boton === 'ml' && !ME?.dueno ? '<i class="muted">(obligatoria)</i>' : '<i class="muted">(opcional)</i>'}</span><input name="foto" type="file" accept="image/*" capture="environment" ${boton === 'ml' && !ME?.dueno ? 'required' : ''}></label>` : ''}
+        ${boton === 'recarga' ? '' : `<label class="field"><span>${tipo === 'gasto' ? (boton === 'ml' ? 'Detalle de la compra' : boton === 'gas' ? 'Nota' : '¿En qué se gastó?') : 'Concepto'}${conceptoReq ? '' : ' <i class="muted">(opcional)</i>'}</span><input name="c" ${conceptoReq ? 'required' : ''} maxlength="200" placeholder="${tipo === 'gasto' ? ({ gas: 'Ej. envíos de la tarde', ml: 'Ej. 1200 bolsas para medias', otro: 'Ej. pago de producción al Padawan' })[boton] : tipo === 'deposito' ? 'Ej. depósito en OXXO' : ''}"></label>`}
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Guardar</button></div>
       </form>`);
     const f = $('#fdin', dlg);
@@ -963,6 +994,7 @@ VIEWS['caja'] = async (v, q) => {
     f.m.addEventListener('input', pintaMix);
     let metodoDep = pre.metodo === 'transferencia' ? 'transferencia' : 'deposito';
     $$('#dmet button', dlg).forEach((x) => x.addEventListener('click', () => { metodoDep = x.dataset.m; $$('#dmet button', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
+    $$('#dboton [data-b]', dlg).forEach((x) => x.addEventListener('click', () => { if (x.dataset.b !== boton) { dlg.close(); formDinero('gasto', { ...pre, boton: x.dataset.b }); } }));
     $$('#dcat .chip', dlg).forEach((x) => x.addEventListener('click', () => { cat = x.dataset.k; $$('#dcat .chip', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     $$('#dvend .pick', dlg).forEach((x) => x.addEventListener('click', () => {
       vend = x.dataset.v; $$('#dvend .pick', dlg).forEach((y) => y.classList.toggle('on', y === x));
@@ -984,7 +1016,7 @@ VIEWS['caja'] = async (v, q) => {
           return;
         }
         if (tipo === 'gasto' && origen === 'pendiente') {
-          await API.rpc('registrar_gasto_pendiente', { p_persona: quien, p_monto: +f.m.value, p_concepto: f.c.value, p_categoria: cat, p_beneficiario: f.b.value.trim() || null });
+          await API.rpc('registrar_gasto_pendiente', { p_persona: quien, p_monto: +f.m.value, p_concepto: f.c.value, p_categoria: cat, p_beneficiario: f.b?.value.trim() || null });
           dlg.close(); FX.exito();
           toast(`Gasto pendiente anotado a ${personas.find((x) => x.id === quien)?.nombre}`); load(); recargarHist();
           return;
@@ -1004,6 +1036,17 @@ VIEWS['caja'] = async (v, q) => {
             p_concepto: f.c.value || null, p_vendedor: esMix ? mixVend : enCaja ? origen : null, p_efectivo: esMix ? mix.ef : null });
           dlg.close(); FX.caja();
           toast(+r.resta > 0 ? `Abonado ${money0(+f.m.value)} a ${c.nombre} · se le deben ${money0(r.resta)}` : `¡Cuenta de ${c.nombre} pagada!`);
+          load(); recargarHist();
+          return;
+        }
+        if (tipo === 'gasto') {   // Café Seguro fase 2: cada botón con sus reglas; la base las vuelve a revisar
+          const foto = await comprimirFoto(f.foto?.files?.[0]);
+          if (boton === 'ml' && !foto && !ME?.dueno) throw new Error('Sube la foto del comprobante');
+          const r = await API.rpc('registrar_gasto', { p_boton: boton, p_cuenta: esMix ? 'mixto' : enCaja ? 'caja' : 'banco', p_monto: +f.m.value, p_concepto: f.c?.value || null,
+            p_vendedor: esMix ? mixVend : enCaja ? origen : null, p_categoria: cat, p_beneficiario: f.b?.value.trim() || null,
+            p_efectivo: esMix ? mix.ef : null, p_foto: foto });
+          dlg.close(); FX.exito();
+          toast(r.pendiente ? `⏳ Enviado a Luis para aprobar (${r.motivo}). El dinero no se mueve hasta que lo apruebe.` : ME?.dueno ? 'Gasto registrado' : 'Gasto registrado · Luis lo confirma');
           load(); recargarHist();
           return;
         }
@@ -1065,5 +1108,5 @@ VIEWS['caja'] = async (v, q) => {
   // al revertir un gasto desde el panel, se recalculan los saldos
   const onRev = () => { if (!document.body.contains(v)) return document.removeEventListener('gasto-revertido', onRev); load(); recargarHist(); };
   document.addEventListener('gasto-revertido', onRev);
-  if (q.op && TIT[q.op]) formDinero(q.op, { vendedor: q.v, origen: q.o, metodo: q.m });
+  if (q.op && TIT[q.op]) formDinero(q.op, { vendedor: q.v, origen: q.o, metodo: q.m, boton: q.b });
 };
