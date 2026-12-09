@@ -43,7 +43,10 @@ const REDUCE = matchMedia('(prefers-reduced-motion: reduce)');
 const ES_SESION = /sesi[oó]n|jwt|no autenticad/i;
 
 /* ---------- toasts, modales ---------- */
+let soloLuisHasta = 0;
+window.avisoLuis = (msg) => { soloLuisHasta = 0; toast('⏳ ' + msg); soloLuisHasta = Date.now() + 2500; };
 function toast(msg, err = false) {
+  if (!err && Date.now() < soloLuisHasta) return;   // la pantalla diría «listo», pero esto espera a Luis
   const t = document.createElement('div');
   t.className = 'toast' + (err ? ' err' : '');
   t.innerHTML = `<span class="toast-i">${err ? '!' : '✓'}</span><span>${esc(msg)}</span>`;

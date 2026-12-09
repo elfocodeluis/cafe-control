@@ -53,6 +53,12 @@ VIEWS['catalogo'] = async (v) => {
         ${p.modo === 'gramos' ? `<button class="btn btn-sm" data-addpr="${p.id}" style="margin-top:10px">+ Nueva presentación</button>` : ''}
       </details>
     </div>`).join('')}</div>`;
+  // Café Seguro: precios, costos, presentaciones y envíos solo los cambia Luis (la base también lo exige)
+  if (!ME?.dueno) {
+    $('.page-head', v)?.insertAdjacentHTML('afterend', '<div class="alert alert-warn" style="margin-bottom:12px">🔒 Solo Luis cambia precios, costos y tarifas. Aquí solo puedes verlos.</div>');
+    $$('input:not(#buscar), select, textarea, button', v).forEach((el) => { el.disabled = true; });
+    const np = $('#np', v); if (np) np.style.display = 'none';
+  }
 
   const recargar = () => route();
   const guardado = (el) => { const w = el.closest('.money-in, .cfg, .chk') || el; w.classList.remove('ok'); void w.offsetWidth; w.classList.add('ok'); FX.add(); };
@@ -155,7 +161,7 @@ VIEWS['usuarios'] = async (v) => {
     <div class="ugrid">${perfiles.map((p) => `<div class="card ucard" data-u="${p.id}">
       <div class="vcard-h"><span class="lado-ava">${avatar(p)}</span><div><b>${esc(p.nombre)}</b><div class="small muted"><code>${esc(p.usuario)}</code></div></div></div>
       <label class="field"><span>Nombre</span><input data-f="nombre" value="${esc(p.nombre)}"></label>
-      <label class="field"><span>Qué puede hacer</span><select data-f="rol">
+      <label class="field"><span>Qué puede hacer</span><select data-f="rol" ${ME?.dueno ? "" : "disabled title=\"Solo Luis cambia los roles\""}>
         <option value="vendedor" ${p.rol === 'vendedor' ? 'selected' : ''}>Vendedor (solo vende)</option>
         <option value="produccion" ${p.rol === 'produccion' ? 'selected' : ''}>Producción (stock y entregas)</option>
         <option value="admin" ${p.rol === 'admin' ? 'selected' : ''}>Administrador (todo)</option></select></label>

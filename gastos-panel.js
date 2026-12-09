@@ -7,7 +7,7 @@ async function tarjetaGastos(box, def = 'semana', dias = {}) {
       <div class="tools">${rangoHTML(def, true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']], ...dias })}
 </div></div>
     <div class="gx-botones" style="display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px">${[['gas', '⛽ Gas'], ['ml', '🛒 Mercado Libre'], ['recarga', '📱 Recarga'], ['otro', '🧾 Otro pago'], ['renta', '🏠 Renta']].map(([k, l]) => `<a class="btn btn-sm ${k === 'gas' ? 'btn-primary' : ''}" href="#/caja?op=gasto&b=${k}">${l}</a>`).join('')}</div>
-    <div data-gx-cola></div><div data-gx></div></div>`;
+    <div data-gx-luis></div><div data-gx-cola></div><div data-gx></div></div>`;
   const cuerpo = $('[data-gx]', box);
   const suma = (xs) => xs.reduce((s, g) => s + +g.monto, 0);
   const plural = (k, uno, varios) => `${k} ${k === 1 ? uno : varios}`;
@@ -122,8 +122,32 @@ async function tarjetaGastos(box, def = 'semana', dias = {}) {
       try { await API.rpc('rechazar_gasto', { p_id: +b.dataset.cno, p_motivo: m }); toast('Gasto rechazado'); await pintarCola(); } catch (e) { toast(e.message, true); }
     }));
   };
+  // Café Seguro: lo demás que espera a Luis (ajustes, cancelaciones viejas, descuentos, cambios de pago, stock…)
+  const ICO_PEND = { registrar_dinero: '⚖️', devolver_prestamo: '🔁', anular_venta: '🚫', corregir_precio_venta: '🏷️', cambiar_pago: '💳', ajustar_stock: '📦', descuento: '✂️' };
+  const pintarPendLuis = async () => {
+    const c = $('[data-gx-luis]', box);
+    if (!c) return;
+    let l = [];
+    try { l = await API.rpc('pendientes_luis'); } catch (e) { c.innerHTML = ''; return; }
+    if (!l.length) { c.innerHTML = ''; return; }
+    c.innerHTML = `<div class="alert alert-warn" style="margin-bottom:12px"><b>⏳ ${l.length} cosa${l.length === 1 ? '' : 's'} esperando a Luis</b> <span class="small">· no cambia nada hasta aprobarla</span>
+      ${l.map((x) => `<div class="pp" style="margin-top:8px"><span class="mini-ava mini-of">${ICO_PEND[x.accion] || '⏳'}</span>
+        <div><b>${esc(x.resumen)}</b><div class="small muted">Pidió ${esc(x.solicitante)} · ${fecha(x.creado)}</div></div>
+        ${x.monto != null ? `<b class="pp-m">${money0(x.monto)}</b>` : '<span></span>'}
+        <div class="pp-b">${ME?.dueno ? `<button type="button" class="btn btn-sm btn-primary" data-lok="${x.id}">Aprobar</button><button type="button" class="btn btn-sm" data-lno="${x.id}">Rechazar</button>` : '<span class="small muted">esperando</span>'}</div></div>`).join('')}</div>`;
+    $$('[data-lok]', c).forEach((b) => b.addEventListener('click', () => run(b, async () => {
+      await API.rpc('aprobar_pendiente', { p_id: +b.dataset.lok });
+      FX.exito(); toast('Aprobado y aplicado'); await pintarPendLuis(); await cargar(rg);
+    })));
+    $$('[data-lno]', c).forEach((b) => b.addEventListener('click', async () => {
+      const x = l.find((y) => y.id === +b.dataset.lno);
+      const m = await pedirTexto('Rechazar', x.accion === 'descuento' ? 'El descuento se le cobra en efectivo a quien vendió.' : 'Quien lo pidió verá el motivo.', 'Motivo', 'Rechazar');
+      if (!m) return;
+      try { await API.rpc('rechazar_pendiente', { p_id: x.id, p_motivo: m }); toast('Rechazado'); await pintarPendLuis(); } catch (e) { toast(e.message, true); }
+    }));
+  };
   await API.rpc('renta_al_dia').catch(() => {});   // la renta de los lunes (por si el reloj del servidor no la puso)
-  pintarCola();
+  pintarCola(); pintarPendLuis();
   const leer = bindRango($('[data-rango]', box), cargar);
   await cargar(leer());
 }

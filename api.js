@@ -129,6 +129,13 @@
     quitarCanal(ch) { if (sb && ch) sb.removeChannel(ch); },
 
     async rpc(fn, params = {}) {
+      const r = await this._rpc(fn, params);
+      // Café Seguro: lo que la base manda a Luis vuelve con {pendiente|requiere_luis|descuento_por_aprobar, mensaje}
+      if (r && typeof r === 'object' && r.mensaje && (r.pendiente || r.requiere_luis || r.descuento_por_aprobar) && window.avisoLuis) window.avisoLuis(r.mensaje);
+      return r;
+    },
+
+    async _rpc(fn, params = {}) {
       try {
         if (sb) {
           const { data, error } = await sb.rpc(fn, params);
