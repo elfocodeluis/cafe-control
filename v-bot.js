@@ -3,6 +3,7 @@
    · Recorrido de cada pedido: pedido → pagado → asignado → entregado/enviado → venta
    · Pendientes por paso, ventas recomendadas (se confirman con un toque) y métricas del bot
    · WhatsApp de cada vendedor: sin esta liga, su voto en la encuesta del grupo no cuenta
+   · Métricas por día: ventas sin persona, escalados y por qué escaló (public.bot_metricas_dias, migración 20261209_2100)
    Base: public.pedidos_tablero, pedido_bot_confirmar, vendedores_whatsapp_lista y vendedor_whatsapp_guardar
    (migración 20261209_1900).
    ===================================================================== */
@@ -11,16 +12,30 @@ const BOT_ESTADO = {
   entregado: ['Entregado', 'b-ok'], enviado: ['Enviado', 'b-ok'], cerrado: ['Venta registrada', 'b-ok'],
   humano: ['Con una persona', 'b-err'], cancelado: ['Cancelado', ''], expirado: ['Expirado', ''],
 };
+// Códigos de motivo con los que el motor del bot pasa un chat a una persona (bot-whatsapp/motor.js → escalar() y escalarPago()).
+const BOT_MOTIVO = {
+  queja: 'Queja', pide_persona: 'Pidió hablar con una persona', pago_mixto: 'Quiere pagar mixto',
+  ubicacion_fuera_de_mexico: 'Ubicación fuera de México', no_alcanza_minimo: 'No alcanza el mínimo', falta_config_envio: 'Falta configurar el envío',
+  pedido_mayor_al_limite: 'Pedido mayor al límite', no_se_entiende_el_producto: 'No se entiende el producto', sin_catalogo: 'Sin catálogo',
+  pregunta_por_pedido: 'Pregunta por su pedido', no_se_entiende: 'No se entiende el mensaje', faltan_datos_bancarios: 'Faltan datos bancarios',
+  no_manda_ubicacion: 'No manda ubicación', no_se_entiende_el_destino: 'No se entiende el destino', no_se_entiende_el_pago: 'No se entiende el pago',
+  formato_incorrecto: 'Formato incorrecto', verificar_transferencia: 'Revisar una transferencia', sin_motivo: 'Sin motivo',
+  // escalarPago(): problemas con una transferencia
+  monto_distinto: 'El monto no cuadra', pago_no_encontrado: 'No aparece el depósito', lector_caido: 'Lector del banco caído',
+  comprobante_repetido: 'Comprobante repetido',
+};
+const botMotivo = (k) => BOT_MOTIVO[k] || String(k).replace(/_/g, ' ');
 
 VIEWS['bot'] = async (v, q) => {
   const dias = [1, 7, 30].includes(+q.dias) ? +q.dias : 7;
-  const [tb, wa, perfiles] = await Promise.all([
+  const [tb, md, wa, perfiles] = await Promise.all([
     API.rpc('pedidos_tablero', { p_dias: dias }),
+    API.rpc('bot_metricas_dias', { p_dias: Math.max(dias, 7) }),
     API.rpc('vendedores_whatsapp_lista'),
     API.rpc('perfiles_lista'),
   ]);
   const vendedores = perfiles.filter((p) => p.activo && (p.rol === 'vendedor' || (p.rol === 'admin' && p.vende)));
-  const m = tb.metricas || {}, pe = tb.pendientes || {};
+  const m = tb.metricas || {}, pe = tb.pendientes || {}, mt = md.totales || {};
   const pct = (a, b) => (b ? Math.round((100 * a) / b) + ' %' : '—');
   const porConfirmar = tb.pedidos.filter((p) => ['entregado', 'enviado'].includes(p.estado) && !p.venta_id);
   const minutos = (n) => (n == null ? '—' : n < 60 ? `${n} min` : `${Math.floor(n / 60)} h ${n % 60} min`);
@@ -71,11 +86,31 @@ VIEWS['bot'] = async (v, q) => {
     <div class="kpis kpis-g4">
       ${kpi('Chats', m.chats || 0, `${m.pedidos || 0} pedidos`)}
       ${kpi('Ventas', m.ventas || 0, `${m.por_bot || 0} registradas solas`)}
-      ${kpi('Ventas sin persona', pct(m.ventas_sin_persona || 0, m.pedidos || 0), 'de los pedidos', { info: 'Pedidos que terminaron en venta sin que el bot pidiera ayuda a una persona' })}
-      ${kpi('Escalados', m.escalados || 0, pct(m.escalados || 0, m.chats || 0) + ' de los chats')}
+      ${kpi('Ventas sin persona', pct(mt.ventas_sin_persona || 0, mt.ventas || 0), `${mt.ventas_sin_persona || 0} de ${mt.ventas || 0} ventas · ${md.dias} días`, { info: 'Ventas del bot cuyo chat nunca se pasó a una persona, desde el pedido hasta registrar la venta' })}
+      ${kpi('Escalados', mt.escalados || 0, `${pct(mt.escalados || 0, mt.chats || 0)} de ${mt.chats || 0} chats · ${md.dias} días`)}
       ${kpi('Tiempo a «Yo voy»', minutos(m.min_asignar), 'promedio')}
       ${kpi('Tiempo a entregar', minutos(m.min_entregar), 'desde que lo tomó')}
       ${kpi('Votos sin ligar', tb.votos_sin_vendedor || 0, 'WhatsApp que no está abajo')}</div>
+
+    <h2 style="margin-top:18px">Por día <span class="small muted">· últimos ${md.dias} días</span></h2>
+    ${md.motivos.length ? `<div class="card" style="padding:12px 14px">
+      <div class="small muted" style="margin-bottom:6px">Por qué el bot pasó chats a una persona</div>
+      ${md.motivos.map((x) => `<div class="inline" style="justify-content:space-between;gap:8px;margin-top:3px">
+        <span class="small">${esc(botMotivo(x.motivo))}</span>
+        <span class="small"><b>${x.chats}</b> ${x.chats === 1 ? 'chat' : 'chats'}${x.veces !== x.chats ? ` <span class="muted">(${x.veces} veces)</span>` : ''}</span></div>`).join('')}</div>`
+      : '<div class="small muted">El bot no ha pasado ningún chat a una persona en este periodo.</div>'}
+    <div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><thead><tr>
+      <th>Día</th><th class="num">Chats</th><th class="num">Pedidos</th><th class="num">Ventas</th><th class="num">Sin persona</th><th class="num">Escalados</th><th>Motivos</th></tr></thead><tbody>
+      ${md.por_dia.map((d) => {
+        const mot = Object.entries(d.motivos || {}).sort((a, b) => b[1] - a[1]);
+        const vacio = !d.chats && !d.pedidos && !d.escalados;
+        return `<tr${vacio ? ' class="muted"' : ''}><td style="white-space:nowrap">${esc(new Date(d.dia + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }))}</td>
+          <td class="num">${d.chats}</td><td class="num">${d.pedidos}</td><td class="num">${d.ventas}</td>
+          <td class="num">${d.ventas ? `${d.ventas_sin_persona} <span class="small muted">${pct(d.ventas_sin_persona, d.ventas)}</span>` : '—'}</td>
+          <td class="num">${d.escalados}</td>
+          <td class="small">${mot.map(([k, n]) => `${esc(botMotivo(k))}${n > 1 ? ` ×${n}` : ''}`).join(' · ')}</td></tr>`;
+      }).join('')}
+    </tbody></table></div>
 
     <h2 style="margin-top:18px">Recorrido de cada pedido</h2>
     <div>${tb.pedidos.length ? tb.pedidos.map(filaPedido).join('') : '<div class="small muted">Sin pedidos en este periodo.</div>'}</div>
