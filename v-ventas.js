@@ -93,7 +93,7 @@ VIEWS['ventas'] = async (v, q) => {
       </button>`).join('')}</div>` : ''}
     <div class="ventas-tabs-row">${tabsHTML('ventas', [['vender', 'Vender'], ['pedidos', 'Pedidos'], ['tablero', 'Tablero'], ['inv', 'Inventario'], ['solicitar', 'Solicitar producto'], ...(admin ? [['equipo', 'Equipo']] : [])], q.pend ? 'pedidos' : 'vender')}
       ${admin ? '<button type="button" class="btn btn-rojo" id="btn-exportar" title="Reporte de ventas en PDF para el vendedor">📄 Exportar</button>' : ''}</div>
-    <div data-panel="ventas:vender"><div class="ventas-grid">
+    <div data-panel="ventas:vender"><div id="bot-mios"></div><div class="ventas-grid">
       <div class="card venta-card" id="nueva"></div>
       <div id="lado"></div>
     </div></div>
@@ -242,6 +242,42 @@ VIEWS['ventas'] = async (v, q) => {
     $('#cliente', box).addEventListener('change', buscarPedBot);
     pintarPedBot();
     pintarCarrito();
+  }
+
+  /* ---------- pedidos del bot que ya tomó el vendedor en el grupo (Nivel 2) ----------
+     «Yo voy» → asignado · «Entregado y cobrado» / «Enviado» → venta RECOMENDADA: se confirma aquí con un toque
+     (public.pedidos_bot_mios y public.pedido_bot_confirmar; la venta la arma la base con los productos del pedido). */
+  async function pintarBotMios(yo) {
+    const box = $('#bot-mios', v);
+    if (!box) return;
+    const lista = await API.rpc('pedidos_bot_mios', { p_vendedor: admin ? vendId : null }).catch(() => []);
+    if (yo !== cargaN) return;
+    if (!Array.isArray(lista) || !lista.length) { box.innerHTML = ''; return; }
+    const quien = admin ? esc(vend().nombre) : 'ti';
+    box.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-head"><h2>🤖 Pedidos del bot para ${quien}</h2>
+        <span class="muted small">${lista.filter((p) => p.listo).length} por confirmar</span></div>
+      ${lista.map((p) => `<div class="pp-aviso" style="margin-top:8px">
+        <div class="small">${p.listo ? '⭐ <b>Venta recomendada</b> · ' : ''}<b>Pedido #${p.id}</b> · ${esc(p.cliente || 'sin nombre')} · ${money0(p.total)}
+          · ${p.tipo === 'municipio' ? '📦 ' + esc(p.municipio || '') : '🛵 local'}</div>
+        <div class="small" style="margin:4px 0">${(p.items || []).map((i) => `${i.cantidad} × ${esc(i.producto)} ${esc(i.piezas > 1 ? i.opcion || '' : i.presentacion)}`).join(' · ')}</div>
+        <div class="small">${p.metodo === 'efectivo' ? '💵 Efectivo' : p.deposito_verificado ? `✅ Depósito verificado ${money0(p.deposito?.monto)}` : '⏳ Depósito sin verificar'}
+          · ${p.estado === 'asignado' ? `🙋 Lo tomaste ${p.asignado_en ? hora(p.asignado_en) : ''}` : `${p.tipo === 'municipio' ? '📦 Enviado' : '✅ Entregado'} ${p.entregado_en ? hora(p.entregado_en) : ''}`}</div>
+        <div class="inline" style="margin-top:8px">${p.listo
+          ? `<button type="button" class="btn btn-sm btn-primary" data-bconf="${p.id}">Confirmar venta</button>`
+          : `<span class="small muted">${p.estado === 'asignado'
+            ? `Cuando lo ${p.tipo === 'municipio' ? 'envíes, vota «📦 Enviado»' : 'entregues, vota «✅ Entregado y cobrado»'} en el grupo`
+            : esc(p.falta || '')}</span>`}</div></div>`).join('')}</div>`;
+    $$('[data-bconf]', box).forEach((b) => b.addEventListener('click', async () => {
+      const p = lista.find((x) => x.id === +b.dataset.bconf);
+      if (!(await confirmar(`¿Registrar la venta del pedido #${p.id}?`,
+        `${money0(p.total)} a nombre de ${admin ? vend().nombre : 'ti'}, con los productos del pedido${p.metodo === 'transferencia' ? ' y su depósito ya verificado' : '. El efectivo queda a tu cargo'}.`, 'Registrar venta'))) return;
+      await run(b, async () => {
+        const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id });
+        if (!r.cerrado) return toast(`No se registró: ${r.motivo}`, true);
+        FX.fiesta(); toast(`Venta ${folio(r.venta_id)} registrada · pedido #${p.id} cerrado`);
+        await cargarTodo();
+      });
+    }));
   }
 
   /* ---------- pedido del bot de WhatsApp ---------- */
@@ -958,6 +994,7 @@ VIEWS['ventas'] = async (v, q) => {
     promoHoy = perf2.dia_promo; // si cambia el día (domingo → lunes) el 3×2 se apaga solo
     if (admin) panel.forEach((p) => { const s = $(`[data-sub="${p.vendedor_id}"]`, v); if (s) s.textContent = `${money0(p.total)} · ${p.num} venta${p.num == 1 ? '' : 's'}`; });
     pintarNueva();
+    pintarBotMios(yo).catch((e) => console.error(e));
     pintarLado(r);
     pintarDesemp(r);
     if (admin) pintarControlPaquetes($('#control-paq', v), r, { vigente: () => yo === cargaN }).catch((e) => console.error(e));
