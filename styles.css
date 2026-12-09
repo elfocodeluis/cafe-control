@@ -1484,6 +1484,10 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .nucleo-sal { border-left: 4px solid var(--accent); }
 .nucleo-sal .seg { margin-bottom: 12px; }
 .nucleo-sal .card { box-shadow: none; border: 0; padding: 0; background: none; margin: 0; }
+.nucleo-sal .seg { flex-wrap: wrap; }
+.nucleo-sal .seg .badge { margin-left: 4px; font-size: 11px; }
+.sal-sub-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 4px 0 14px; }
+.sal-sub-h b { font-size: 1.05rem; }
 .debe-sec { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
 .fin-salidas .bq-r .bar { flex: 1; margin: 6px 12px 0; }
 .hero.hero-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

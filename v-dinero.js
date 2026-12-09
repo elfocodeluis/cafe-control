@@ -17,6 +17,7 @@ const tipoDin = (m) => m.tipo === 'venta' ? (m.cuenta === 'banco' ? '🔁 Transf
   : m.tipo === 'pago_comision' ? (m.venta_id ? 'Comisión (se la quedó)' : m.cuenta === 'caja' ? 'Comisión/extras tomados de su efectivo' : 'Comisión/extras pagados del banco')
   : m.tipo === 'deposito' ? (/transfiri/i.test(m.concepto || '') ? (m.cuenta === 'banco' ? '📲 Transferencia de su efectivo' : 'Efectivo transferido → banco') : m.cuenta === 'banco' ? '🏧 Depósito de efectivo' : 'Retiro de caja → banco')
   : m.tipo === 'retiro' && RET_CAT[m.categoria] ? RET_CAT[m.categoria] : (TIPO_DIN[m.tipo] || m.tipo);
+const TOPE_PRESTAMO = 3000;   // el mismo tope que config.prestamo_tope; la base es la que manda
 const RET_CAT = { prestamo: '🤝 Préstamo a admin', sueldo: '💼 Sueldo de admin', otro: '🏦 Retiro de admin', devolucion: '↩️ Devolución de préstamo' };
 
 // Banco: lo que entró − lo que salió. Con `acumulado` también muestra con cuánto empezó y con cuánto terminó el periodo.
@@ -439,8 +440,9 @@ async function formCuadreBanco(sis, { alListo = () => {}, abrirOp = (op) => { lo
    No hay caja de oficina: el efectivo lo trae cada vendedor hasta que lo deposita al banco.
    Comisiones de ventas por transferencia y la paquetería quedan "por pagar". */
 VIEWS['caja'] = async (v, q) => {
-  const ACCIONES = [['deposito', '🏧', 'Depósito', 'efectivo de un vendedor'], ['pago_comision', '🎁', 'Pagar comisión', 'y extras de vendedores'], ['pago_envio', '📦', 'Pagar paquetería', 'envíos pendientes'],
-    ['gasto', '🧾', 'Gasto', 'gasolina, bolsas…'], ['retiro_admin', '🏦', 'Préstamo / retiro', 'admin · sale del banco'], ['pago_proveedor', '🤝', 'Pagar proveedor', 'abonar a deuda'], ['ingreso', '➕', 'Otro ingreso', 'que no es venta']];
+  // Café Seguro: arriba solo la entrada de dinero (depósito de un vendedor). Las salidas van todas en «Salidas del negocio»;
+  // comisiones y paquetería se pagan solas del efectivo de los vendedores.
+  const ACCIONES = [['deposito', '🏧', 'Depósito', 'efectivo de un vendedor al banco']];
   v.innerHTML = `<div class="page-head"><div><h1>Caja y pagos</h1><div class="muted small">${hoyTxt()} · qué hay que pagar y registrar · el dinero (banco y efectivo) está en la <a href="#/boveda">🔒 Bóveda</a></div></div></div>
     <div class="acciones">${ACCIONES.map(([k, e, t, s]) => `<button type="button" class="tile tile-sm" data-op="${k}"><span class="tile-e">${e}</span><span class="tile-t">${t}</span><span class="tile-s">${s}</span></button>`).join('')}</div>
     <div id="cj"></div>
@@ -501,6 +503,8 @@ VIEWS['caja'] = async (v, q) => {
     abiertas.forEach((x) => { const k = String(x.proveedor || 'Sin nombre').trim().toUpperCase(); let g = provAb.find((y) => y.k === k); if (!g) provAb.push(g = { k, nombre: x.proveedor || 'Sin nombre', saldo: 0, num: 0 }); g.saldo += +x.saldo; g.num++; });
     provAb.sort((a, b) => b.saldo - a.saldo);
     const nosDeben = admins.filter((a) => +a.prestamo_pendiente > 0);
+    if (!ME?.dueno && salTab === 'prov') salTab = 'gastos';
+    const SAL_TABS = () => [['gastos', '🧾 Gastos operativos'], ME?.dueno && ['prov', '🤝 Pagar proveedor', totDeuda ? money0(totDeuda) : ''], ['prest', '🏦 Préstamo personal', nosDeben.length ? money0(nosDeben.reduce((t, a) => t + +a.prestamo_pendiente, 0)) : '']].filter(Boolean);
     const totDebe = totPorPagar + totDeuda;
     box.innerHTML = `
       <div class="card porpagar ${totDebe ? 'warn' : ''}" id="porpagar">
@@ -529,7 +533,7 @@ VIEWS['caja'] = async (v, q) => {
         ${provAb.length ? `<div class="pp-list">${provAb.map((g) => `<div class="pp"><span class="mini-ava mini-of">🤝</span>
             <div><b>${esc(g.nombre)}</b><div class="small muted">${g.num} ${g.num === 1 ? 'compra' : 'compras'} con saldo · consignación o crédito</div></div>
             <b class="pp-m">${money0(g.saldo)}</b>
-            <div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-ir="deudas">Abonar</button></div></div>`).join('')}</div>`
+            ${ME?.dueno ? '<div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-ir="deudas">Abonar</button></div>' : '<span class="pp-b small muted">lo paga Luis</span>'}</div>`).join('')}</div>`
           : '<div class="small muted">✓ No se le debe a ningún proveedor</div>'}
         ${nosDeben.length ? `<div class="debe-sec">Nos deben</div><div class="pp-list">${nosDeben.map((a) => `<div class="pp"><span class="mini-ava">${avatar(a)}</span>
             <div><b>Préstamo a ${esc(a.nombre)}</b><div class="small muted">administrador · lo devuelve después</div></div>
@@ -539,34 +543,10 @@ VIEWS['caja'] = async (v, q) => {
 
       <div class="card nucleo-sal" id="salidas">
         <div class="card-head"><h2>💸 Salidas del negocio</h2><span class="muted small">lo que sale del dinero del negocio, cada cosa en su pestaña</span></div>
-        <div class="seg" data-sal>${[['gastos', '🧾 Gastos operativos'], ['pagos', '🎁 Comisiones y 📦 paquetería']].map(([k, l]) => `<button type="button" data-s="${k}" class="${salTab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div id="gastos-cj" ${salTab === 'gastos' ? '' : 'hidden'}></div>
-        <div id="pagos-cj" ${salTab === 'pagos' ? '' : 'hidden'}></div>
-      </div>
-
-      ${tabsHTML('caja', [['vend', 'Cuentas de vendedores'], ['prov', 'Proveedores', totDeuda ? '!' : ''], ['admins', 'Administradores', nosDeben.length ? '!' : '']], 'vend')}
-      <div data-panel="caja:vend">
-      <div class="vgrid">${vs.map((x) => `<div class="card vcard">
-        <div class="vcard-h"><span class="lado-ava">${avatar(x)}</span><div><b>${esc(x.nombre)}</b><div class="small muted">${x.num} ventas · ${money0(x.total)}</div></div></div>
-        <div class="vrow"><span>💵 Cobró en efectivo</span><b>${money0(x.efectivo)}</b></div>
-        <div class="vrow sub"><span>se quedó su comisión</span><b>${money0(x.comision_efectivo)}</b></div>
-        <div class="vrow"><span>🔁 Transferencias de ventas (al banco)</span><b>${money0(x.transferencia)}</b></div>
-        ${+x.transf_pendiente ? `<div class="vrow sub warn"><span>de ellas por verificar</span><b>${money0(x.transf_pendiente)}</b></div>` : ''}
-        <div class="vrow sub"><span>comisión ganada en transferencias</span><b>${money0(x.comision_transf)}</b></div>
-        ${+x.extra ? `<div class="vrow"><span>🎁 Extras / propinas (son suyos)</span><b>${money0(x.extra)} <span class="muted small">· ${x.extra_num}</span></b></div>` : ''}
-        ${+x.comision_pagada ? `<div class="vrow"><span>🎁 Comisión pagada</span><b>${money0(x.comision_pagada)}</b></div>` : ''}
-        <div class="vrow"><span>🏧 Depositó al banco (retiro de caja)</span><b>${money0(x.depositado)}</b></div>
-        <div class="vrow tot"><span>Trae en efectivo ahora</span><b>${money0(x.en_poder)}</b></div>
-        ${+x.comision_pendiente ? `<div class="vrow tot debe"><span>Le debemos (comisión${+x.extra ? ' + extras' : ''})</span><b>${money0(x.comision_pendiente)}</b></div>` : ''}
-      </div>`).join('')}</div>
-
-      ${paqVs.length ? `<div class="card"><div class="card-head"><h2>📦 Paquetería · ${esc(per)}</h2><span class="badge b-ok">siempre por transferencia, por adelantado</span></div>
-        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Envíos</th><th class="num">Cobrado (al banco)</th><th class="num">A paquetería</th><th class="num">Comisión</th><th class="num">Costo café</th><th class="num">Utilidad bruta</th></tr></thead><tbody>
-        ${paqVs.map((x) => { const p = x.paq; const ub = p.cobrado - p.envio - p.comision - p.costo; return `<tr><td><b>${esc(x.nombre)}</b></td><td class="num">${p.num}</td><td class="num">${money0(p.cobrado)}</td><td class="num">−${money0(p.envio)}</td><td class="num">−${money0(p.comision)}</td><td class="num">−${money0(p.costo)}</td><td class="num"><b style="color:${ub >= 0 ? 'var(--ok)' : 'var(--err)'}">${money0(ub)}</b></td></tr>`; }).join('')}
-        </tbody></table></div></div>` : ''}
-      </div>
-      <div data-panel="caja:prov" hidden>
-        <div class="card" id="deudas"><div class="card-head"><h2>🤝 Proveedores</h2><button class="btn btn-sm" id="nueva-deuda">+ Deuda</button></div>
+        <div class="seg" data-sal>${SAL_TABS().map(([k, l, b]) => `<button type="button" data-s="${k}" class="${salTab === k ? 'on' : ''}">${l}${b ? ` <span class="badge b-warn">${b}</span>` : ''}</button>`).join('')}</div>
+        <div data-sp="gastos" id="gastos-cj" ${salTab === 'gastos' ? '' : 'hidden'}></div>
+        ${ME?.dueno ? `<div data-sp="prov" ${salTab === 'prov' ? '' : 'hidden'}>
+        <div class="sal-sub" id="deudas"><div class="sal-sub-h"><div><b>🤝 Pagar proveedor</b><div class="small muted">Solo tú pagas a los proveedores.</div></div><button class="btn btn-sm" id="nueva-deuda">+ Deuda</button></div>
           <div class="small muted" style="margin-bottom:8px">Mercancía a consignación o a crédito. Abona desde el banco o con efectivo de un vendedor.</div>
           ${d.deudas.length ? (() => {
             const grupos = [];
@@ -592,10 +572,9 @@ VIEWS['caja'] = async (v, q) => {
           })()
           : '<div class="empty">Sin deudas con proveedores</div>'}
           <details class="cb-box" id="cbanco"><summary>🏦 Compras pagadas por banco (últimos 30 días) · corregir si eran consignación</summary><div class="cb-list"><div class="empty">Cargando…</div></div></details></div>
-      </div>
-      <div data-panel="caja:admins" hidden>
-        <div class="card"><div class="card-head"><h2>🏦 Préstamos y retiros de administradores</h2><button class="btn btn-sm btn-primary" data-op="retiro_admin">+ Préstamo / retiro</button></div>
-          <div class="small muted" style="margin-bottom:12px">Dinero que un administrador saca del banco. Los <b>préstamos</b> se quedan como deuda del administrador hasta que los devuelve; el <b>sueldo</b> y otros retiros solo quedan registrados.</div>
+        </div>` : ''}
+        <div data-sp="prest" ${salTab === 'prest' ? '' : 'hidden'}>
+        <div class="sal-sub"><div class="sal-sub-h"><div><b>🏦 Préstamo personal</b><div class="small muted">${ME?.dueno ? 'Dinero que un administrador toma del banco y devuelve después.' : `Sale del banco y lo devuelves después. Puedes deber hasta ${money0(TOPE_PRESTAMO)}; más que eso lo aprueba Luis.`}</div></div><button class="btn btn-sm btn-primary" data-op="retiro_admin">+ Préstamo</button></div>
           ${admins.length ? `<div class="adm-grid">${admins.map((a) => `<div class="adm-c">
             <div class="adm-h"><span class="lado-ava">${avatar(a)}</span><div><b>${esc(a.nombre)}</b><div class="small muted">${esc(per)}: ${[+a.prestamos && `préstamos ${money0(a.prestamos)}`, +a.sueldos && `sueldo ${money0(a.sueldos)}`, +a.otros && `otros ${money0(a.otros)}`, +a.devoluciones && `devolvió ${money0(a.devoluciones)}`].filter(Boolean).join(' · ') || 'sin retiros'}</div></div></div>
             <div class="adm-debe ${+a.prestamo_pendiente ? '' : 'ok'}"><span>${+a.prestamo_pendiente ? 'Debe de préstamos' : 'No debe préstamos'}</span><b>${money0(a.prestamo_pendiente)}</b>
@@ -603,6 +582,30 @@ VIEWS['caja'] = async (v, q) => {
             ${a.movs.length ? `<div class="adm-movs">${a.movs.map((m) => `<div class="adm-m"><span>${RET_CAT[m.categoria] || 'Retiro'}<small>${fecha(m.fecha)}${m.concepto && m.concepto.includes(' · ') ? ' · ' + esc(m.concepto.split(' · ').slice(1).join(' · ')) : ''}</small></span><b style="color:${m.monto < 0 ? 'var(--err)' : 'var(--ok)'}">${m.monto > 0 ? '+' : ''}${money0(m.monto)}</b></div>`).join('')}</div>` : ''}
           </div>`).join('')}</div>` : '<div class="empty">No hay administradores activos</div>'}
         </div>
+        </div>
+      </div>
+
+      ${tabsHTML('caja', [['vend', 'Cuentas de vendedores']], 'vend')}
+      <div data-panel="caja:vend">
+      <div class="vgrid">${vs.map((x) => `<div class="card vcard">
+        <div class="vcard-h"><span class="lado-ava">${avatar(x)}</span><div><b>${esc(x.nombre)}</b><div class="small muted">${x.num} ventas · ${money0(x.total)}</div></div></div>
+        <div class="vrow"><span>💵 Cobró en efectivo</span><b>${money0(x.efectivo)}</b></div>
+        <div class="vrow sub"><span>se quedó su comisión</span><b>${money0(x.comision_efectivo)}</b></div>
+        <div class="vrow"><span>🔁 Transferencias de ventas (al banco)</span><b>${money0(x.transferencia)}</b></div>
+        ${+x.transf_pendiente ? `<div class="vrow sub warn"><span>de ellas por verificar</span><b>${money0(x.transf_pendiente)}</b></div>` : ''}
+        <div class="vrow sub"><span>comisión ganada en transferencias</span><b>${money0(x.comision_transf)}</b></div>
+        ${+x.extra ? `<div class="vrow"><span>🎁 Extras / propinas (son suyos)</span><b>${money0(x.extra)} <span class="muted small">· ${x.extra_num}</span></b></div>` : ''}
+        ${+x.comision_pagada ? `<div class="vrow"><span>🎁 Comisión pagada</span><b>${money0(x.comision_pagada)}</b></div>` : ''}
+        <div class="vrow"><span>🏧 Depositó al banco (retiro de caja)</span><b>${money0(x.depositado)}</b></div>
+        <div class="vrow tot"><span>Trae en efectivo ahora</span><b>${money0(x.en_poder)}</b></div>
+        ${+x.comision_pendiente ? `<div class="vrow tot debe"><span>Le debemos (comisión${+x.extra ? ' + extras' : ''})</span><b>${money0(x.comision_pendiente)}</b></div>` : ''}
+      </div>`).join('')}</div>
+
+      ${paqVs.length ? `<div class="card"><div class="card-head"><h2>📦 Paquetería · ${esc(per)}</h2><span class="badge b-ok">siempre por transferencia, por adelantado</span></div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Envíos</th><th class="num">Cobrado (al banco)</th><th class="num">A paquetería</th><th class="num">Comisión</th><th class="num">Costo café</th><th class="num">Utilidad bruta</th></tr></thead><tbody>
+        ${paqVs.map((x) => { const p = x.paq; const ub = p.cobrado - p.envio - p.comision - p.costo; return `<tr><td><b>${esc(x.nombre)}</b></td><td class="num">${p.num}</td><td class="num">${money0(p.cobrado)}</td><td class="num">−${money0(p.envio)}</td><td class="num">−${money0(p.comision)}</td><td class="num">−${money0(p.costo)}</td><td class="num"><b style="color:${ub >= 0 ? 'var(--ok)' : 'var(--err)'}">${money0(ub)}</b></td></tr>`; }).join('')}
+        </tbody></table></div></div>` : ''}
+      </div>
       </div>`;
     const irCaja = bindTabs(box, 'caja');
     $$('[data-devolver]', box).forEach((b) => b.addEventListener('click', () => formDevolver(admins.find((a) => a.id === b.dataset.devolver))));
@@ -616,7 +619,7 @@ VIEWS['caja'] = async (v, q) => {
     $$('[data-abonar]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { deuda: +b.dataset.abonar })));
     $$('[data-abonar-prov]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { prov: b.dataset.abonarProv })));
     $$('[data-op]', box).forEach((b) => b.addEventListener('click', () => formDinero(b.dataset.op)));
-    $('#nueva-deuda', box).addEventListener('click', formDeuda);
+    $('#nueva-deuda', box)?.addEventListener('click', formDeuda);
     const provs = [...new Set(d.deudas.map((x) => String(x.proveedor || '').trim().toUpperCase()).filter(Boolean))];
     $$('[data-a-banco]', box).forEach((b) => b.addEventListener('click', () => {
       const x = d.deudas.find((y) => y.id === +b.dataset.aBanco);
@@ -629,7 +632,7 @@ VIEWS['caja'] = async (v, q) => {
       }));
     }));
     const cb = $('#cbanco', box);
-    cb.addEventListener('toggle', async () => {
+    cb?.addEventListener('toggle', async () => {
       if (!cb.open || cb.dataset.ok) return;
       const lista = await API.rpc('compras_banco_recientes').catch((e) => { toast(e.message, true); return []; });
       cb.dataset.ok = '1';
@@ -649,19 +652,19 @@ VIEWS['caja'] = async (v, q) => {
         }); });
       }));
     });
-    const irDeudas = () => { irCaja('prov'); $('#deudas', box).scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    const irDeudas = () => { if (!ME?.dueno) return; irSal('prov'); $('#salidas', box).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $$('[data-ir=deudas]', box).forEach((b) => b.addEventListener('click', irDeudas));
     // salidas del negocio: gastos operativos | comisiones y paquetería (mismo núcleo, sin mezclarse)
     tarjetaGastos($('#gastos-cj', box));
-    tarjetaPagos($('#pagos-cj', box), 'semana', {}, { sinPorPagar: true });
-    $$('[data-sal] [data-s]', box).forEach((b) => b.addEventListener('click', () => {
-      salTab = b.dataset.s; FX.tap();
-      $$('[data-sal] [data-s]', box).forEach((x) => x.classList.toggle('on', x === b));
-      $('#gastos-cj', box).hidden = salTab !== 'gastos'; $('#pagos-cj', box).hidden = salTab !== 'pagos';
-    }));
+    const irSal = (k) => {
+      salTab = k;
+      $$('[data-sal] [data-s]', box).forEach((x) => x.classList.toggle('on', x.dataset.s === k));
+      $$('[data-sp]', box).forEach((x) => { x.hidden = x.dataset.sp !== k; });
+    };
+    $$('[data-sal] [data-s]', box).forEach((b) => b.addEventListener('click', () => { FX.tap(); irSal(b.dataset.s); }));
     if (q.ir) {
       const ir = q.ir; q.ir = '';
-      if (ir === 'deudas') irCaja('prov', false);
+      if (ir === 'deudas') setTimeout(irDeudas, 50);
       else if (ir === 'salidas') setTimeout(() => $('#salidas', box)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
       else if (ir === 'porpagar') setTimeout(() => $('#porpagar', box)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
     }
@@ -675,41 +678,49 @@ VIEWS['caja'] = async (v, q) => {
     gasto: ['🧾 Registrar gasto', 'Dinero que sale para operar: gasolina, bolsas, empaque, taxis…'],
     pago_proveedor: ['🤝 Pagar a proveedor', 'Abona a lo que se debe de mercancía a consignación o crédito.'],
     ingreso: ['➕ Otro ingreso', 'Dinero que entra y no es venta (aportación, préstamo…).'],
-    retiro_admin: ['🏦 Préstamo o retiro de administrador', 'Dinero que un administrador saca del banco: préstamo (lo devuelve después), sueldo u otro retiro. Queda registrado quién lo tomó.'],
+    retiro_admin: ['🏦 Préstamo personal', 'Dinero que un administrador saca del banco: préstamo (lo devuelve después), sueldo u otro retiro. Queda registrado quién lo tomó.'],
     cuadre: ['🧮 Cuadrar banco', ''],
     ajuste: ['⚖️ Ajuste de saldo', 'Corrige el saldo después de revisar el banco o contar el efectivo de un vendedor. Usa negativo para restar.'],
   };
   // Cuadrar banco (la misma ventana que usa la Bóveda)
   function formCuadre() { return formCuadreBanco(+d.banco, { alListo: () => { load(); recargarHist(); }, abrirOp: (op) => formDinero(op) }); }
-  // Préstamo / retiro del banco para un administrador
-  function formRetiro(pre = {}) {
+  // Préstamo personal (Café Seguro): sale del banco y queda como deuda del administrador hasta que lo devuelve.
+  // Si no es el dueño y con este préstamo debería más del tope, la base lo manda a Luis para aprobar.
+  function formRetiro() {
     const admins = adminsCache.length ? adminsCache : [{ id: ME.id, nombre: ME.nombre, usuario: ME.usuario, prestamo_pendiente: 0 }];
-    let quien = admins.some((a) => a.id === ME.id) ? ME.id : admins[0].id, motivo = 'prestamo';
-    const MOT = [['prestamo', '🤝', 'Préstamo', 'lo devuelve después'], ['sueldo', '💼', 'Sueldo', 'pago al administrador'], ['otro', '🏦', 'Otro retiro', 'escribe para qué']];
-    modal(`<h2>🏦 Préstamo o retiro del banco</h2><div class="muted">Sale del banco y queda registrado qué administrador lo tomó.</div>
+    const lista = ME?.dueno ? admins : admins.filter((a) => a.id === ME.id);
+    if (!lista.length) return toast('Solo un administrador puede pedir un préstamo', true);
+    let quien = lista.some((a) => a.id === ME.id) ? ME.id : lista[0].id;
+    const debeDe = (id) => +(admins.find((a) => a.id === id)?.prestamo_pendiente || 0);
+    modal(`<h2>🏦 Préstamo personal</h2><div class="muted">Sale del banco y queda como deuda hasta que se devuelve.</div>
       <form id="fret">
-        <div class="field"><span>¿Quién lo toma?</span><div class="pick-row" id="rq">${admins.map((a) => `<button type="button" class="pick ${a.id === quien ? 'on' : ''}" data-q="${a.id}"><span class="mini-ava">${avatar(a)}</span>${esc(a.nombre)}<small>${+a.prestamo_pendiente ? `debe ${money0(a.prestamo_pendiente)}` : 'no debe'}</small></button>`).join('')}</div></div>
-        <div class="field"><span>¿Para qué?</span><div class="tiles tiles-3" id="rm">${MOT.map(([k, e, t, s]) => `<button type="button" class="tile tile-sm ${k === motivo ? 'on' : ''}" data-m="${k}"><span class="tile-e">${e}</span><span class="tile-t">${t}</span><span class="tile-s">${s}</span></button>`).join('')}</div></div>
-        <div class="row"><label class="field"><span>¿Cuánto?</span><input name="m" type="number" min="1" step="any" inputmode="decimal" required placeholder="Ej. 2000"></label>
-          <label class="field"><span id="rcl">Nota <i class="muted">(opcional)</i></span><input name="c" placeholder="Ej. quincena del 15"></label></div>
+        ${lista.length > 1 ? `<div class="field"><span>¿Quién lo toma?</span><div class="pick-row" id="rq">${lista.map((a) => `<button type="button" class="pick ${a.id === quien ? 'on' : ''}" data-q="${a.id}"><span class="mini-ava">${avatar(a)}</span>${esc(a.nombre)}<small>${+a.prestamo_pendiente ? `debe ${money0(a.prestamo_pendiente)}` : 'no debe'}</small></button>`).join('')}</div></div>` : ''}
+        <div class="row"><label class="field"><span>¿Cuánto?</span><input name="m" type="number" min="1" step="any" inputmode="decimal" required placeholder="Ej. 1500"></label>
+          <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="c" maxlength="200" placeholder="Ej. lo devuelvo el viernes"></label></div>
+        <div class="pp-aviso" id="rtope" hidden></div>
         <div class="small" id="rwarn" style="color:var(--warn)" hidden></div>
         <div class="small muted">En el banco hay ${money0(d.banco)} según la app.</div>
-        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="rgo">Registrar retiro</button></div>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="rgo">Registrar préstamo</button></div>
       </form>`);
     const f = $('#fret', dlg);
+    const pasa = () => !ME?.dueno && debeDe(quien) + (+f.m.value || 0) > TOPE_PRESTAMO + 0.005;
     const pinta = () => {
-      const m = +f.m.value || 0;
-      $('#rcl', f).innerHTML = motivo === 'otro' ? '¿Para qué es?' : 'Nota <i class="muted">(opcional)</i>';
-      f.c.required = motivo === 'otro';
+      const m = +f.m.value || 0, debe = debeDe(quien);
+      const t = $('#rtope', f);
+      t.hidden = !!ME?.dueno;
+      if (!ME?.dueno) t.innerHTML = pasa()
+        ? `⏳ Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Se le manda a Luis para aprobar; el dinero no se mueve hasta entonces.`
+        : `Debes ${money0(debe)}. Puedes tomar hasta <b>${money0(Math.max(0, TOPE_PRESTAMO - debe))}</b> sin aprobación.`;
       const w = $('#rwarn', f); w.hidden = !(m > 0 && m > +d.banco); w.textContent = `Ojo: es más de lo que hay en el banco según la app (${money0(d.banco)}).`;
-      $('#rgo', f).textContent = m ? `Retirar ${money0(m)}` : 'Registrar retiro';
+      $('#rgo', f).textContent = !m ? 'Registrar préstamo' : pasa() ? `Pedir ${money0(m)} a Luis` : `Tomar ${money0(m)}`;
     };
-    $$('#rq .pick', f).forEach((b) => b.addEventListener('click', () => { quien = b.dataset.q; $$('#rq .pick', f).forEach((y) => y.classList.toggle('on', y === b)); }));
-    $$('#rm .tile', f).forEach((b) => b.addEventListener('click', () => { motivo = b.dataset.m; $$('#rm .tile', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
+    $$('#rq .pick', f).forEach((b) => b.addEventListener('click', () => { quien = b.dataset.q; $$('#rq .pick', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
     f.m.addEventListener('input', pinta); pinta(); f.m.focus();
     f.addEventListener('submit', (e) => { e.preventDefault(); run($('#rgo', f), async () => {
-      await API.rpc('retiro_admin', { p_monto: +f.m.value, p_motivo: motivo, p_concepto: f.c.value || null, p_admin: quien });
-      dlg.close(); toast(`Registrado: ${money0(+f.m.value)} ${motivo === 'prestamo' ? 'de préstamo' : motivo === 'sueldo' ? 'de sueldo' : 'retirado'} · ${admins.find((a) => a.id === quien).nombre}`); load(); recargarHist();
+      const r = await API.rpc('retiro_admin', { p_monto: +f.m.value, p_motivo: 'prestamo', p_concepto: f.c.value || null, p_admin: quien });
+      dlg.close();
+      toast(r?.pendiente ? `⏳ Enviado a Luis para aprobar: préstamo de ${money0(+f.m.value)}. El dinero no se mueve hasta que lo apruebe.` : `Registrado: préstamo de ${money0(+f.m.value)} · ${admins.find((a) => a.id === quien).nombre}`);
+      load(); recargarHist();
     }); });
   }
   function formDevolver(a) {
