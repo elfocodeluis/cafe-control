@@ -3,7 +3,7 @@
    ===================================================================== */
 const CFG_INFO = {
   comision_venta: ['🎁', 'Comisión por venta', 'Lo que gana el vendedor por cada venta (sin importar cuántos productos lleve). Se la queda al cobrar.'],
-  envio_cobro_paqueteria: ['📦', 'Envío por paquetería (lo paga el cliente)', 'Siempre el mismo, vaya a donde vaya. Lo que cobra la paquetería se pone en cada municipio, abajo.'],
+  envio_cobro_paqueteria: ['📦', 'Envío por paquetería (lo paga el cliente)', 'Lo mínimo que paga el cliente. Si la paquetería cobra más a un municipio (abajo), el cliente paga eso.'],
   envio_costo_paqueteria: ['🚚', 'Lo que cobra la paquetería', 'Se descuenta de cada venta por paquetería.'],
   envio_cobro_local: ['🛵', 'Envío local (lo paga el cliente)', 'Pon 0 si el envío local es gratis.'],
   tope_efectivo: ['🔒', 'Tope de efectivo por persona', 'Quien traiga más de esto queda bloqueado hasta que deposite y Luis apruebe su comprobante.'],

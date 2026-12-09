@@ -65,7 +65,9 @@ VIEWS['ventas'] = async (v, q) => {
   const efectivoN = (t) => (metodo === 'efectivo' ? t : metodo === 'mixto' ? Math.max(0, +efMix || 0) : 0);
   const soloDom = () => SOLO_DOMICILIO.includes(vend()?.usuario); // solo entrega a domicilio (taxi)
   const puedePaq = () => !!vend()?.envio_nacional && !soloDom();
-  const envio = () => (tipo === 'paqueteria' ? +perfil.envio_cobro_paqueteria : tipo === 'local' ? +perfil.envio_cobro_local : 0); // lo que paga el cliente
+  // lo que paga el cliente; por paquetería, la tarifa o lo que cobra la paquetería a ese municipio si es más (10 dic, igual que la base)
+  const cobroPaq = (m) => Math.max(+perfil.envio_cobro_paqueteria || 0, +(m?.precio || 0));
+  const envio = () => (tipo === 'paqueteria' ? cobroPaq(mun()) : tipo === 'local' ? +perfil.envio_cobro_local : 0);
   const costoPaq = () => (tipo === 'paqueteria' ? +(mun()?.precio || 0) : 0); // lo que se le paga a la paquetería
   const opDe = (id) => catalogo.find((o) => o.opcion_id === +id);
   const invDe = (presId) => inv.find((i) => i.presentacion_id === presId)?.piezas || 0;
@@ -119,7 +121,7 @@ VIEWS['ventas'] = async (v, q) => {
     if (soloDom()) tipo = 'local';
     const tiposEntrega = soloDom()
       ? [['local', '🚕', 'Envío a domicilio', money0(perfil.comision_venta || 100)]]
-      : [['tienda', '🏪', 'En tienda', 'Sin cargo'], ['local', '🛵', 'Envío local', 'Sin cargo'], ['paqueteria', '📦', 'Paquetería', tipo === 'paqueteria' && mun() ? `${esc(mun().nombre)} · cliente paga +${money0(perfil.envio_cobro_paqueteria)}` : `Cliente paga +${money0(perfil.envio_cobro_paqueteria)} · solo transferencia`]];
+      : [['tienda', '🏪', 'En tienda', 'Sin cargo'], ['local', '🛵', 'Envío local', 'Sin cargo'], ['paqueteria', '📦', 'Paquetería', tipo === 'paqueteria' && mun() ? `${esc(mun().nombre)} · cliente paga +${money0(cobroPaq(mun()))}` : `Cliente paga desde +${money0(perfil.envio_cobro_paqueteria)} · solo transferencia`]];
     if (tipo === 'paqueteria' && metodo !== 'credito') metodo = 'transferencia';
     const hayStock = inv.some((i) => i.piezas > 0);
     box.innerHTML = `
@@ -141,7 +143,7 @@ VIEWS['ventas'] = async (v, q) => {
               <span class="tile-e">${e}</span><span class="tile-t">${t}</span><span class="tile-s">${lock ? `${admin ? 'Actívalo en Usuarios' : 'No habilitado'}` : s}</span></button>`;
           }).join('')}
         </div></div></div>
-      ${tipo === 'paqueteria' ? `<div class="paso paso-mun ${munId ? '' : 'falta'}" id="pasomun"><div class="paso-n">3</div><div class="paso-b"><div class="paso-t">¿A qué municipio va? <span class="muted small" style="font-weight:400">el cliente paga ${money0(perfil.envio_cobro_paqueteria)}; abajo, lo que cobra la paquetería</span></div>
+      ${tipo === 'paqueteria' ? `<div class="paso paso-mun ${munId ? '' : 'falta'}" id="pasomun"><div class="paso-n">3</div><div class="paso-b"><div class="paso-t">¿A qué municipio va? <span class="muted small" style="font-weight:400">el cliente paga ${money0(perfil.envio_cobro_paqueteria)}, o lo que cobra la paquetería si es más (abajo)</span></div>
         <div class="mun-grid" id="muns">${municipios.length ? municipios.map((m) => `<button type="button" class="mun ${m.id === munId ? 'on' : ''}" data-mun="${m.id}"><span>${esc(m.nombre)}</span><b>${money0(m.precio)}</b></button>`).join('') : '<div class="empty">No hay municipios. El admin los agrega en Precios.</div>'}</div>
       </div></div>` : ''}
       <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 4 : 3}</div><div class="paso-b"><div class="paso-t">¿Qué se lleva? <span class="muted small" style="font-weight:400">${admin ? `stock de ${esc(vend().nombre)}` : 'tu stock'} · toca para agregar</span></div>
