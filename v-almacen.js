@@ -73,6 +73,7 @@ VIEWS['almacen'] = async (v) => {
     ${alm.empacado.length ? `<div class="card"><div class="card-head"><h2>📦 Piezas empacadas que regresaron</h2><a class="btn btn-sm" href="#/entregar?o=empacado">Entregar a vendedor</a></div>
       <div class="chips">${alm.empacado.map((e) => `<span class="chip chip-static"><b>${e.piezas}</b> × ${esc(e.descripcion)}</span>`).join('')}</div></div>` : ''}
 `;
+  if (window.pintarListaAcuses) window.pintarListaAcuses(v);   // Café Seguro: entregas sin confirmar o que no coinciden
 
   // Lo que trae cada vendedor, sumado por producto: el peso total de todas sus presentaciones (o las piezas)
   (async () => {

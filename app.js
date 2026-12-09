@@ -783,6 +783,7 @@ async function route() {
   if (n !== rutaN) return;
   view.classList.remove('saliendo');
   view.replaceChildren(v);
+  if (window.pintarAcuses) window.pintarAcuses(v);   // Café Seguro: «confirma lo que te entregaron»
   if (cambia) { window.scrollTo({ top: 0 }); v.classList.add('entra'); revelar(v); }
   AvaVivo.mirar();
   v.dispatchEvent(new Event('vista-lista'));

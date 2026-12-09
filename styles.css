@@ -1801,3 +1801,7 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .envio { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .envio .badge { white-space: normal; text-align: left; }
 .envio > .small { flex-basis: 100%; }
+/* Café Seguro: acuse al recibir */
+.acuse-card{border:1px solid var(--warn, #e0a030);margin-bottom:14px}
+.acuse-h{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+.acuse-card .pp{margin-top:10px}

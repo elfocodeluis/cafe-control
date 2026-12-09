@@ -99,3 +99,67 @@ async function pintarAvisosDeposito(box, alCambiar = () => {}) {
     await run(b, async () => { await API.rpc('rechazar_aviso_deposito', { p_aviso: +b.dataset.rech, p_motivo: m }); toast('Aviso rechazado'); refrescar(); });
   }; });
 }
+
+/* ---------- Café Seguro fase 3: acuse al recibir producto ----------
+   A quien le entregan producto le sale arriba de cualquier pantalla «Confirma lo que te entregaron».
+   No frena nada: puede vender igual; solo deja constancia y, si no coincide, le avisa a Luis. */
+window.pintarAcuses = async (v) => {
+  let l;
+  try { l = await API.rpc('acuses_pendientes'); } catch (e) { return; }
+  if (!l.length || !v.isConnected) return;
+  const box = document.createElement('div');
+  box.className = 'card acuse-card';
+  const fila = (x) => `<div class="pp" data-acf="${x.id}"><span class="mini-ava mini-of">📦</span>
+      <div><b>${esc(x.detalle)}</b><div class="small muted">Te entregó ${esc(x.entrego || '—')} · ${fecha(x.fecha)}</div></div>
+      <b class="pp-m">${x.piezas} pz</b>
+      <div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-acok="${x.id}">Sí, recibí ${x.piezas}</button>
+        <button type="button" class="btn btn-sm" data-acno="${x.id}">No coincide</button></div></div>`;
+  box.innerHTML = `<div class="acuse-h"><b>📦 Confirma lo que te entregaron</b>
+      <span class="small muted">Cuenta las piezas. Si algo no coincide, dile a Luis desde aquí.</span></div>${l.map(fila).join('')}`;
+  v.prepend(box);
+  const quitar = (id) => { $(`[data-acf="${id}"]`, box)?.remove(); if (!$('[data-acf]', box)) box.remove(); };
+  $$('[data-acok]', box).forEach((b) => b.addEventListener('click', () => run(b, async () => {
+    await API.rpc('acuse_recibido', { p_entrega: +b.dataset.acok });
+    FX.exito(); toast('Listo, quedó confirmado'); quitar(b.dataset.acok);
+  })));
+  $$('[data-acno]', box).forEach((b) => b.addEventListener('click', () => {
+    const x = l.find((y) => y.id === +b.dataset.acno);
+    modal(`<h2>No coincide</h2><p class="muted">Te anotaron <b>${esc(x.detalle)}</b> (${x.piezas} pz). Dinos qué te llegó: Luis lo revisa.</p>
+      <form id="acno-f"><label class="field"><span>¿Cuántas piezas te llegaron en total?</span><input name="pz" type="number" min="0" step="1" inputmode="numeric" required value="${x.piezas}"></label>
+      <label class="field"><span>¿Qué pasó?</span><input name="nota" maxlength="200" required placeholder="Ej. faltaron 5 bolsitas de 14 g"></label>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary">Avisar a Luis</button></div></form>`);
+    const f = $('#acno-f', dlg);
+    f.pz.select();
+    f.addEventListener('submit', (e) => { e.preventDefault(); run($('.btn-primary', f), async () => {
+      await API.rpc('acuse_no_coincide', { p_entrega: x.id, p_piezas: +f.pz.value, p_nota: f.nota.value });
+      dlg.close(); toast('Le avisamos a Luis'); quitar(x.id);
+    }); });
+  }));
+};
+
+/* En Almacén: lo que falta confirmar y lo que no coincidió (Luis lo cierra con «Resolver») */
+window.pintarListaAcuses = async (v) => {
+  let l;
+  try { l = await API.rpc('acuses_lista'); } catch (e) { return; }
+  if (!l.length) return;   // la vista puede estar armándose todavía (aún no está en pantalla)
+  const malos = l.filter((x) => x.acuse === 'no_coincide');
+  const box = document.createElement('div');
+  box.className = `alert ${malos.length ? 'alert-err' : 'alert-warn'}`;
+  box.style.marginBottom = '12px';
+  box.innerHTML = `<b>${malos.length ? `⚠️ ${malos.length} entrega${malos.length === 1 ? '' : 's'} que no coincide${malos.length === 1 ? '' : 'n'}` : '📦 Entregas sin confirmar'}</b>
+    <span class="small"> · quien recibe confirma cuántas piezas le llegaron</span>
+    ${l.map((x) => `<div class="pp" style="margin-top:8px" data-alf="${x.id}"><span class="mini-ava mini-of">${x.acuse === 'no_coincide' ? '⚠️' : '⏳'}</span>
+      <div><b>${esc(x.vendedor)}</b> · ${esc(x.detalle)}
+        <div class="small muted">${x.acuse === 'no_coincide' ? `Dice que recibió <b>${x.recibidas} de ${x.piezas} pz</b>: «${esc(x.nota || '')}»` : 'Aún no confirma'} · entregó ${esc(x.entrego || '—')} · ${fecha(x.fecha)}</div></div>
+      <span></span>
+      <div class="pp-b">${ME?.dueno ? `<button type="button" class="btn btn-sm" data-ares="${x.id}">Resolver</button>` : ''}</div></div>`).join('')}`;
+  $('.page-head', v) ? $('.page-head', v).after(box) : v.prepend(box);
+  $$('[data-ares]', box).forEach((b) => b.addEventListener('click', async () => {
+    const m = await pedirTexto('Resolver entrega', 'Anota qué se hizo (por ejemplo: se le dieron las piezas que faltaban, o se ajustó su inventario).', 'Cómo se resolvió', 'Resolver');
+    if (!m) return;
+    await run(b, async () => {
+      await API.rpc('resolver_acuse', { p_entrega: +b.dataset.ares, p_resolucion: m });
+      toast('Resuelto'); $(`[data-alf="${b.dataset.ares}"]`, box)?.remove(); if (!$('[data-alf]', box)) box.remove();
+    });
+  }));
+};
