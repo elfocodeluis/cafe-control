@@ -6,6 +6,8 @@ const CFG_INFO = {
   envio_cobro_paqueteria: ['📦', 'Envío por paquetería (lo paga el cliente)', 'Siempre el mismo, vaya a donde vaya. Lo que cobra la paquetería se pone en cada municipio, abajo.'],
   envio_costo_paqueteria: ['🚚', 'Lo que cobra la paquetería', 'Se descuenta de cada venta por paquetería.'],
   envio_cobro_local: ['🛵', 'Envío local (lo paga el cliente)', 'Pon 0 si el envío local es gratis.'],
+  tope_efectivo: ['🔒', 'Tope de efectivo por persona', 'Quien traiga más de esto queda bloqueado hasta que deposite y Luis apruebe su comprobante.'],
+  tope_efectivo_activo: ['🚦', 'Bloqueo por tope encendido', '1 = encendido, 0 = apagado. Solo Luis lo cambia.'],
 };
 
 VIEWS['catalogo'] = async (v) => {
