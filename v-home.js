@@ -360,75 +360,279 @@
   const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { timeZone: 'America/Mexico_City', hour: 'numeric', minute: '2-digit' });
 
   function estacion(raiz, vivo) {
-    const A = { ultimo: null, chats: new Map(), sel: null, convs: [], hoy: null, caps: new Map(), orbe: () => {} };
+    const A = { ultimo: null, chats: new Map(), sel: null, convs: [], hoy: null, caps: new Map(), orbe: () => {},
+      ord: [], tom: new Map(), ordOk: null, sigOrd: '', accKey: '', panel: null, trab: new Set(), vistos: new Set(), fx: new Map() };
     const el = (s) => $(s, raiz);
     const chat = (k) => { if (!A.chats.has(k)) A.chats.set(k, { msgs: [] }); return A.chats.get(k); };
     const color = (k) => COL[[...k].reduce((s, c) => s + c.charCodeAt(0), 0) % COL.length];
     const nombre = (c) => c?.cliente || c?.chat || 'Cliente';
+    const enPausa = (c) => !!(c && (c.pausa || A.tom.has(c.chat)));
+    const actual = () => A.convs.find((x) => x.chat === A.sel);
+    const conv = (k) => A.convs.find((x) => x.chat === k) || { chat: k };
+    const MOTIVO = { no_se_entiende: 'No le entendió', formato_incorrecto: 'Datos con formato raro', pide_persona: 'Pidió hablar con una persona', queja: 'Queja',
+      pago_no_encontrado: 'No encontró su pago', monto_distinto: 'El monto no cuadra', lector_caido: 'El lector de pagos falló', quiere_cambiar: 'Quiere cambiar su pedido',
+      cambio_con_pago_en_revision: 'Cambio con el pago en revisión', no_se_entiende_el_producto: 'No entendió el producto', no_se_entiende_el_cambio: 'No entendió el cambio',
+      no_se_entiende_el_pago: 'No entendió el pago' };
+    const motivo = (m) => MOTIVO[m] || (m ? String(m).replace(/_/g, ' ') : 'Pidió ayuda');
+    const hace = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'ahora' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${m % 60} min`; };
+
+    // ---------- estado de cada cliente en su órbita ----------
+    function estadoCap(c) {
+      const fx = A.fx.get(c.chat);
+      if (fx && fx.hasta > Date.now()) return fx;
+      if (A.tom.has(c.chat)) return { t: 'Lo atiendes tú', k: 'tu' };
+      if (A.trab.has(c.chat)) return { t: 'Te necesita', k: 'sos' };
+      if (c.pausa || c.paso === 'humano') return { t: 'Esperando persona', k: 'espera' };
+      if (c.paso === 'verificando' || c.estado === 'pendiente') return { t: 'Pago pendiente', k: 'pago' };
+      if (c.estado === 'cerrado') return { t: 'Venta cerrada', k: 'venta' };
+      if (c.estado) return { t: ESTADO_PED[c.estado] || 'Con pedido', k: 'pedido' };
+      return { t: PASO[c.paso] || 'Platicando', k: '' };
+    }
+    const fx = (k, t, cls, ms = 2600) => { A.fx.set(k, { t, k: cls, hasta: Date.now() + ms }); pintarCap(k); setTimeout(() => pintarCap(k), ms + 50); };
+
     function setEstado(s, quien) {
       const n = A.convs.length;
       const m = { idle: [n ? 'Atendiendo' : 'En espera', n ? `${n} conversaci${n === 1 ? 'ón' : 'ones'} en la última hora` : 'nadie ha escrito en la última hora', '#8f6bff'],
-        piensa: ['Pensando', `le contesta a ${quien || ''}`, '#3fe4ff'], responde: ['Respondiendo', `a ${quien || ''}`, '#ff3fd8'],
-        pausa: ['En pausa en este chat', 'lo atiende una persona', '#ffb547'] }[s];
+        piensa: ['Pensando', `lee a ${quien || ''}`, '#3fe4ff'], responde: ['Respondiendo', `le contesta a ${quien || ''}`, '#ff3fd8'],
+        pausa: ['Se hizo a un lado', 'en este chat atiende una persona', '#ffb547'] }[s];
       el('[data-et]').textContent = m[0]; el('[data-es]').textContent = m[1]; el('.hm-estado').style.setProperty('--ec', m[2]);
       A.orbe(s);
     }
     function burbuja(m) {
       const d = document.createElement('div');
-      d.className = `hm-b ${m.t}${m.x.length > 350 ? ' largo' : ''}`;
-      d.innerHTML = m.t === 'sis' ? esc(m.x) : `${wa(m.x)}<small>${m.t === 'cli' ? 'cliente' : 'Alfred'} · ${hora(m.h)}</small>`;
+      d.className = `hm-b ${m.t}${m.x.length > 350 ? ' largo' : ''}${m.est === 'fallo' ? ' fallo' : ''}`;
+      const est = m.t !== 'yo' ? '' : m.est === 'hecha' ? ' · ✓ enviado' : m.est === 'fallo' ? ` · no salió: ${m.res || 'error'}` : ' · enviando…';
+      d.innerHTML = m.t === 'sis' ? esc(m.x) : `${wa(m.x)}<small>${m.t === 'cli' ? 'cliente' : m.t === 'yo' ? esc(m.quien || 'Tú') : 'Alfred'} · ${hora(m.h)}${esc(est)}</small>`;
       return d;
     }
     function pintarChat() {
-      const c = A.convs.find((x) => x.chat === A.sel), box = el('.hm-msgs');
+      const c = actual(), box = el('.hm-msgs');
       el('[data-ch-av]').textContent = c ? ini(nombre(c)) : '·';
       el('[data-ch-av]').style.setProperty('--a', c ? color(c.chat) : '#3b2a6a');
       el('[data-ch-n]').textContent = c ? nombre(c) : 'Sin conversaciones';
-      el('[data-ch-s]').textContent = c ? `${c.pausa ? 'Con una persona' : ESTADO_PED[c.estado] || PASO[c.paso] || 'Platicando'} · ${c.chat}` : 'Cuando alguien escriba, aparece aquí';
-      raiz.classList.toggle('pausa', !!c?.pausa);
-      const msgs = c ? chat(c.chat).msgs : [];
-      box.replaceChildren(...(msgs.length ? msgs.slice(-40).map((m) => { const b = burbuja(m); b.style.animation = 'none'; return b; }) : [Object.assign(document.createElement('div'), { className: 'hm-vacio', textContent: c ? 'Todavía no hay mensajes de esta conversación en las últimas 3 horas.' : 'Alfred está esperando clientes. Las conversaciones de la última hora aparecen girando alrededor del orbe.' })]));
+      el('[data-ch-s]').textContent = c ? `${estadoCap(c).t} · ${c.chat}` : 'Cuando alguien escriba, aparece aquí';
+      raiz.classList.toggle('pausa', enPausa(c));
+      const ords = c ? A.ord.filter((o) => o.chat === c.chat).map((o) => o.tipo === 'mensaje'
+        ? { t: 'yo', x: o.texto || '', h: o.creado, est: o.estado, res: o.resultado, quien: o.quien }
+        : { t: 'sis', h: o.creado, x: (o.tipo === 'tomar' ? `${o.quien || 'Alguien'} tomó la conversación` : `${o.quien || 'Alguien'} se la regresó a Alfred`)
+            + (o.estado === 'fallo' ? ` (no se pudo: ${o.resultado || 'error'})` : o.estado === 'hecha' ? '' : ' · avisando al bot…') }) : [];
+      const msgs = c ? [...chat(c.chat).msgs, ...ords].sort((a, b) => new Date(a.h) - new Date(b.h)) : [];
+      box.replaceChildren(...(msgs.length ? msgs.slice(-50).map((m) => { const b = burbuja(m); b.style.animation = 'none'; return b; }) : [Object.assign(document.createElement('div'), { className: 'hm-vacio', textContent: c ? 'Todavía no hay mensajes de esta conversación en las últimas 3 horas.' : 'Alfred está esperando clientes. Cada cliente que escribe aparece girando alrededor del agujero negro.' })]));
       box.scrollTop = box.scrollHeight;
       A.caps.forEach((b, k) => b.setAttribute('aria-pressed', k === A.sel));
     }
+    function pintarCap(k) {
+      const b = A.caps.get(k); if (!b) return;
+      const c = conv(k), e = estadoCap(c);
+      b.style.setProperty('--cc', color(k));
+      b.dataset.k = e.k || '';
+      b.innerHTML = `<i>${esc(ini(nombre(c)))}</i><span class="nm">${esc(nombre(c))}</span><em>${esc(e.t)}</em>`;
+    }
+    function seleccionar(k) { if (!A.convs.find((c) => c.chat === k)) A.convs.push({ chat: k }); A.sel = k; pintarCaps(); pintarChat(); acciones(); }
     function pintarCaps() {
       const wrap = el('[data-caps]'), vivos = new Set(A.convs.map((c) => c.chat));
-      A.caps.forEach((b, k) => { if (!vivos.has(k)) { b.remove(); A.caps.delete(k); } });
+      A.caps.forEach((b, k) => { if (!vivos.has(k)) { b.classList.add('sale'); setTimeout(() => b.remove(), 600); A.caps.delete(k); A.orb.delete(k); } });
       A.convs.forEach((c) => {
-        let b = A.caps.get(c.chat);
-        if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'hm-cap'; b.onclick = () => { A.sel = c.chat; pintarChat(); confirmar(b); }; wrap.appendChild(b); A.caps.set(c.chat, b); }
-        b.style.setProperty('--cc', color(c.chat));
-        b.innerHTML = `<i>${esc(ini(nombre(c)))}</i>${esc(nombre(c))}<em>${esc(c.pausa ? 'Con persona' : ESTADO_PED[c.estado] || PASO[c.paso] || 'Platicando')}</em>`;
+        if (!A.caps.has(c.chat)) {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'hm-cap';
+          b.onclick = () => { seleccionar(c.chat); confirmar(b); };
+          wrap.appendChild(b); A.caps.set(c.chat, b); A.orb.set(c.chat, { k: 0, llega: A.listo ? 0 : 1 });
+          if (A.listo && !A.vistos.has(c.chat)) { b.classList.add('llega'); tono(880, 0.05, 'sine', 0.02); }
+          A.vistos.add(c.chat);
+        }
+        pintarCap(c.chat);
       });
+      A.caps.forEach((b, k) => b.setAttribute('aria-pressed', k === A.sel));
     }
     function stats() {
       const h = A.hoy || {}, at = +h.atendidos || 0;
       el('[data-s-at]').textContent = nx(at); el('[data-s-cu]').textContent = nx(A.convs.length);
       el('[data-s-ve]').textContent = nx(h.ventas); el('[data-s-ta]').textContent = at ? Math.round(((+h.ventas || 0) / at) * 100) + '%' : '—';
+      if (A.panel) {
+        el('[data-s-tv]').textContent = nx(A.panel.verificadas_hoy);
+        const n = (A.panel.trabados || []).length, s = el('[data-sos]');
+        s.hidden = false; s.classList.toggle('hay', n > 0);
+        s.querySelector('b').textContent = n; s.querySelector('span').textContent = n ? (n === 1 ? 'Te necesita 1 chat' : `Te necesitan ${n} chats`) : 'Nadie te necesita';
+      }
     }
-    let animando = false;
+
+    // ---------- coreografía: una animación a la vez, como Alfred atiende a un cliente a la vez ----------
+    A.orb = new Map(); A.cola = []; let animando = false;
+    const espera = (ms) => new Promise((r) => setTimeout(r, reduce ? Math.min(ms, 200) : ms));
+    const tween = (o, prop, a, b, ms, ease) => new Promise((res) => {
+      if (reduce) { o[prop] = b; res(); return; }
+      const t0 = performance.now();
+      (function f(t) { const p = Math.min(1, (t - t0) / ms); o[prop] = a + (b - a) * ease(p); if (p < 1 && vivo()) requestAnimationFrame(f); else res(); })(t0);
+    });
+    const easeIn = (p) => p * p * p, easeBack = (p) => { const c = 1.7; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+    function chispas(k, colorx, n = 14) {
+      const b = A.caps.get(k); if (!b || reduce) return;
+      const r = b.getBoundingClientRect(), w = el('.hm-orbe-wrap').getBoundingClientRect();
+      for (let i = 0; i < n; i++) {
+        const s = document.createElement('i'); s.className = 'hm-chispa'; s.style.background = colorx;
+        s.style.left = `${r.left - w.left + r.width / 2}px`; s.style.top = `${r.top - w.top + r.height / 2}px`;
+        const a = Math.random() * 6.283, d = 40 + Math.random() * 70;
+        s.style.setProperty('--dx', `${Math.cos(a) * d}px`); s.style.setProperty('--dy', `${Math.sin(a) * d}px`);
+        el('.hm-orbe-wrap').appendChild(s); setTimeout(() => s.remove(), 1000);
+      }
+    }
+    async function correrCola() {
+      if (animando) return;
+      animando = true;
+      while (A.cola.length && vivo()) {
+        const e = A.cola.shift(), k = e.chat, quien = nombre(conv(k)), o = A.orb.get(k), b = A.caps.get(k);
+        if (!b || !o) continue;
+        if (e.tipo === 'vivo' && (e.respuestas || []).length) {
+          // 1) llega el mensaje del cliente: su cápsula brilla y Alfred lo lee
+          fx(k, 'Escribió…', 'msg', 1200); b.classList.add('late'); tono(520, 0.05, 'sine', 0.02); setEstado('piensa', quien);
+          await espera(1000);
+          // 2) Alfred va a contestar: el agujero negro lo jala al centro
+          fx(k, 'Alfred le contesta', 'habla', 2400); b.classList.add('tragado'); setEstado('responde', quien); tono(300, 0.25, 'sine', 0.03, 120);
+          await tween(o, 'k', o.k, 1, 750, easeIn);
+          tono(740, 0.12, 'sine', 0.03, 1100);
+          await espera(850);
+          // 3) lo regresa a su órbita
+          b.classList.remove('tragado', 'late');
+          await tween(o, 'k', 1, 0, 800, easeBack);
+        } else if (e.tipo === 'vivo') {
+          fx(k, 'Escribió…', 'msg', 1600); b.classList.add('late'); setEstado('piensa', quien); await espera(1100); b.classList.remove('late');
+        } else if (e.tipo === 'vivo_en_pausa') {
+          fx(k, 'Te escribió', 'espera', 3000); b.classList.add('tiembla'); tono(440, 0.08, 'triangle', 0.025); await espera(700); b.classList.remove('tiembla');
+        } else if (e.tipo === 'pedido_guardado') {
+          fx(k, 'Pedido 🧾', 'pedido', 3500); b.classList.add('anillo'); chispas(k, '#ffd36b', 10); tono(660, 0.1, 'sine', 0.03, 990); await espera(900); b.classList.remove('anillo');
+        } else if (e.tipo === 'vivo_pago') {
+          fx(k, 'Pago 💸', 'pago', 3500); b.classList.add('anillo'); chispas(k, '#45ffb0', 12); tono(700, 0.1, 'sine', 0.03, 1050); await espera(900); b.classList.remove('anillo');
+        } else if (e.tipo === 'venta_cerrada') {
+          fx(k, 'Venta ✅', 'venta', 4500); chispas(k, '#45ffb0', 22); chispas(k, '#ffd36b', 14); tono(523, 0.12, 'sine', 0.035); setTimeout(() => tono(784, 0.18, 'sine', 0.035), 140); await espera(1100);
+        } else if (e.tipo === 'vivo_charla_nueva') {
+          b.classList.add('llega'); await espera(500);
+        }
+        setEstado(enPausa(actual()) ? 'pausa' : 'idle');
+      }
+      animando = false;
+    }
     function absorber(evs, primera) {
-      let ultimoVivo = null;
       evs.forEach((e) => {
         const c = chat(e.chat);
-        if (e.tipo === 'vivo') {
+        if (e.tipo === 'vivo_en_pausa' && e.mensaje) c.msgs.push({ t: 'cli', x: e.mensaje, h: e.creado });
+        else if (e.tipo === 'vivo') {
           if (e.mensaje) c.msgs.push({ t: 'cli', x: e.mensaje, h: e.creado });
           (Array.isArray(e.respuestas) ? e.respuestas : []).forEach((x) => { if (x) c.msgs.push({ t: 'alf', x: String(x), h: e.creado }); });
-          ultimoVivo = e;
         } else {
-          const s = { vivo_charla_nueva: 'Conversación nueva', vivo_en_pausa: 'Alfred se hizo a un lado: la atiende una persona', vivo_retoma: 'Alfred retomó la conversación',
+          const s = { vivo_charla_nueva: 'Conversación nueva', vivo_en_pausa: 'Escribió mientras Alfred estaba a un lado', vivo_retoma: 'Alfred retomó la conversación',
             vivo_pago: 'Mandó su comprobante de pago', pedido_guardado: 'Pedido guardado', venta_cerrada: 'Venta cerrada ✅' }[e.tipo];
           if (s) c.msgs.push({ t: 'sis', x: s, h: e.creado });
         }
+        if (!primera) A.cola.push(e);
       });
-      if (primera || !ultimoVivo || animando) return;
-      // llegó algo nuevo: el orbe piensa, responde y vuelve a la calma
-      const c = A.convs.find((x) => x.chat === ultimoVivo.chat), quien = nombre(c || { chat: ultimoVivo.chat });
-      animando = true; tono(520, 0.05, 'sine', 0.02); setEstado('piensa', quien);
-      A.caps.get(ultimoVivo.chat)?.classList.add('nuevo');
-      setTimeout(() => { setEstado('responde', quien); tono(740, 0.12, 'sine', 0.03, 1100);
-        setTimeout(() => { animando = false; A.caps.get(ultimoVivo.chat)?.classList.remove('nuevo'); setEstado(A.convs.find((x) => x.chat === A.sel)?.pausa ? 'pausa' : 'idle'); }, 1400); }, 1100);
+      if (A.cola.length > 12) A.cola.splice(0, A.cola.length - 12);   // si se juntan muchos, se ven los últimos
     }
+
+    // ---------- tomar / escribir / regresar ----------
+    async function leerOrdenes() {
+      try {
+        const [o, p] = await Promise.all([API.rpc('alfred_ordenes', {}), API.rpc('alfred_panel', {}).catch(() => null)]);
+        A.ordOk = true; A.ord = o.ordenes || []; A.tom = new Map((o.tomados || []).map((t) => [t.chat, t]));
+        if (p) { A.panel = p; A.trab = new Set((p.trabados || []).map((t) => t.chat)); }
+      } catch { A.ordOk = false; A.ord = []; A.tom = new Map(); }
+      A.tom.forEach((t, k) => { if (!A.convs.find((c) => c.chat === k)) A.convs.push({ chat: k, pausa: true, ultimo: t.desde }); });
+      const sig = JSON.stringify([A.ord.map((o) => [o.id, o.estado]), [...A.tom.keys()], [...A.trab]]);
+      const cambio = sig !== A.sigOrd; A.sigOrd = sig;
+      return cambio;
+    }
+    async function refrescar() { if (await leerOrdenes()) { pintarCaps(); pintarChat(); } stats(); acciones(); if (!animando) setEstado(enPausa(actual()) ? 'pausa' : 'idle'); }
+    async function orden(tipo, extra = {}, k = A.sel) {
+      if (!k) return false;
+      try {
+        const r = await API.rpc('alfred_orden', { p_chat: k, p_tipo: tipo, ...extra });
+        if (tipo === 'tomar' && r?.ya && r.quien) toast(`Esta conversación ya la tiene ${r.quien}.`);
+        await refrescar();
+        [3500, 8000].forEach((ms) => setTimeout(() => vivo() && refrescar(), ms));
+        return true;
+      } catch (e) { toast(e.message, true); return false; }
+    }
+    function acciones() {
+      const c = actual(), t = c && A.tom.get(c.chat), box = el('.hm-acciones');
+      const esperando = t && (t.estado === 'pendiente' || t.estado === 'enviando');
+      el('.hm-candado span').textContent = t ? 'La atiendes tú' : 'La atiende Alfred';
+      const key = `${c?.chat}|${!!t}|${esperando}|${t?.quien}|${A.ordOk}`;
+      if (key !== A.accKey) {
+        A.accKey = key;
+        if (!c) { box.innerHTML = '<p>Cuando alguien escriba, aquí decides quién lo atiende: Alfred o tú.</p>'; return; }
+        if (A.ordOk === false) { box.innerHTML = '<p>Para tomar conversaciones falta la función nueva de la base (migración 20261211_0200).</p>'; return; }
+        box.innerHTML = `<div class="hm-quien" role="group" aria-label="¿Quién atiende este chat?">
+            <button type="button" class="hm-press" data-q="alfred" aria-pressed="${!t}"><span class="ic">🤖</span><span><b>Alfred</b><small>${t ? 'Regresársela' : 'La tiene él'}</small></span></button>
+            <button type="button" class="hm-press" data-q="tu" aria-pressed="${!!t}"><span class="ic">🙋</span><span><b>Tú</b><small>${t ? (esperando ? 'Avisando a Alfred…' : 'La tienes tú') : 'Tomar conversación'}</small></span></button>
+          </div>
+          <div class="hm-reloj" data-reloj ${t ? '' : 'hidden'}></div>
+          <form class="hm-escribir"><textarea rows="2" maxlength="1000" ${t ? '' : 'disabled'} placeholder="${t ? 'Escríbele al cliente… (Enter manda)' : 'Toma la conversación para escribirle'}" aria-label="Mensaje para el cliente"></textarea><button type="submit" class="hm-btn primario hm-press" ${t ? '' : 'aria-disabled="true"'}>Enviar</button></form>
+          <p>Solo le llega si el cliente escribió en las últimas 24 horas (regla de WhatsApp).</p>`;
+        const [bA, bT] = [$('[data-q="alfred"]', box), $('[data-q="tu"]', box)];
+        bT.disabled = !!t; bA.disabled = !t;
+        bT.onclick = async () => { bT.disabled = true; confirmar(bT); if (!(await orden('tomar'))) bT.disabled = false; };
+        bA.onclick = async () => { bA.disabled = true; confirmar(bA); if (!(await orden('regresar'))) bA.disabled = false; };
+        const ta = $('textarea', box), f = $('form', box);
+        ta.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } };
+        f.onsubmit = async (e) => {
+          e.preventDefault();
+          const x = ta.value.trim(), b = $('button', f); if (!x || ta.disabled || b.getAttribute('aria-disabled') === 'true') return;
+          b.setAttribute('aria-disabled', 'true');
+          if (await orden('mensaje', { p_texto: x })) { ta.value = ''; tono(660, 0.06, 'sine', 0.02); }
+          b.removeAttribute('aria-disabled'); ta.focus();
+        };
+        if (t && !esperando) ta.focus({ preventScroll: true });
+      }
+      reloj();
+    }
+    // cuenta regresiva: si la persona no escribe en 10 min, Alfred la retoma
+    function reloj() {
+      const r = el('[data-reloj]'); if (!r) return;
+      const c = actual(), t = c && A.tom.get(c.chat);
+      if (!t || !t.hasta) { r.hidden = true; return; }
+      const s = Math.max(0, Math.round((new Date(t.hasta) - Date.now()) / 1000));
+      r.hidden = false; r.classList.toggle('poco', s < 120);
+      r.innerHTML = s > 0 ? `Si no escribes, Alfred la retoma en <b>${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</b>. Cada mensaje tuyo reinicia los 10 minutos.` : 'Alfred está retomando la conversación…';
+      if (s === 0) setTimeout(() => vivo() && refrescar(), 2500);
+    }
+    const tic = setInterval(() => { if (!vivo()) { clearInterval(tic); return; } reloj(); }, 1000);
+
+    // ---------- ventanas: transferencias verificadas y chats que te necesitan ----------
+    function ventana(titulo, cuerpo, montar) {
+      let d = $('#hm-dlg2');
+      if (!d) {
+        d = document.createElement('dialog'); d.id = 'hm-dlg2'; d.className = 'hm-dlg';
+        d.innerHTML = '<div class="hm hm-card hm-det hm-ven" style="padding:28px 30px;margin:0;border-radius:22px"><button type="button" class="hm-cerrar hm-press" aria-label="Cerrar">✕</button><h3></h3><div class="cuerpo"></div></div>';
+        document.body.appendChild(d);
+        $('.hm-cerrar', d).onclick = () => d.close();
+        d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+      }
+      $('h3', d).textContent = titulo; $('.cuerpo', d).innerHTML = cuerpo; montar?.(d); d.showModal(); sOk();
+      return d;
+    }
+    el('[data-tv]').onclick = (e) => {
+      confirmar(e.currentTarget);
+      const p = A.panel || {}, l = p.verificadas || [];
+      ventana('Transferencias que verificó Alfred', `<div class="num">${nx(p.verificadas_hoy)}<small> hoy · ${nx(p.verificadas_semana)} en 7 días</small></div>
+        <p class="nota">Alfred encontró el depósito en el banco y lo ligó al pedido él solo, sin que nadie lo confirmara.</p>
+        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it"><i style="--a:${color(x.chat || '·')}">${esc(ini(x.cliente || x.chat))}</i>
+          <div class="tx"><b>${esc(x.cliente || x.chat || 'Cliente')}</b><small>${x.pedido ? `Pedido #${esc(x.pedido)} · ` : ''}${esc(ESTADO_PED[x.estado] || x.estado || '')} · ${esc(new Date(x.creado).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</small></div>
+          <div class="vl">${x.total != null ? mx(x.total) : '—'}</div></div>`).join('') : '<div class="hm-nada">Esta semana Alfred todavía no verifica transferencias solo.</div>'}</div>`);
+    };
+    el('[data-sos]').onclick = (e) => {
+      confirmar(e.currentTarget);
+      const l = (A.panel?.trabados || []);
+      ventana(l.length ? (l.length === 1 ? 'Este chat te necesita' : `${l.length} chats te necesitan`) : 'Nadie te necesita', `
+        <p class="nota">Aquí salen los chats donde Alfred se trabó y pidió ayuda (no entendió, queja, pago que no cuadra…). Se quitan solos cuando alguien los toma, Alfred retoma o se cierra la venta.</p>
+        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it sos"><i style="--a:${color(x.chat)}">${esc(ini(x.cliente || x.chat))}</i>
+          <div class="tx"><b>${esc(x.cliente || x.chat)}</b><small>${esc(motivo(x.motivo))} · ${esc(hace(x.desde))}${+x.esperando ? ` · ${nx(x.esperando)} mensaje${+x.esperando === 1 ? '' : 's'} sin contestar` : ''}</small>
+            ${x.mensaje ? `<q>${esc(String(x.mensaje).slice(0, 140))}</q>` : ''}</div>
+          <div class="bt"><button type="button" class="hm-btn hm-press" data-ver="${esc(x.chat)}">Ver</button><button type="button" class="hm-btn tomar hm-press" data-tom="${esc(x.chat)}">Tomar</button></div></div>`).join('') : '<div class="hm-nada">Todo en orden: Alfred está pudiendo con todos. 💪</div>'}</div>`, (d) => {
+        $$('[data-ver]', d).forEach((b) => { b.onclick = () => { d.close(); seleccionar(b.dataset.ver); el('.hm-chat').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; });
+        $$('[data-tom]', d).forEach((b) => { b.onclick = async () => { b.setAttribute('aria-disabled', 'true'); seleccionar(b.dataset.tom); if (await orden('tomar', {}, b.dataset.tom)) { d.close(); el('.hm-chat').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } else b.removeAttribute('aria-disabled'); }; });
+      });
+    };
+
+    // ---------- sondeo ----------
     let fallos = 0;
     async function sondeo(primera) {
       if (!vivo()) return;
@@ -437,30 +641,41 @@
         const r = await API.rpc('alfred_vivo', A.ultimo == null ? {} : { p_desde_id: A.ultimo });
         fallos = 0;
         if (!vivo()) return;
-        A.convs = r.conversaciones || []; A.hoy = r.hoy;
+        const extra = A.convs.filter((c) => !(r.conversaciones || []).find((x) => x.chat === c.chat) && (c.chat === A.sel || A.tom.has(c.chat)));
+        A.convs = [...(r.conversaciones || []), ...extra]; A.hoy = r.hoy;
         if (r.ultimo_id != null) A.ultimo = r.ultimo_id;
         absorber(r.eventos || [], primera);
+        const cambio = await leerOrdenes();
         if (!A.convs.find((c) => c.chat === A.sel)) A.sel = A.convs[0]?.chat || null;
-        pintarCaps(); stats();
-        if (primera || (r.eventos || []).length) pintarChat();
-        if (!animando) setEstado(A.convs.find((x) => x.chat === A.sel)?.pausa ? 'pausa' : 'idle');
+        pintarCaps(); stats(); A.listo = true;
+        if (primera || (r.eventos || []).length || cambio) pintarChat();
+        acciones();
+        correrCola();
+        if (!animando) setEstado(enPausa(actual()) ? 'pausa' : 'idle');
       } catch (e) {
         fallos++;
         if (primera) { el('.hm-msgs').innerHTML = `<div class="hm-vacio">${/home|alfred_vivo|function/i.test(e.message) ? 'El visor espera la función nueva de la base (migración 20261211_0100).' : esc(e.message)}</div>`; }
       }
       setTimeout(() => sondeo(false), Math.min(30000, 4000 * (1 + fallos)));
     }
-    // cápsulas en órbita alrededor del orbe
+    // cápsulas en órbita; la que Alfred atiende se va al centro (o.k: 0 = en su órbita, 1 = dentro del agujero)
     const wrapO = el('.hm-orbe-wrap');
     (function orbitar(t) {
       if (!vivo()) return;
-      const W = wrapO.clientWidth, H = wrapO.clientHeight, ch = W < 620, cx = W / 2, cy = H * (ch ? 0.33 : 0.45), rx = Math.min(W * 0.42, 330), ry = Math.min(H * (ch ? 0.17 : 0.3), 170);
-      const caps = [...A.caps.values()];
-      caps.forEach((b, i) => { const a = (reduce ? 0 : t / 9000) + i * ((Math.PI * 2) / caps.length), x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry, z = Math.sin(a);
-        b.style.transform = `translate(${x - b.offsetWidth / 2}px,${y - b.offsetHeight / 2}px) scale(${0.82 + z * 0.18})`; b.style.zIndex = z > 0 ? 5 : 1; b.style.opacity = 0.55 + (z + 1) * 0.225; });
+      const W = wrapO.clientWidth, H = wrapO.clientHeight, ch = W < 620, cx = W / 2, cy = H * (ch ? 0.33 : 0.43), rx = Math.min(W * 0.42, 330), ry = Math.min(H * (ch ? 0.17 : 0.28), 165);
+      const caps = [...A.caps.entries()];
+      caps.forEach(([k, b], i) => {
+        const o = A.orb.get(k) || { k: 0 };
+        const a0 = (reduce ? 0 : t / 9000) + i * ((Math.PI * 2) / caps.length), a = a0 + o.k * o.k * 2.4;   // espiral al caer
+        const r = 1 - o.k, x = cx + Math.cos(a) * rx * r, y = cy + Math.sin(a) * ry * r, z = Math.sin(a0);
+        const s = (0.82 + z * 0.18) * (1 - 0.72 * o.k);
+        const bw = b.offsetWidth * s / 2, xc = Math.max(bw + 6, Math.min(W - bw - 6, x));   // que no se salga por los lados
+        b.style.transform = `translate(${xc - b.offsetWidth / 2}px,${y - b.offsetHeight / 2}px) scale(${s})`;
+        b.style.zIndex = o.k > 0.02 ? 7 : z > 0 ? 5 : 1;
+        b.style.opacity = o.k > 0.02 ? 1 - o.k * 0.35 : 0.55 + (z + 1) * 0.225;
+      });
       requestAnimationFrame(orbitar);
     })(0);
-    el('[data-tomar]').onclick = (e) => { toast('Tomar y regresar conversaciones llegan en la fase 2: hay que conectarlo al bot. Por ahora es para mirar.'); confirmar(e.currentTarget); };
     orbe(el('.hm-orbe'), wrapO, vivo).then((f) => { A.orbe = f; }).catch(() => { el('.hm-orbe').replaceWith(Object.assign(document.createElement('div'), { className: 'hm-orbe-css' })); });
     setEstado('idle'); sondeo(true);
   }
@@ -561,17 +776,19 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
           <div class="hm-orbe-wrap">
             <canvas class="hm-orbe" aria-hidden="true"></canvas>
             <div class="hm-estado"><span class="pulso"></span><div><b data-et>Conectando</b><div data-es></div></div></div>
+            <button type="button" class="hm-sos hm-press" data-sos hidden><b>0</b><span>Nadie te necesita</span></button>
             <div data-caps></div>
             <div class="hm-stats">
               <div class="hm-stat"><small>Atendidos hoy</small><b data-s-at>—</b></div><div class="hm-stat"><small>En la última hora</small><b data-s-cu>—</b></div>
               <div class="hm-stat"><small>Ventas que cerró hoy</small><b data-s-ve>—</b></div><div class="hm-stat"><small>Tasa de cierre</small><b data-s-ta>—</b></div>
+              <button type="button" class="hm-stat hm-stat-btn hm-press" data-tv><small>Transferencias que verificó hoy</small><b data-s-tv>—</b><em>Ver detalle →</em></button>
             </div>
           </div>
           <div class="hm-chat">
             <div class="hm-chat-h"><div class="hm-av" data-ch-av>·</div><div><div class="n" data-ch-n>Conectando…</div><div class="s" data-ch-s></div></div>
-              <div class="hm-candado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>Solo lectura</span></div></div>
+              <div class="hm-candado"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg><span>La atiende Alfred</span></div></div>
             <div class="hm-msgs" aria-live="polite"></div>
-            <div class="hm-acciones"><button type="button" class="hm-btn tomar hm-press" data-tomar aria-disabled="true">Tomar conversación</button><p>Tomar y regresar a Alfred llegan en la fase 2.</p></div>
+            <div class="hm-acciones"><p>Conectando con Alfred…</p></div>
           </div>
         </div>
       </section>

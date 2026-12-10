@@ -122,6 +122,20 @@
 .hm-btn.primario{background:linear-gradient(135deg,rgba(143,107,255,.4),rgba(255,63,216,.25));border-color:rgba(176,150,255,.5)}
 .hm-btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .hm-acciones p{margin:0;color:var(--faint);font-size:12px;text-align:center}
+/* fase 2: la persona atiende desde Home */
+.hm-b.yo{align-self:flex-end;background:linear-gradient(135deg,rgba(255,181,71,.32),rgba(255,120,71,.18));border:1px solid rgba(255,181,71,.35);border-bottom-right-radius:6px}
+.hm-b.yo.fallo{border-color:rgba(255,92,122,.7);background:rgba(255,92,122,.12)}
+.hm-tomada{font-size:12.5px;color:#ffd9a0;background:rgba(255,181,71,.08);border:1px solid rgba(255,181,71,.25);border-radius:12px;padding:8px 12px}
+.hm-escribir{display:flex;gap:8px;align-items:flex-end}
+.hm-escribir textarea{flex:1;resize:none;min-height:44px;max-height:140px;box-sizing:border-box;padding:11px 14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:14px;line-height:1.35}
+.hm-escribir textarea:focus{outline:2px solid rgba(176,150,255,.6);outline-offset:1px}
+.hm-escribir .hm-btn{flex:none;padding:12px 18px}
+.hm-soltar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.hm-soltar label{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);cursor:pointer}
+.hm-soltar .hm-btn{flex:none;width:auto;padding:10px 16px;font-size:13px}
+.hm-soltar label{flex:1 1 180px;min-width:0}
+.hm .hm-soltar input[type=checkbox]{all:revert;flex:none;width:18px;height:18px;margin:0;accent-color:#b096ff;cursor:pointer}
+.hm-btn:focus-visible{outline:2px solid rgba(176,150,255,.8);outline-offset:2px}
 
 /* bloque 2: crecimiento */
 .hm-crec{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
@@ -209,3 +223,75 @@
 @media (prefers-reduced-motion:reduce){
   .hm *,.hm *::before,.hm *::after,.hm-dlg *{animation:none!important;transition:none!important}
 }
+
+/* ---------- Alfred: coreografía, botones nuevos y ventanas (fase 2b) ---------- */
+.hm-stats{grid-template-columns:repeat(5,1fr)}
+.hm-stat-btn{all:unset;box-sizing:border-box;cursor:pointer;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,rgba(69,255,176,.14),rgba(10,6,24,.6));border:1px solid rgba(69,255,176,.35);backdrop-filter:blur(10px);transition:box-shadow .2s,transform .2s}
+.hm-stat-btn:hover{box-shadow:0 0 26px -6px rgba(69,255,176,.6);transform:translateY(-2px)}
+.hm-stat-btn em{display:block;font-style:normal;font-size:11px;color:#8dffd0;margin-top:2px}
+.hm-sos{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;right:22px;top:20px;z-index:8;display:flex;align-items:center;gap:8px;padding:8px 14px 8px 8px;border-radius:99px;font-size:12.5px;font-weight:600;color:var(--muted);background:rgba(14,9,32,.72);border:1px solid var(--line-2);backdrop-filter:blur(8px)}
+.hm-sos b{min-width:24px;height:24px;border-radius:99px;display:grid;place-items:center;font-size:12px;background:rgba(255,255,255,.08);color:var(--ink)}
+.hm-sos.hay{color:#ffd0d8;border-color:rgba(255,79,115,.6);box-shadow:0 0 24px -4px rgba(255,79,115,.55);animation:hm-sos 2s ease-in-out infinite}
+.hm-sos.hay b{background:#ff4f73;color:#fff}
+.hm-sos:focus-visible,.hm-stat-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@keyframes hm-sos{50%{box-shadow:0 0 36px 0 rgba(255,79,115,.75)}}
+
+/* estado de cada cliente en su órbita */
+.hm-cap .nm{max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.hm-cap[data-k="tu"] em,.hm-cap[data-k="espera"] em{color:#ffc56b}
+.hm-cap[data-k="sos"]{border-color:rgba(255,79,115,.7)} .hm-cap[data-k="sos"] em{color:#ff8aa2}
+.hm-cap[data-k="pago"] em,.hm-cap[data-k="venta"] em{color:#6dffbf}
+.hm-cap[data-k="pedido"] em{color:#ffd36b}
+.hm-cap[data-k="msg"] em{color:#7ff0ff} .hm-cap[data-k="habla"] em{color:#ff8ce9}
+.hm-cap[data-k="tu"]{border-color:rgba(255,181,71,.6)}
+.hm-cap.late{box-shadow:0 0 0 2px rgba(63,228,255,.7),0 0 26px rgba(63,228,255,.6)}
+.hm-cap.tragado{box-shadow:0 0 0 2px rgba(255,63,216,.8),0 0 40px rgba(255,63,216,.8);border-color:transparent}
+.hm-cap.tiembla{animation:hm-tiembla .6s ease-in-out}
+.hm-cap.anillo::after{content:"";position:absolute;inset:-6px;border-radius:99px;border:2px solid currentColor;color:#ffd36b;animation:hm-anillo .9s ease-out forwards;pointer-events:none}
+.hm-cap.llega{animation:hm-llega .9s cubic-bezier(.2,1.5,.4,1)}
+.hm-cap.sale{opacity:0!important;transition:opacity .5s}
+@keyframes hm-tiembla{20%,60%{margin-left:-5px}40%,80%{margin-left:5px}}
+@keyframes hm-anillo{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.6)}}
+@keyframes hm-llega{from{filter:brightness(3) blur(4px);opacity:0}to{filter:none;opacity:1}}
+.hm-chispa{position:absolute;width:6px;height:6px;border-radius:50%;pointer-events:none;z-index:9;box-shadow:0 0 10px currentColor;animation:hm-chispa .95s cubic-bezier(.1,.8,.3,1) forwards}
+@keyframes hm-chispa{to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+
+/* ¿quién atiende? */
+.hm-quien{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.hm-quien button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid var(--line-2);background:rgba(255,255,255,.03);transition:background .2s,border-color .2s,box-shadow .2s}
+.hm-quien .ic{font-size:20px;line-height:1}
+.hm-quien b{display:block;font-size:14px}
+.hm-quien small{display:block;font-size:11.5px;color:var(--muted)}
+.hm-quien button[data-q="alfred"][aria-pressed="true"]{background:linear-gradient(135deg,rgba(143,107,255,.35),rgba(255,63,216,.18));border-color:rgba(176,150,255,.6);box-shadow:0 0 22px -6px rgba(176,150,255,.7)}
+.hm-quien button[data-q="tu"][aria-pressed="true"]{background:linear-gradient(135deg,rgba(255,181,71,.3),rgba(255,120,71,.15));border-color:rgba(255,181,71,.6);box-shadow:0 0 22px -6px rgba(255,181,71,.7)}
+.hm-quien button[aria-pressed="true"]{cursor:default}
+.hm-quien button[aria-pressed="false"]:hover{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.07)}
+.hm-quien button:disabled[aria-pressed="false"]{opacity:.5;cursor:wait}
+.hm-quien button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.hm-reloj{font-size:12.5px;color:#ffd9a0;text-align:center}
+.hm-reloj b{font-family:var(--display);font-variant-numeric:tabular-nums}
+.hm-reloj.poco{color:#ff9db1}
+.hm-escribir textarea:disabled{opacity:.5;cursor:not-allowed}
+
+/* ventanas de lista */
+.hm-ven .num small{font-size:14px;color:var(--muted);font-family:inherit}
+.hm-lista{display:flex;flex-direction:column;gap:8px;margin-top:14px;max-height:56vh;overflow-y:auto}
+.hm-lista .it{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.hm-lista .it.sos{border-color:rgba(255,79,115,.35)}
+.hm-lista .it i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;background:var(--a)}
+.hm-lista .tx{min-width:0}
+.hm-lista .tx b{display:block;font-size:14px}
+.hm-lista .tx small{display:block;font-size:12px;color:var(--muted)}
+.hm-lista .tx q{display:block;margin-top:4px;font-size:12.5px;color:var(--ink);opacity:.8;quotes:"«" "»"}
+.hm-lista .vl{font-family:var(--display);font-size:15px}
+.hm-lista .bt{display:flex;gap:6px}
+.hm-lista .bt .hm-btn{padding:8px 12px;font-size:12.5px}
+@media (max-width:620px){
+  .hm-stats{grid-template-columns:repeat(2,1fr)}
+  .hm-stat-btn{grid-column:1/-1}
+  .hm-sos{right:auto;left:20px;top:82px}
+  .hm-orbe-wrap{min-height:700px}
+  .hm-lista .it{grid-template-columns:32px 1fr}
+  .hm-lista .bt,.hm-lista .vl{grid-column:2}
+}
+@media (prefers-reduced-motion:reduce){.hm-sos.hay,.hm-cap.tiembla,.hm-cap.llega{animation:none}}
