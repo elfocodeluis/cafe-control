@@ -361,11 +361,15 @@
 
   function estacion(raiz, vivo) {
     const A = { ultimo: null, chats: new Map(), sel: null, convs: [], hoy: null, caps: new Map(), orbe: () => {},
-      ord: [], tom: new Map(), ordOk: null, sigOrd: '', accKey: '', panel: null, trab: new Set(), vistos: new Set(), fx: new Map() };
+      ord: [], tom: new Map(), ordOk: null, sigOrd: '', accKey: '', panel: null, trab: new Set(), vistos: new Set(), fx: new Map(),
+      real: new Map(), cont: new Map() };   // texto real por evento y contacto por chat (alfred_vivo_real, solo admin)
     const el = (s) => $(s, raiz);
     const chat = (k) => { if (!A.chats.has(k)) A.chats.set(k, { msgs: [] }); return A.chats.get(k); };
     const color = (k) => COL[[...k].reduce((s, c) => s + c.charCodeAt(0), 0) % COL.length];
-    const nombre = (c) => c?.cliente || c?.chat || 'Cliente';
+    // Como está en la agenda del celular (o su nombre de WhatsApp); si es nuevo, su número; luego el nombre del pedido y el código.
+    const tel = (t) => (t && t.length === 10 ? `${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6)}` : t || '');
+    const nombreDe = (k, cliente) => { const x = A.cont.get(k); return x?.nombre || (x?.telefono ? tel(x.telefono) : '') || cliente || k || 'Cliente'; };
+    const nombre = (c) => nombreDe(c?.chat, c?.cliente);
     const enPausa = (c) => !!(c && (c.pausa || A.tom.has(c.chat)));
     const actual = () => A.convs.find((x) => x.chat === A.sel);
     const conv = (k) => A.convs.find((x) => x.chat === k) || { chat: k };
@@ -410,7 +414,8 @@
       el('[data-ch-av]').textContent = c ? ini(nombre(c)) : '·';
       el('[data-ch-av]').style.setProperty('--a', c ? color(c.chat) : '#3b2a6a');
       el('[data-ch-n]').textContent = c ? nombre(c) : 'Sin conversaciones';
-      el('[data-ch-s]').textContent = c ? `${estadoCap(c).t} · ${c.chat}` : 'Cuando alguien escriba, aparece aquí';
+      const ct = c && A.cont.get(c.chat);
+      el('[data-ch-s]').textContent = c ? [estadoCap(c).t, ct?.telefono ? `📞 ${tel(ct.telefono)}` : '', ct?.pedido ? `Pedido #${ct.pedido}` : '', c.chat].filter(Boolean).join(' · ') : 'Cuando alguien escriba, aparece aquí';
       raiz.classList.toggle('pausa', enPausa(c));
       const ords = c ? A.ord.filter((o) => o.chat === c.chat).map((o) => o.tipo === 'mensaje'
         ? { t: 'yo', x: o.texto || '', h: o.creado, est: o.estado, res: o.resultado, quien: o.quien }
@@ -513,7 +518,8 @@
     }
     function absorber(evs, primera) {
       evs.forEach((e) => {
-        const c = chat(e.chat);
+        const c = chat(e.chat), re = A.real.get(e.id);
+        if (re) { if (re.mensaje != null && re.mensaje !== '') e = { ...e, mensaje: re.mensaje }; if (Array.isArray(re.respuestas)) e = { ...e, respuestas: re.respuestas }; }
         if (e.tipo === 'vivo_en_pausa' && e.mensaje) c.msgs.push({ t: 'cli', x: e.mensaje, h: e.creado });
         else if (e.tipo === 'vivo') {
           if (e.mensaje) c.msgs.push({ t: 'cli', x: e.mensaje, h: e.creado });
@@ -614,8 +620,8 @@
       const p = A.panel || {}, l = p.verificadas || [];
       ventana('Transferencias que verificó Alfred', `<div class="num">${nx(p.verificadas_hoy)}<small> hoy · ${nx(p.verificadas_semana)} en 7 días</small></div>
         <p class="nota">Alfred encontró el depósito en el banco y lo ligó al pedido él solo, sin que nadie lo confirmara.</p>
-        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it"><i style="--a:${color(x.chat || '·')}">${esc(ini(x.cliente || x.chat))}</i>
-          <div class="tx"><b>${esc(x.cliente || x.chat || 'Cliente')}</b><small>${x.pedido ? `Pedido #${esc(x.pedido)} · ` : ''}${esc(ESTADO_PED[x.estado] || x.estado || '')} · ${esc(new Date(x.creado).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</small></div>
+        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it"><i style="--a:${color(x.chat || '·')}">${esc(ini(nombreDe(x.chat, x.cliente)))}</i>
+          <div class="tx"><b>${esc(nombreDe(x.chat, x.cliente))}</b><small>${x.pedido ? `Pedido #${esc(x.pedido)} · ` : ''}${esc(ESTADO_PED[x.estado] || x.estado || '')} · ${esc(new Date(x.creado).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</small></div>
           <div class="vl">${x.total != null ? mx(x.total) : '—'}</div></div>`).join('') : '<div class="hm-nada">Esta semana Alfred todavía no verifica transferencias solo.</div>'}</div>`);
     };
     el('[data-sos]').onclick = (e) => {
@@ -623,8 +629,8 @@
       const l = (A.panel?.trabados || []);
       ventana(l.length ? (l.length === 1 ? 'Este chat te necesita' : `${l.length} chats te necesitan`) : 'Nadie te necesita', `
         <p class="nota">Aquí salen los chats donde Alfred se trabó y pidió ayuda (no entendió, queja, pago que no cuadra…). Se quitan solos cuando alguien los toma, Alfred retoma o se cierra la venta.</p>
-        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it sos"><i style="--a:${color(x.chat)}">${esc(ini(x.cliente || x.chat))}</i>
-          <div class="tx"><b>${esc(x.cliente || x.chat)}</b><small>${esc(motivo(x.motivo))} · ${esc(hace(x.desde))}${+x.esperando ? ` · ${nx(x.esperando)} mensaje${+x.esperando === 1 ? '' : 's'} sin contestar` : ''}</small>
+        <div class="hm-lista">${l.length ? l.map((x) => `<div class="it sos"><i style="--a:${color(x.chat)}">${esc(ini(nombreDe(x.chat, x.cliente)))}</i>
+          <div class="tx"><b>${esc(nombreDe(x.chat, x.cliente))}</b><small>${esc(motivo(x.motivo))} · ${esc(hace(x.desde))}${+x.esperando ? ` · ${nx(x.esperando)} mensaje${+x.esperando === 1 ? '' : 's'} sin contestar` : ''}</small>
             ${x.mensaje ? `<q>${esc(String(x.mensaje).slice(0, 140))}</q>` : ''}</div>
           <div class="bt"><button type="button" class="hm-btn hm-press" data-ver="${esc(x.chat)}">Ver</button><button type="button" class="hm-btn tomar hm-press" data-tom="${esc(x.chat)}">Tomar</button></div></div>`).join('') : '<div class="hm-nada">Todo en orden: Alfred está pudiendo con todos. 💪</div>'}</div>`, (d) => {
         $$('[data-ver]', d).forEach((b) => { b.onclick = () => { d.close(); seleccionar(b.dataset.ver); el('.hm-chat').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }; });
@@ -638,7 +644,13 @@
       if (!vivo()) return;
       if (document.hidden && !primera) { setTimeout(() => sondeo(false), 5000); return; }
       try {
-        const r = await API.rpc('alfred_vivo', A.ultimo == null ? {} : { p_desde_id: A.ultimo });
+        const args = A.ultimo == null ? {} : { p_desde_id: A.ultimo };
+        const [r, rr] = await Promise.all([API.rpc('alfred_vivo', args), API.rpc('alfred_vivo_real', args).catch(() => null)]);
+        if (rr) {
+          (rr.reales || []).forEach((x) => A.real.set(x.id, x));
+          if (A.real.size > 600) [...A.real.keys()].slice(0, A.real.size - 600).forEach((k) => A.real.delete(k));
+          (rr.contactos || []).forEach((x) => A.cont.set(x.chat, x));
+        }
         fallos = 0;
         if (!vivo()) return;
         const extra = A.convs.filter((c) => !(r.conversaciones || []).find((x) => x.chat === c.chat) && (c.chat === A.sel || A.tom.has(c.chat)));
