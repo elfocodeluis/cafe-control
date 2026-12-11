@@ -51,12 +51,12 @@
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
               ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}</div>
             <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: sale de la lista y queda como pérdida">No pagará</button></div>
+              ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: sale de la lista y queda como pérdida">No pagará</button>` : ''}</div>
           </div>`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
       const perdidos = (d.perdidos || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>Dados por perdidos (${d.perdidos.length}) · ${money0(d.perdidos.reduce((s, x) => s + +x.debe, 0))}</summary>
         <div class="deu-hist">${d.perdidos.map((x) => `<div><span>${fecha(x.fecha)} · ${esc(x.cliente)} ${folio(x.id)}${x.quien ? ` · ${esc(x.quien)}` : ''}</span><b>${money0(x.debe)}</b>
-          <button type="button" class="btn btn-sm btn-ghost" data-regresar="${x.id}" data-cli="${esc(x.cliente)}">Regresó</button></div>`).join('')}</div></details>` : '';
+          ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-regresar="${x.id}" data-cli="${esc(x.cliente)}">Regresó</button>` : ''}</div>`).join('')}</div></details>` : '';
       const cobrados = d.cobrados.length ? `<details class="ajuste" style="margin-top:14px"><summary>Últimos cobros</summary>
         <div class="deu-hist">${d.cobrados.map((m) => `<div><span>${fecha(m.fecha)} · ${esc(m.cliente)} ${folio(m.venta)}</span><b>${+m.monto < 0 ? '−' : '+'}${money0(Math.abs(m.monto))} ${m.cuenta === 'caja' ? '💵' : '🏦'}</b></div>`).join('')}</div></details>` : '';
       dlg.querySelector('.modal-body').innerHTML = `<button type="button" class="modal-x" data-close aria-label="Cerrar">✕</button>
