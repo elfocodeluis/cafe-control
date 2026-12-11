@@ -88,14 +88,16 @@
   /* ---------- datos ---------- */
   async function traer(r) {
     const p = { p_desde: r.desde, p_hasta: r.hasta };
-    const [res, tab, crec, cli, cred] = await Promise.all([
+    const [res, tab, crec, cli, cred, deu, plz] = await Promise.all([
       API.rpc('resumen', p),
       API.rpc('home_tablero', p).catch((e) => ({ falta: e.message })),
       API.rpc('crecimiento').catch(() => null),
       API.rpc('clientes_top', p).catch(() => []),
       API.rpc('creditos_periodo', p).catch(() => null),
+      API.rpc('deudores').catch(() => null),
+      API.rpc('creditos_con_plazo').catch(() => []),
     ]);
-    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [], cred };
+    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [], cred, deu, plz: plz || [] };
   }
 
   // Los 13 botones del bloque 1. Cada uno: número grande, renglón chico y su ventana de detalle.
@@ -176,6 +178,12 @@
       { k: 'merma', t: 'Merma', c: '#ff4f73', f: 1, v: merma, ir: '#/entregar',
         sub: `<span><b>${fnum(R.merma?.gramos || 0, 1)} g</b> perdidos al empacar</span>`,
         det: (R.merma?.detalle || []).slice(0, 10).map((m) => [`${m.sku} · ${m.vendedor} · ${fnum(m.merma, 1)} g`, m.costo, '#ff4f73']) },
+      // Por cobrar: lo que deben los clientes hoy (no depende del periodo). Abre el panel de Deudores, no el detalle.
+      ...(d.deu ? [(() => {
+        const n = d.deu.clientes.length, venc = d.plz.filter((x) => +x.dias < 0).length;
+        return { k: 'cobrar', t: 'Por cobrar', c: venc ? '#ff4f73' : '#ffb547', v: +d.deu.total, deudores: true,
+          sub: n ? `<span><b>${nx(n)}</b> cliente${n === 1 ? '' : 's'} te deben</span>${venc ? `<span style="color:#ff4f73"><b style="color:#ff4f73">${nx(venc)}</b> con plazo vencido</span>` : ''}` : '<span>nadie debe ✓</span>' };
+      })()] : []),
     ];
     return { L, pv, color, neta };
   }
@@ -196,7 +204,10 @@
         <div class="hm-av" style="--a:${color(x)}">${esc(ini(x.nombre))}</div><div><div class="n">${esc(x.nombre)}</div><div class="m">${nx(x.num)} ventas · ${mx(x.total)} ${r.txt}</div></div>
         <div class="trae"><small>trae en efectivo</small><b>${mx(x.en_poder)}</b></div></button>`).join('')}</div>` : ''}`;
     L.forEach((b) => { const n = $(`[data-b="${b.k}"] .num`, box); if (b.txt == null) contar(n, b.v); });
-    $$('[data-b]', box).forEach((el) => { el.onclick = () => detalle(L.find((b) => b.k === el.dataset.b), r); });
+    $$('[data-b]', box).forEach((el) => {
+      const b = L.find((x) => x.k === el.dataset.b);
+      el.onclick = () => (b.deudores ? el.dispatchEvent(new CustomEvent('hm-deudores', { bubbles: true })) : detalle(b, r));
+    });
     $$('[data-vend]', box).forEach((el) => {
       const x = pv.find((y) => y.vendedor_id === el.dataset.vend);
       el.onclick = () => detalle({ t: x.nombre, v: x.en_poder, ir: '#/caja', det: [['Vendió', x.total, '#8f6bff'], ['Cobró en efectivo', x.efectivo, '#45ffb0'], ['Transferencias de sus ventas', x.transferencia, '#3fe4ff'],
@@ -790,9 +801,6 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
           </div>
         </div>
       </header>
-      <button type="button" class="hm-cobrar hm-press" data-deu hidden aria-label="Por cobrar: ver deudores">
-        <span class="ic" aria-hidden="true">💳</span><span class="tx"><small>Por cobrar</small><b data-deu-t>$0</b></span><i class="hm-cobrar-n" data-deu-n></i>
-      </button>
       <section aria-label="Resumen" data-b1></section>
       <section class="hm-sec">
         <div class="hm-sec-h"><h2>Alfred en vivo</h2><span>Mira cómo atiende, en tiempo real.</span></div>
@@ -842,22 +850,8 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
       finally { root.style.removeProperty('opacity'); }
     }
     pintar(d0, r0);
-    // Botón flotante «Por cobrar»: el dinero que traen los clientes a crédito (y faltantes anotados como deuda).
-    // Abre el mismo panel de Deudores de Finanzas; al cobrar, se refresca el botón y los números de arriba.
-    const deuBtn = $('[data-deu]', root);
-    async function pintarDeu() {
-      if (!window.Deudores) return;
-      const [d, plz] = await Promise.all([API.rpc('deudores').catch(() => null), API.rpc('creditos_con_plazo').catch(() => [])]);
-      if (!vivo() || !d) return;
-      const vencidos = (plz || []).filter((x) => +x.dias < 0).length;
-      deuBtn.hidden = !d.clientes.length;
-      deuBtn.classList.toggle('vencido', vencidos > 0);
-      $('[data-deu-t]', deuBtn).textContent = mx(d.total);
-      $('[data-deu-n]', deuBtn).textContent = d.clientes.length;
-      deuBtn.title = `${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'} te deben ${mx(d.total)}${vencidos ? ` · ${vencidos} con plazo vencido` : ''}`;
-    }
-    deuBtn.onclick = () => Deudores.abrir(() => { pintarDeu(); recargar(deuBtn); });
-    pintarDeu();
+    // Tarjeta «Por cobrar»: abre el panel de Deudores; al cobrar o dar por perdida, se recargan los números.
+    root.addEventListener('hm-deudores', (e) => window.Deudores?.abrir(() => recargar(e.target)));
     root.addEventListener('pointerdown', (e) => { if (e.target.closest('.hm-press,.hm-cap,.hm-seg button,.hm-toggle button')) sPress(); });
     root.addEventListener('pointerover', (e) => { const b = e.target.closest('.hm-press'); if (b && !b.contains(e.relatedTarget)) sHover(); });
     $$('[data-p]', root).forEach((b) => { b.onclick = () => { S.per = b.dataset.p; S.off = 0; recargar($('.hm-seg', root)); }; });
