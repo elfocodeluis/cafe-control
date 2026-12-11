@@ -282,6 +282,33 @@ VIEWS['ventas'] = async (v, q) => {
     }));
   }
 
+  // Ventas del bot ya listas para este cliente o teléfono. Si hay, avisa «Ventas ya registradas, solo confírmalas»
+  // y deja confirmarlas ahí mismo. Devuelve true si el vendedor ya no debe registrar a mano (confirmó o canceló).
+  async function ofrecerConfirmarBot(cliente, telefono) {
+    const tel = String(telefono || '').replace(/\D/g, '').slice(-10);
+    const nom = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const lista = await API.rpc('pedidos_bot_mios', { p_vendedor: admin ? vendId : null }).catch(() => []);
+    const igual = (Array.isArray(lista) ? lista : []).filter((p) => p.listo && (
+      (tel.length === 10 && String(p.telefono || '').replace(/\D/g, '').slice(-10) === tel) || (nom(cliente).length >= 3 && nom(p.cliente) === nom(cliente))));
+    if (!igual.length) return false;
+    const txt = igual.map((p) => `• Pedido #${p.id} · ${p.cliente || 'sin nombre'} · ${money0(p.total)} · ${(p.items || []).map((i) => `${i.cantidad} × ${i.producto}`).join(', ')}`).join('\n');
+    const ok = await confirmar('Ventas ya registradas, solo confírmalas',
+      `El bot ya tiene ${igual.length === 1 ? 'esta venta lista' : 'estas ventas listas'} con los productos del pedido:\n${txt}\n\nConfírmala${igual.length === 1 ? '' : 's'} aquí en lugar de registrarla otra vez. Si de verdad es otra compra, confirma primero y luego vuelve a guardar.`,
+      igual.length === 1 ? 'Confirmar venta' : `Confirmar ${igual.length} ventas`);
+    if (!ok) return true;
+    let hechas = 0;
+    for (const p of igual) {
+      const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id }).catch((e) => ({ cerrado: false, motivo: e.message }));
+      if (r && r.cerrado) { hechas++; toast(`Venta ${folio(r.venta_id)} confirmada · pedido #${p.id} cerrado`); }
+      else toast(`Pedido #${p.id}: no se registró: ${r?.motivo || 'error'}`, true);
+    }
+    if (!hechas) return true;   // nada se registró: el formulario queda como estaba
+    cart = []; metodo = ''; limpiarForm = true;
+    FX.fiesta();
+    await cargarTodo();
+    return true;
+  }
+
   /* ---------- pedido del bot de WhatsApp ---------- */
   function buscarPedBot() {
     clearTimeout(pedBotT);
@@ -650,6 +677,9 @@ VIEWS['ventas'] = async (v, q) => {
     const t = total();
     const ef = efectivoN(t), ex = extraN();
     if (metodo === 'mixto' && !(ef > 0 && ef < t)) { $('#efmix', v).focus(); return toast(`Escribe cuánto pagó en efectivo (menos de ${money0(t)})`, true); }
+    // ¿El bot ya le dejó esta venta lista (pedido entregado, venta recomendada)? Entonces no se registra a mano:
+    // se confirma la del bot con un toque, para no duplicarla (pedido de Luis, 10 dic).
+    if (!pedBot && await ofrecerConfirmarBot(cliente, $('#telefono', v).value)) return;
     // ¿ya hay una venta reciente a este cliente o a este teléfono? (también las que otro registró tarde
     // por ti). Solo avisa: se puede seguir. Si la base aún no tiene ventas_parecidas, usa la de solo hoy.
     const dupArgs = { p_cliente: cliente, p_telefono: $('#telefono', v).value || null };

@@ -677,6 +677,8 @@
         A.convs = [...(r.conversaciones || []), ...extra]; A.hoy = r.hoy;
         if (r.ultimo_id != null) A.ultimo = r.ultimo_id;
         absorber(r.eventos || [], primera);
+        // una venta se cerró (desde la app, el grupo o el bot): Home recarga sus números en ese momento
+        if (!primera && (r.eventos || []).some((e) => e.tipo === 'venta_cerrada')) raiz.dispatchEvent(new CustomEvent('hm-venta', { bubbles: true }));
         const cambio = await leerOrdenes();
         if (!A.convs.find((c) => c.chat === A.sel)) A.sel = A.convs[0]?.chat || null;
         pintarCaps(); stats(); A.listo = true;
@@ -852,6 +854,16 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
     pintar(d0, r0);
     // Tarjeta «Por cobrar»: abre el panel de Deudores; al cobrar o dar por perdida, se recargan los números.
     root.addEventListener('hm-deudores', (e) => window.Deudores?.abrir(() => recargar(e.target)));
+    // venta cerrada en vivo (ver sondeo): recarga números y crecimiento, juntando varias seguidas en una sola recarga
+    let ventaT = null;
+    root.addEventListener('hm-venta', () => {
+      clearTimeout(ventaT);
+      ventaT = setTimeout(async () => {
+        if (!vivo()) return;
+        const n = ++cargaN, r = rango();
+        try { const d = await traer(r); if (n === cargaN && vivo()) pintarTodo(d, r); } catch { /* la vuelta de 2 min lo reintenta */ }
+      }, 1500);
+    });
     root.addEventListener('pointerdown', (e) => { if (e.target.closest('.hm-press,.hm-cap,.hm-seg button,.hm-toggle button')) sPress(); });
     root.addEventListener('pointerover', (e) => { const b = e.target.closest('.hm-press'); if (b && !b.contains(e.relatedTarget)) sHover(); });
     $$('[data-p]', root).forEach((b) => { b.onclick = () => { S.per = b.dataset.p; S.off = 0; recargar($('.hm-seg', root)); }; });
