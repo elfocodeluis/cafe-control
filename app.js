@@ -678,7 +678,6 @@ function renderLogin(error) {
 }
 
 const ICON = {
-  finanzas: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />',
   caja: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
   boveda: '<rect x="3" y="4" width="18" height="15" rx="2"/><circle cx="12" cy="11.5" r="3.5"/><path d="M12 8v1.2M12 13.8V15M8.5 11.5h1.2M14.3 11.5h1.2M6 19v2M18 19v2"/>',
   ventas: '<path d="M6 7h12l-1 12H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
@@ -694,7 +693,7 @@ const ICON = {
 };
 const ico = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
 
-const NAV_ADMIN = [['resumen', 'Finanzas', 'finanzas'], ['boveda', 'Bóveda', 'boveda'], ['caja', 'Caja y pagos', 'caja'], ['ventas', 'Ventas', 'ventas'], ['revendedores', 'Revendedores', 'revend'], ['entregar', 'Producir y entregar', 'producir'], ['almacen', 'Almacén', 'almacen'], ['catalogo', 'Precios', 'precios'], ['usuarios', 'Usuarios', 'usuarios'], ['bot', 'Bot', 'bot']];
+const NAV_ADMIN = [['boveda', 'Bóveda', 'boveda'], ['caja', 'Caja y pagos', 'caja'], ['ventas', 'Ventas', 'ventas'], ['revendedores', 'Revendedores', 'revend'], ['entregar', 'Producir y entregar', 'producir'], ['almacen', 'Almacén', 'almacen'], ['catalogo', 'Precios', 'precios'], ['usuarios', 'Usuarios', 'usuarios'], ['bot', 'Bot', 'bot']];
 const NAV_PROD = [['entregar', 'Producir y entregar', 'producir'], ['almacen', 'Almacén', 'almacen'], ['vendedores', 'Inventario de vendedores', 'inv']];
 const NAV_VEND = [['ventas', 'Vender', 'ventas'], ['inicio', 'Mi panel', 'panel'], ['pedir', 'Pedir producto', 'pedir']];
 const nav = () => ({ admin: NAV_ADMIN, produccion: NAV_PROD }[ME.rol] || NAV_VEND);
@@ -884,7 +883,7 @@ const retenido = (v) => Math.min(+v.comision || 0, +v.pago_efectivo || 0); // co
 function pagoBadges(v, largo) {
   if (v.anulada) return '<span class="badge b-err">Cancelada</span>';
   if (v.credito) return +v.por_cobrar > 0
-    ? `<span class="badge b-warn" title="Venta a crédito: se cobra en Deudores (Finanzas)">💳 ${largo ? 'Crédito · debe ' : 'debe '}${money0(v.por_cobrar)}</span>`
+    ? `<span class="badge b-warn" title="Venta a crédito: se cobra en Deudores (Home → Por cobrar)">💳 ${largo ? 'Crédito · debe ' : 'debe '}${money0(v.por_cobrar)}</span>`
     : `<span class="badge b-ok">💳 ${largo ? 'Crédito pagado' : 'pagado'}</span>`;
   const m = v.metodo;
   const lbl = m === 'mixto' ? (largo ? `Mixto · 💵 ${money0(v.pago_efectivo)} + 🏦 ${money0(v.pago_transfer)}` : 'Mixto')

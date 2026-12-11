@@ -2,7 +2,8 @@
 // Un anillo partido en dos (V / L). Cada quien enciende su mitad desde su app; no pasa nada hasta que firma el otro.
 // Con la segunda firma el anillo se completa (animación + sonido) y la base ejecuta la acción en la misma transacción
 // (doble_llave_firmar, migración 20261211_2100). Para usarlo en otra sección:
-//   const el = DobleLlave.crear({ accion, clave, params, resumen, etiqueta, pendiente, validar, alHecho });
+//   const el = DobleLlave.crear({ accion, clave, params, resumen, etiqueta, pendiente, validar, alHecho, firmar });
+//   (firmar: opcional, async (params) => decisión; para las acciones que se PROPONEN con su propia función, p. ej. proponer_gasto)
 //   contenedor.append(el);
 // y agregar la acción en _doble_clave / _doble_validar / _doble_ejecutar de la base.
 (function () {
@@ -15,13 +16,17 @@
   const COLOR = (a) => (esV(a) ? '#ff3fd8' : '#8f6bff');
 
   let admins0 = null;
-  async function lista(accion) {
-    const r = await API.rpc('doble_llave_lista', accion ? { p_accion: accion } : {});
-    admins0 = r.admins;
-    return r;
+  const vivas = new Map();   // varios anillos en pantalla comparten la misma consulta (1.5 s)
+  function lista(accion) {
+    const k = accion || '*', v = vivas.get(k);
+    if (v && Date.now() - v.t < 1500) return v.p;
+    const p = API.rpc('doble_llave_lista', accion ? { p_accion: accion } : {}).then((r) => { admins0 = r.admins; return r; });
+    p.catch(() => vivas.delete(k));
+    vivas.set(k, { t: Date.now(), p });
+    return p;
   }
 
-  function crear({ accion, clave, params = {}, resumen, etiqueta = 'Doble llave', pendiente = null, admins = admins0 || [], validar, alHecho }) {
+  function crear({ accion, clave, params = {}, resumen, etiqueta = 'Doble llave', pendiente = null, admins = admins0 || [], validar, alHecho, firmar, alDesaparecer }) {
     let estado = pendiente, sondeo = null, ocupado = false;
     const el = document.createElement('div');
     el.className = 'dll';
@@ -49,6 +54,8 @@
       else if (!firmaron.length) msg.textContent = 'Toca para poner tu firma. Se hace cuando firmen los dos.';
       else if (yo?.firmo) msg.textContent = `Ya firmaste · falta ${faltan.map(corto).join(' y ')} (toca para quitar tu firma)`;
       else msg.textContent = `${firmaron.map(corto).join(' y ')} ya firmó${estado?.params?.motivo ? ` · «${estado.params.motivo}»` : ''} · falta tu firma`;
+      if (estado?.params?.regla && estado.estado === 'pendiente') msg.textContent = `⚠ Fuera de regla: ${estado.params.regla}. ` + msg.textContent;
+      el.classList.toggle('fuera', !!(estado?.params?.regla && estado.estado === 'pendiente'));
       btn.setAttribute('aria-label', `${etiqueta}: ${msg.textContent}`);
     }
 
@@ -59,10 +66,10 @@
       sondeo = setTimeout(async () => {
         if (!el.isConnected) return;
         const r = await lista(accion).catch(() => null);
-        const x = r?.lista.find((d) => d.accion === accion && d.clave === clave && d.id === estado.id);
+        const x = r?.lista.find((d) => d.id === estado.id);
         if (x && x.estado === 'ejecutado') { estado = x; completar(); return; }
         if (x) { const antes = el.dataset.n; estado = x; pintar(); if (el.dataset.n !== antes) FX.llaveMedia?.(); }
-        else if (!x) { estado = null; pintar(); return; }
+        else if (!x) { estado = null; pintar(); alDesaparecer?.(); return; }   // la cancelaron (p. ej. «No lo apruebo»)
         esperar();
       }, ESPERA_MS);
     }
@@ -91,7 +98,8 @@
         }
         const extra = validar ? validar() : {};
         if (extra === false) return;
-        estado = await API.rpc('doble_llave_firmar', { p_accion: accion, p_params: { ...params, ...(extra || {}) }, p_resumen: resumen });
+        const p = { ...params, ...(extra || {}) };
+        estado = !estado && firmar ? await firmar(p) : await API.rpc('doble_llave_firmar', { p_accion: accion, p_params: estado?.params || p, p_resumen: resumen });
         if (estado.estado === 'ejecutado') { completar(); return; }
         pintar();
         el.classList.add('pulso'); setTimeout(() => el.classList.remove('pulso'), 700);

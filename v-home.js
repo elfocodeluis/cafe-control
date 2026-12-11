@@ -1,6 +1,5 @@
 /* Home del rediseño (ver diseno/secciones/home.md y la maqueta aprobada diseno/maquetas/home-v1.html).
-   Solo para administradores. Interruptor: borra en index.html las líneas de home.css y v-home.js y todo queda como antes
-   (Finanzas vuelve a ser la primera pantalla). Fase 1: el visor de Alfred es solo lectura. */
+   Solo para administradores. Es la primera pantalla: la vieja «Finanzas» se quitó el 10 dic 2026 (Luis). Fase 1: el visor de Alfred es solo lectura. */
 (() => {
   ICON.home = '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>';
   NAV_ADMIN.unshift(['home', 'Home', 'home']);
@@ -136,7 +135,7 @@
         det: [['Banco', R.dinero.banco, '#8f6bff'], ['Caja', R.dinero.caja, '#3fe4ff'], ...pv.filter((x) => +x.en_poder > 0).map((x) => [`${x.nombre} trae`, x.en_poder, '#ffb547']),
           ['Transferencias por verificar', R.dinero.por_verificar, null, 'i'], ['Comisiones por pagar', -R.dinero.por_pagar_comisiones, null, 'i'], ['Paquetería por pagar', -R.dinero.por_pagar_paqueteria, null, 'i']],
         nota: 'El dinero que traen los vendedores cuenta como dinero del negocio.' },
-      { k: 'utilidad', t: 'Utilidad', c: '#45ffb0', g: 1, f: 1, v: neta, ir: '#/resumen',
+      { k: 'utilidad', t: 'Utilidad', c: '#45ffb0', g: 1, f: 1, v: neta, ir: '',
         sub: `${A ? delta(compAhora, compAntes) : ''}<span>ya pagado todo</span>${ajU < 0 ? `<span style="color:#ffb547">ya resta <b style="color:#ffb547">${mx(-ajU)}</b> que deben</span>` : ''}`,
         det: [['Ventas de producto', vt.productos, '#8f6bff'], ['Costo del café', -vt.costo, '#ff4f73'], ['Comisiones', -vt.comisiones, '#ff4f73'], ['Envíos (cobrado − pagado)', envNeto, envNeto < 0 ? '#ff4f73' : '#45ffb0'],
           ['Gastos', -R.gastos, '#ff4f73'], ['Merma', -merma, '#ff4f73'],
@@ -147,7 +146,7 @@
       { k: 'gastos', t: 'Gastos', c: '#ff4f73', g: 1, f: 1, v: R.gastos, ir: '#/caja',
         sub: `${A ? delta(R.gastos, A.gastos, true) : ''}<span>${esc(gcat.slice(0, 3).map((g) => g.categoria).join(', ') || 'sin gastos')}</span>`,
         det: gcat.length ? gcat.map((g) => [g.categoria[0].toUpperCase() + g.categoria.slice(1), g.total, '#ff4f73']) : [['Sin gastos en el periodo', 0, null, 'i']] },
-      { k: 'socios', t: 'Utilidad socios', c: '#ffb547', f: 1, v: neta * 0.8, ir: '#/resumen',
+      { k: 'socios', t: 'Utilidad socios', c: '#ffb547', f: 1, v: neta * 0.8, ir: '',
         sub: `<span>Luis 80% · <b>${mx(neta * 0.2)}</b> Vicente 20%</span>`, avs: [['L', '#8f6bff'], ['V', '#ff3fd8']],
         det: [['Luis · 80%', neta * 0.8, '#8f6bff'], ['Vicente · 20%', neta * 0.2, '#ff3fd8'], ...(vic ? [['Vicente · + sus comisiones', vic.comision, '#ff3fd8']] : []),
           ...pv.filter((x) => x !== vic && +x.comision > 0).map((x) => [`${x.nombre} · comisiones`, x.comision, color(x)])],

@@ -1,16 +1,8 @@
 /* =====================================================================
-   FINANZAS y CAJA Y BANCO (solo admin)
+   CAJA Y PAGOS (solo admin)
    ===================================================================== */
 const CATS_GASTO = [['gasolina', '⛽', 'Gasolina'], ['taxis', '🚕', 'Taxis / transporte'], ['empaque', '📦', 'Empaque'], ['bolsas', '🛍️', 'Bolsas'], ['insumos', '🧴', 'Insumos'], ['servicios', '💡', 'Servicios'], ['otros', '🧾', 'Otros'], ['sueldos', '👤', 'Pagos a personas'], ['renta', '🏠', 'Renta del almacén'], ['recarga', '📱', 'Recarga de la línea']];
 // Café Seguro fase 2: un gasto se registra con un botón; cada botón trae sus reglas (la base las vuelve a revisar)
-const BOTONES_GASTO = [
-  ['gas', '⛽ Gas', 'Gasolina de los envíos. Hasta $60 por cada envío del día (mínimo $100).', 'Gasolina de los envíos.'],
-  ['ml', '🛒 Mercado Libre', 'Bolsas, empaque e insumos. Lleva la foto del comprobante. Más de $500, o más de $1,000 en la semana: lo aprueba Luis.', 'Bolsas, empaque e insumos.'],
-  ['recarga', '📱 Recarga', 'La recarga mensual de la línea ($100). Una por mes.', 'La recarga mensual de la línea.'],
-  ['otro', '🧾 Otro pago', 'Todo lo demás (pagos al Padawan, taxis, una pluma…). Siempre lo aprueba Luis; el dinero no se mueve hasta entonces.', 'Todo lo demás (pagos al Padawan, taxis, una pluma…).'],
-  ['renta', '🏠 Renta', 'Se cobra sola cada lunes.', 'Se cobra sola cada lunes.'],
-];
-const CATS_BOTON = { ml: ['bolsas', 'empaque', 'insumos'], otro: ['otros', 'taxis', 'servicios', 'sueldos', 'insumos'] };
 const catGasto = (k) => CATS_GASTO.find((c) => c[0] === k) || (k === 'proveedor' ? ['proveedor', '🤝', 'Proveedor'] : k === 'paqueteria' ? ['paqueteria', '📦', 'Paquetería'] : ['otros', '🧾', k || 'Otros']);
 const TIPO_DIN = { venta: 'Venta', reverso: 'Reverso', pago_comision: 'Comisión', pago_envio: 'Pago a paquetería', gasto: 'Gasto', ingreso: 'Ingreso', deposito: 'Depósito', retiro: 'Retiro', ajuste: 'Ajuste', entrega: 'Efectivo recibido', pago_proveedor: 'Pago a proveedor', compra: 'Compra', extra: '🎁 Extra / propina (del vendedor)' };
 const tipoDin = (m) => m.tipo === 'venta' ? (m.cuenta === 'banco' ? '🔁 Transferencia de venta' : 'Venta en efectivo')
@@ -39,338 +31,7 @@ function bancoCuadre(bp, r, acumulado = true) {
   filas.push(acumulado ? fila('Al cierre', bp.final, 'fin') : fila(r.hoy ? 'Neto de hoy' : 'Neto', +bp.final - +bp.inicial, 'fin'));
   return `<div class="bq">${filas.join('')}</div>`;
 }
-const bancoEntro = (bp) => +bp.transferencias + +bp.depositos + +bp.ingresos + (+bp.extras || 0) + (+bp.admin_entro || 0) + Math.max(0, +bp.otros);
-const bancoSalio = (bp) => +bp.comisiones + +bp.paqueteria + +bp.gastos + +bp.proveedores + (+bp.admin_salio || 0) + Math.max(0, -bp.otros);
-
-// Utilidad bruta y neta de un periodo. La merma (café que sobra al producir) también cuesta.
-function utilidades(d) {
-  const vt = d.ventas;
-  const bruta = vt.productos - vt.costo;
-  const merma = +(d.merma?.costo || 0);
-  // Lo que deben los clientes resta hasta que lo paguen; el abono suma el día que entra (creditos_periodo).
-  const ajU = +(d.cred?.ajuste_utilidad || 0);
-  const neta = bruta - vt.comisiones + (vt.envio_cobro - vt.envio_costo) - d.gastos - merma + ajU;
-  return { bruta, neta, merma, margen: vt.productos ? (neta / vt.productos) * 100 : 0 };
-}
-
-// Ventas, utilidades, comisiones, envíos y gastos de un periodo (se usa en Hoy y en Analítica)
-function bloqueVentas(box, d, r) {
-  const vt = d.ventas, pv = d.por_vendedor;
-  const { bruta, neta, merma } = utilidades(d);
-  const margen = vt.productos ? (neta / vt.productos) * 100 : 0;
-  const comPaq = d.envios_lista.reduce((s, x) => s + +x.comision, 0);
-  const per = r.hoy ? 'hoy' : `en “${r.etiqueta.toLowerCase()}”`;
-  const wf = [
-    ['Ventas de producto', vt.productos, 'pos', 'Lo que pagaron los clientes por el café (sin envíos)'],
-    ['Costo del producto vendido', -vt.costo, 'neg', 'Lo que nos costó el café que se vendió'],
-    ['Utilidad bruta', bruta, 'sub', 'Lo que deja el producto antes de pagar a nadie'],
-    ['Comisiones de vendedores', -vt.comisiones, 'neg', ''],
-    ['Envíos cobrados al cliente', +vt.envio_cobro, 'pos', ''],
-    ['Pagado a paquetería', -vt.envio_costo, 'neg', ''],
-    ...(+vt.envio_cobro - vt.envio_costo > 0 ? [['Sobrante de envíos · para embalaje', vt.envio_cobro - vt.envio_costo, 'sub', 'El cliente paga la tarifa de envío (o lo que cobra la paquetería si es más); lo que no se le paga a la paquetería se queda en el banco como dinero del negocio, para cajas, cinta y durex']] : []),
-    ['Gastos operativos', -d.gastos, 'neg', ''],
-    ...(merma ? [['Merma de producción', -merma, 'neg', 'Café que sobró al producir y no alcanzó para una pieza']] : []),
-    ...(+d.cred?.registrado ? [['Ventas a crédito sin cobrar', -d.cred.registrado, 'neg', 'Lo que quedó a deber en las ventas de este periodo. Suma el día que lo paguen.']] : []),
-    ...(+d.cred?.cobrado ? [['Cobrado de créditos', +d.cred.cobrado, 'pos', 'Abonos de clientes que debían, cobrados en este periodo']] : []),
-    ...(+d.cred?.faltante ? [['Faltantes anotados en Deudores', -d.cred.faltante, 'neg', 'Dinero o café que alguien debe reponer (no es venta)']] : []),
-    ...(+d.cred?.repuesto ? [['Faltantes repuestos', +d.cred.repuesto, 'pos', '']] : []),
-    ['Utilidad neta', neta, 'tot', 'Lo que realmente nos queda (sin lo que todavía deben)'],
-  ];
-  const maxWf = Math.max(1, ...wf.map((w) => Math.abs(w[1])));
-  box.innerHTML = `
-    <div class="kpis kpis-g4">
-      ${kpi('Ventas', cuenta(+vt.total + +(d.cred?.ajuste_ventas || 0)), +d.cred?.registrado ? `${money0(vt.total)} registrado · ${money0(d.cred.registrado)} a crédito · ${vt.num} ventas` : `${vt.num} ventas · ${fnum(d.piezas)} piezas`, { href: '#/ventas', det: barra2(vt.efectivo, vt.transferencia), info: 'Ya cobrado: lo que quedó a crédito no cuenta hasta que lo paguen, y entonces suma el día que entra el dinero.' })}
-      ${kpi('Utilidad bruta', cuenta(bruta), vt.productos ? `margen bruto ${fnum((bruta / vt.productos) * 100, 1)}% · ventas de producto − costo del café` : 'ventas de producto − costo del café', { cls: bruta > 0 ? 'ok' : '', info: 'Lo que deja el producto antes de pagar comisiones, envíos y gastos.' })}
-      ${kpi('Utilidad neta', cuenta(neta), `margen ${fnum(margen, 1)}% · después de comisiones, envíos, gastos y merma`, { cls: neta < 0 ? 'bad' : neta > 0 ? 'ok' : '', info: 'Lo que realmente nos queda. El detalle está en “¿Cuánto ganamos?”.' })}
-      ${kpi('Comisiones', cuenta(vt.comisiones), 'En efectivo se la quedan al cobrar; las de transferencia se les pagan después', { det: desglose(pv.filter((p) => +p.comision).map((p) => ({ ...p, monto: p.comision }))) })}
-      ${kpi('Envíos nacionales', cuenta(+vt.envio_costo + comPaq), `${vt.paqueteria} por paquetería: ${money0(vt.envio_costo)} a la paquetería + ${money0(comPaq)} al vendedor`, { click: 'envios', info: 'Lo que se paga por cada venta por paquetería: el envío y la comisión del vendedor. El cliente lo paga por adelantado.' })}
-      ${kpi('Gastos operativos', cuenta(d.gastos), 'Bolsas, empaque, gasolina, taxis, insumos', { click: 'gastos' })}
-      ${kpi('Promo 3×2', `${cuenta(d.promo.piezas_gratis, 'n')} pz`, +d.promo.piezas_gratis ? `regaladas ${per} · nos costaron ${money0(d.promo.costo)}` : `sin promociones ${per}`, { info: 'Piezas de 14 g que se regalaron con la promoción 3×2 (viernes a domingo).' })}
-      ${kpi('Compras al almacén', cuenta(d.compras), 'Mercancía que entró (a costo), pagada o a deuda', { href: '#/almacen', info: 'El valor del café, cápsulas y filtros que se metieron al almacén en este periodo.' })}
-    </div>
-    ${d.crecimiento ? '<div id="crec"></div>' : ''}
-    <div class="card">
-      <div class="card-head"><h2>¿Cuánto ganamos ${per}?</h2><span class="badge ${neta >= 0 ? 'b-ok' : 'b-err'}">margen ${fnum(margen, 1)}%</span></div>
-      <div class="wf">${wf.map(([l, n, k, ex]) => `<div class="wf-r wf-${k}">
-        <div class="wf-l">${l}${ex ? `<div class="wf-ex">${ex}</div>` : ''}</div>
-        <div class="wf-bar"><i style="width:${(Math.abs(n) / maxWf) * 100}%"></i></div>
-        <div class="wf-n">${k === 'neg' && n ? '−' : ''}${money0(Math.abs(n))}</div></div>`).join('')}</div>
-    </div>
-    <div class="grid2">
-      <div class="card"><h2>Lo más vendido ${per}</h2>${tablaPorProducto(d.por_producto.map((p) => ({ ...p, total: +p.total })))}</div>
-      ${d.clientes_top ? clientesTopHTML(d.clientes_top, per) : `<div class="card"><div class="card-head"><h2>Merma</h2><span class="muted small"><b>${fnum(d.merma.gramos, 1)} g</b> · ${money0(d.merma.costo)}</span></div>
-        ${d.merma.detalle.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Producto</th><th class="num">Merma</th><th class="num">Costo</th></tr></thead><tbody>
-          ${d.merma.detalle.map((m) => `<tr><td class="small">${fecha(m.fecha)}<div class="muted">${esc(m.vendedor)}</div></td><td>${esc(m.sku)}</td><td class="num">${fnum(m.merma, 1)} g</td><td class="num">${money(m.costo)}</td></tr>`).join('')}
-        </tbody></table></div>` : `<div class="empty">Sin merma ${per} ✓</div>`}</div>`}
-    </div>`;
-  if (d.crecimiento) panelCrecimiento($('#crec', box), d.crecimiento);
-  $$('[data-cli]', box).forEach((b) => b.addEventListener('click', () => { const c = d.clientes_top[+b.dataset.cli]; modal(`<h2>${esc(c.nombre)}</h2>
-    <div class="muted">${c.telefono ? esc(c.telefono) + ' · ' : ''}${c.revendedor ? 'revendedor · ' : ''}le vende ${esc(c.vendedor || '—')}</div>
-    <div class="kpis" style="margin:14px 0">${kpi('Gastó', money0(c.total), per)}${kpi('Compras', c.compras, `${c.historico} desde siempre`)}${kpi('Piezas', fnum(c.piezas))}</div>
-    <div class="small muted">Primera compra del periodo: ${fecha(c.primera)} · última: ${fecha(c.ultima)}</div>`); }));
-  $('[data-kpi=envios]', box)?.addEventListener('click', () => modal(`<h2>Envíos nacionales · ${esc(r.etiqueta)}</h2>
-    <div class="muted small">Cada venta por paquetería: el cliente paga el producto + el envío de su municipio por transferencia; se paga la paquetería y la comisión del vendedor.</div>
-    ${d.envios_lista.length ? `<div class="tbl-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Folio</th><th>Cliente</th><th class="num">Cobrado</th><th class="num">Paquetería</th><th class="num">Vendedor</th><th class="num">Queda</th></tr></thead><tbody>
-      ${d.envios_lista.map((x) => `<tr><td>${folio(x.id)}<div class="small muted">${fecha(x.fecha)}</div></td><td><b>${esc(x.cliente)}</b><div class="small muted">${esc(x.vendedor)}${x.verificada ? '' : ' · <span style="color:var(--warn)">por verificar</span>'}</div></td>
-        <td class="num">${money0(x.total)}</td><td class="num">${money0(x.envio_costo)}</td><td class="num">${money0(x.comision)}</td><td class="num"><b>${money0(x.total - x.envio_costo - x.comision)}</b></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty">Sin envíos por paquetería en este periodo</div>'}`, true));
-  $('[data-kpi=gastos]', box)?.addEventListener('click', () => {
-    const porCat = {};
-    d.gastos_lista.forEach((g) => { (porCat[g.categoria] ||= []).push(g); });
-    const porBen = d.gastos_por_beneficiario || [];
-    const maxB = Math.max(1, ...porBen.map((b) => +b.total));
-    modal(`<h2>Gastos operativos · ${esc(r.etiqueta)}</h2>
-      ${porBen.some((b) => b.beneficiario) ? `<div class="gben"><div class="gben-t">¿A quién se le pagó?</div>
-        ${porBen.map((b) => `<div class="gbar"><span>${b.beneficiario ? `<b>${esc(b.beneficiario)}</b>` : '<span class="muted">Sin especificar</span>'} <span class="muted small">(${b.num})</span></span><div class="bar"><i style="width:${(b.total / maxB) * 100}%"></i></div><b>${money0(b.total)}</b></div>`).join('')}</div>` : ''}
-      ${d.gastos_lista.length ? Object.entries(porCat).map(([c, gs]) => { const [, e, l] = catGasto(c); return `<div class="gcat"><div class="gcat-h"><span>${e} <b>${esc(l)}</b></span><b>${money0(gs.reduce((s, g) => s + +g.monto, 0))}</b></div>
-        ${gs.map((g) => `<div class="gcat-i"><span>${esc(g.concepto)}${g.beneficiario ? ` <b>→ ${esc(g.beneficiario)}</b>` : ''} <span class="muted small">· ${fecha(g.fecha)} · ${g.cuenta === 'caja' ? 'Efectivo' : 'Banco'}</span></span><span>${money0(g.monto)}</span></div>`).join('')}</div>`; }).join('')
-      : '<div class="empty">Sin gastos en este periodo</div>'}
-      ${r.hoy ? '<div class="modal-actions"><a class="btn btn-primary" href="#/caja?op=gasto" data-close>+ Registrar gasto</a></div>' : ''}`, true);
-  });
-}
-
-// Clientes que más compran en el periodo (por lo que gastan) y los que vuelven más seguido
-function clientesTopHTML(lista, per) {
-  if (!lista.length) return `<div class="card"><div class="card-head"><h2>⭐ Clientes que más compran</h2></div><div class="empty">Sin clientes con nombre ${per}</div></div>`;
-  const max = Math.max(1, ...lista.map((c) => +c.total));
-  const frec = [...lista].sort((a, b) => b.compras - a.compras || b.total - a.total)[0];
-  const medalla = ['🥇', '🥈', '🥉'];
-  return `<div class="card cli-top"><div class="card-head"><h2>⭐ Clientes que más compran</h2><span class="muted small">${per}</span></div>
-    ${frec && frec.compras > 1 ? `<div class="cli-frec">🔁 El que vuelve más seguido: <b>${esc(frec.nombre)}</b> · ${frec.compras} compras ${per}${frec.historico > frec.compras ? ` (${frec.historico} desde siempre)` : ''}</div>` : ''}
-    <div class="cli-list">${lista.slice(0, 8).map((c, i) => `<button type="button" class="cli-r" data-cli="${i}">
-      <span class="cli-n">${medalla[i] || i + 1}</span>
-      <span class="cli-i"><b>${esc(c.nombre)}</b><small>${c.compras} ${c.compras === 1 ? 'compra' : 'compras'} · ${fnum(c.piezas)} pz${c.historico > c.compras ? ` · ${c.historico} en total` : ''}${c.revendedor ? ' · revendedor' : ''}</small>
-        <span class="cli-bar"><i style="width:${(c.total / max) * 100}%"></i></span></span>
-      <b class="cli-t">${money0(c.total)}</b></button>`).join('')}</div></div>`;
-}
-
-// Préstamos y retiros de administradores: quién ha tomado dinero del banco (siempre) y en el periodo
-function retirosHTML(todo, per, perRet) {
-  const filas = todo.map((a) => {
-    const p = perRet.find((x) => x.id === a.id) || {};
-    const tomado = +a.prestamos + +a.sueldos + +a.otros;
-    const enPer = +(p.prestamos || 0) + +(p.sueldos || 0) + +(p.otros || 0);
-    return { a, tomado, enPer };
-  }).filter((f) => f.tomado || +f.a.prestamo_pendiente || +f.a.devoluciones);
-  const max = Math.max(1, ...filas.map((f) => f.tomado));
-  return `<div class="card ret-card" style="margin-top:16px"><div class="card-head"><h2>🏦 Préstamos y retiros</h2><a class="btn btn-sm" href="#/caja?op=retiro_admin">+ Registrar</a></div>
-    <div class="small muted" style="margin:-4px 0 10px">Dinero que cada administrador ha tomado del banco: préstamos, sueldos y otros retiros.</div>
-    ${filas.length ? `<div class="ret-list">${filas.map(({ a, tomado, enPer }) => `<div class="ret-r">
-      <span class="mini-ava">${avatar(a)}</span>
-      <div class="ret-i"><b>${esc(a.nombre)}</b>
-        <span class="ret-bar"><i style="width:${(tomado / max) * 100}%"></i></span>
-        <small>${[+a.prestamos ? `🤝 préstamos ${money0(a.prestamos)}` : '', +a.sueldos ? `💼 sueldos ${money0(a.sueldos)}` : '', +a.otros ? `🏦 otros ${money0(a.otros)}` : '', +a.devoluciones ? `↩️ devolvió ${money0(a.devoluciones)}` : ''].filter(Boolean).join(' · ')}</small></div>
-      <div class="ret-m"><b>${money0(tomado)}</b><small>${+a.prestamo_pendiente > 0 ? `<span style="color:var(--warn)">debe ${money0(a.prestamo_pendiente)}</span>` : 'no debe'}${enPer ? ` · ${money0(enPer)} ${per}` : ''}</small></div></div>`).join('')}
-      <div class="ret-r ret-tot"><span></span><div class="ret-i"><b>Total tomado</b></div><div class="ret-m"><b>${money0(filas.reduce((s, f) => s + f.tomado, 0))}</b><small>${money0(filas.reduce((s, f) => s + +f.a.prestamo_pendiente, 0))} de préstamos por devolver</small></div></div></div>`
-    : '<div class="empty">Nadie ha tomado dinero del banco</div>'}</div>`;
-}
-
-// ---------- Crecimiento del negocio: semanas o meses, tendencia y los días que más se vende ----------
-const DSEM = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const dUTC = (k) => new Date(k + 'T12:00:00Z');
-const kDia = (dt) => dt.toISOString().slice(0, 10);
-const lunesDe = (k) => { const d = dUTC(k); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return kDia(d); };
-const pctTxt = (a, b) => (b > 0 ? `${a >= b ? '▲' : '▼'} ${fnum(Math.abs((a / b - 1) * 100), 0)}%` : a > 0 ? 'nuevo' : '—');
-function panelCrecimiento(box, c) {
-  if (!box) return;
-  const dias = c.dias.map((x) => ({ k: String(x.dia).slice(0, 10), t: +x.total, n: +x.num, u: +x.utilidad, c: +x.clientes }));
-  if (!dias.length) { box.innerHTML = '<div class="card crec"><h2>📈 Crecimiento del negocio</h2><div class="empty">Todavía no hay ventas</div></div>'; return; }
-  const hoy = String(c.hoy).slice(0, 10);
-  const porDia = Object.fromEntries(dias.map((x) => [x.k, x]));
-  const suma = (desde, hasta) => { let t = 0, n = 0; for (const x of dias) if (x.k >= desde && x.k <= hasta) { t += x.t; n += x.n; } return { t, n }; };
-  const masD = (k, n) => { const d = dUTC(k); d.setUTCDate(d.getUTCDate() + n); return kDia(d); };
-  // comparaciones justas: lo que va de esta semana/mes contra los mismos días del anterior
-  const lun = lunesDe(hoy), diaSem = (dUTC(hoy).getUTCDay() + 6) % 7;
-  const sem = suma(lun, hoy), semAnt = suma(masD(lun, -7), masD(lun, -7 + diaSem));
-  const mesIni = hoy.slice(0, 8) + '01', dMes = +hoy.slice(8, 10);
-  const mAnt = new Date(Date.UTC(+hoy.slice(0, 4), +hoy.slice(5, 7) - 2, 1)), mAntIni = kDia(mAnt);
-  const mAntFin = kDia(new Date(Date.UTC(mAnt.getUTCFullYear(), mAnt.getUTCMonth(), Math.min(dMes, new Date(Date.UTC(mAnt.getUTCFullYear(), mAnt.getUTCMonth() + 1, 0)).getUTCDate()))));
-  const mes = suma(mesIni, hoy), mesAnt = suma(mAntIni, mAntFin);
-  const u30 = suma(masD(hoy, -29), hoy), p30 = suma(masD(hoy, -59), masD(hoy, -30));
-  const total = dias.reduce((s, x) => s + x.t, 0);
-  const primero = dias[0].k;
-  // días de la semana (últimos 90 días): promedio por día que se abrió
-  const ds = DSEM.map(() => ({ t: 0, n: 0, d: 0 }));
-  for (let k = masD(hoy, -89); k <= hoy; k = masD(k, 1)) { if (k < primero) continue; const w = (dUTC(k).getUTCDay() + 6) % 7, x = porDia[k]; ds[w].d++; if (x) { ds[w].t += x.t; ds[w].n += x.n; } }
-  const prom = ds.map((x) => (x.d ? x.t / x.d : 0)), maxP = Math.max(1, ...prom), mejorW = prom.indexOf(Math.max(...prom));
-  const top = [...dias].sort((a, b) => b.t - a.t).slice(0, 5);
-  let modo = 'sem';
-  const serie = () => {
-    const G = {};
-    dias.forEach((x) => { const k = modo === 'sem' ? lunesDe(x.k) : x.k.slice(0, 7); (G[k] ||= { k, t: 0, n: 0, u: 0 }); G[k].t += x.t; G[k].n += x.n; G[k].u += x.u; });
-    // rellena los huecos para que la línea de tiempo sea continua
-    const out = [];
-    if (modo === 'sem') { for (let k = lunesDe(primero); k <= lun; k = masD(k, 7)) out.push(G[k] || { k, t: 0, n: 0, u: 0 }); }
-    else { let d = dUTC(primero.slice(0, 8) + '01'); const fin = hoy.slice(0, 7); while (kDia(d).slice(0, 7) <= fin) { const k = kDia(d).slice(0, 7); out.push(G[k] || { k, t: 0, n: 0, u: 0 }); d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)); } }
-    return out.slice(-12);
-  };
-  const etiqueta = (g) => (modo === 'sem' ? `${+g.k.slice(8, 10)} ${MESES[+g.k.slice(5, 7) - 1]}` : `${MESES[+g.k.slice(5, 7) - 1]}${g.k.slice(2, 4) !== hoy.slice(2, 4) ? ' ' + g.k.slice(2, 4) : ''}`);
-  const grafica = () => {
-    const pts = serie(), n = pts.length, W = 640, H = 230, pl = 8, pr = 8, pt = 26, pb = 30;
-    const max = Math.max(1, ...pts.map((g) => g.t)), bw = (W - pl - pr) / n;
-    const y = (v) => pt + (H - pt - pb) * (1 - v / max);
-    // tendencia: regresión lineal sobre los periodos completos
-    const xs = pts.map((_, i) => i), m = n > 1 ? (() => { const mx = (n - 1) / 2, my = pts.reduce((s, g) => s + g.t, 0) / n; let a = 0, b = 0; pts.forEach((g, i) => { a += (i - mx) * (g.t - my); b += (i - mx) ** 2; }); const sl = b ? a / b : 0; return { sl, b0: my - sl * mx }; })() : null;
-    const linea = pts.map((g, i) => `${i ? 'L' : 'M'}${(pl + bw * i + bw / 2).toFixed(1)} ${y(g.u > 0 ? g.u : 0).toFixed(1)}`).join(' ');
-    return `<svg class="crec-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Ventas por ${modo === 'sem' ? 'semana' : 'mes'}">
-      ${[0.25, 0.5, 0.75, 1].map((f) => `<line x1="${pl}" x2="${W - pr}" y1="${y(max * f)}" y2="${y(max * f)}" class="crec-grid"/>`).join('')}
-      ${pts.map((g, i) => { const x = pl + bw * i + bw * 0.16, w = bw * 0.68, ult = i === n - 1, prev = pts[i - 1]; return `<g class="crec-b ${ult ? 'ult' : ''}"><title>${etiqueta(g)}: ${money0(g.t)} · ${g.n} ventas · utilidad ${money0(g.u)}${prev ? ' · ' + pctTxt(g.t, prev.t) + ' vs anterior' : ''}</title>
-        <rect x="${x.toFixed(1)}" y="${y(g.t).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, H - pb - y(g.t)).toFixed(1)}" rx="6"/>
-        ${g.t ? `<text x="${(x + w / 2).toFixed(1)}" y="${(y(g.t) - 7).toFixed(1)}" class="crec-v">${g.t >= 1000 ? fnum(g.t / 1000, 1) + 'k' : fnum(g.t)}</text>` : ''}
-        <text x="${(x + w / 2).toFixed(1)}" y="${H - 10}" class="crec-x">${etiqueta(g)}</text></g>`; }).join('')}
-      <path d="${linea}" class="crec-u"/>
-      ${m && n > 2 ? `<line x1="${pl + bw / 2}" x2="${pl + bw * (n - 0.5)}" y1="${y(Math.max(0, m.b0))}" y2="${y(Math.max(0, m.b0 + m.sl * (n - 1)))}" class="crec-tend"/>` : ''}
-    </svg>`;
-  };
-  const tarjeta = (l, v, cmp, sub) => `<div class="crec-k"><span>${l}</span><b>${v}</b><small class="${cmp.startsWith('▲') ? 'up' : cmp.startsWith('▼') ? 'down' : ''}">${cmp}</small><i>${sub}</i></div>`;
-  const pinta = () => {
-    const pts = serie(), ult = pts[pts.length - 1], ant = pts[pts.length - 2];
-    box.innerHTML = `<div class="card crec">
-      <div class="card-head"><h2>📈 Crecimiento del negocio</h2>
-        <div class="seg seg-sm" data-crec>${[['sem', 'Semanas'], ['mes', 'Meses']].map(([k, l]) => `<button type="button" data-m="${k}" class="${modo === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <div class="crec-ks">
-        ${tarjeta('Esta semana', money0(sem.t), pctTxt(sem.t, semAnt.t), `vs ${money0(semAnt.t)} a estas alturas de la semana pasada`)}
-        ${tarjeta('Este mes', money0(mes.t), pctTxt(mes.t, mesAnt.t), `vs ${money0(mesAnt.t)} a estas alturas del mes pasado`)}
-        ${tarjeta('Promedio diario', money0(u30.t / 30), pctTxt(u30.t, p30.t), 'últimos 30 días vs los 30 anteriores')}
-        ${tarjeta('Desde el inicio', money0(total), `${dias.reduce((s, x) => s + x.n, 0)} ventas`, `desde el ${fechaDia(dUTC(primero).toISOString())}`)}
-      </div>
-      <div class="crec-g">
-        <div class="crec-main"><div class="crec-h"><b>Ventas por ${modo === 'sem' ? 'semana' : 'mes'}</b>${ult && ant ? `<span class="${ult.t >= ant.t ? 'up' : 'down'}">${pctTxt(ult.t, ant.t)} ${modo === 'sem' ? 'esta semana' : 'este mes'} (va en curso)</span>` : ''}</div>
-          ${grafica()}
-          <div class="crec-ley"><span><i class="c1"></i>ventas</span><span><i class="c2"></i>utilidad bruta</span><span><i class="c3"></i>tendencia</span></div></div>
-        <div class="crec-side">
-          <div class="crec-h"><b>Días que más se vende</b><span>promedio · 90 días</span></div>
-          <div class="crec-sem">${DSEM.map((l, w) => `<div class="crec-d ${w === mejorW ? 'top' : ''}" title="${l}: promedio ${money0(prom[w])} · ${ds[w].n} ventas en ${ds[w].d} días"><span>${l}</span><span class="crec-db"><i style="width:${(prom[w] / maxP) * 100}%"></i></span><b>${money0(prom[w])}</b></div>`).join('')}</div>
-          <div class="crec-h" style="margin-top:14px"><b>🏆 Mejores días</b></div>
-          <div class="crec-top">${top.map((x, i) => `<div><span>${['🥇', '🥈', '🥉', '4', '5'][i]} ${fechaDia(dUTC(x.k).toISOString())}</span><b>${money0(x.t)}</b><small>${x.n} ventas</small></div>`).join('')}</div>
-        </div>
-      </div></div>`;
-    $$('[data-crec] button', box).forEach((b) => b.addEventListener('click', () => { modo = b.dataset.m; FX.tap(); pinta(); }));
-  };
-  pinta();
-}
-
-// Gráfica de ventas por día (o por mes si el periodo es largo)
-function graficaSerie(serie, r) {
-  let pts = serie.map((x) => ({ k: x.dia, l: x.dia.slice(8, 10) + '/' + x.dia.slice(5, 7), total: +x.total, ut: +x.utilidad, num: +x.num }));
-  const dias = (new Date(r.hasta) - new Date(r.desde)) / 864e5;
-  if (dias > 62 || r.clave === 'todo') {
-    const M = {};
-    pts.forEach((p) => { const k = p.k.slice(0, 7); (M[k] ||= { k, l: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][+k.slice(5, 7) - 1], total: 0, ut: 0, num: 0 }); M[k].total += p.total; M[k].ut += p.ut; M[k].num += p.num; });
-    pts = Object.values(M).sort((a, b) => a.k.localeCompare(b.k));
-  }
-  if (!pts.length) return '<div class="empty">Sin ventas en este periodo</div>';
-  const max = Math.max(1, ...pts.map((p) => p.total));
-  const mejor = pts.reduce((a, p) => (p.total > a.total ? p : a), pts[0]);
-  return `<div class="small muted" style="margin-bottom:8px">Mejor ${dias > 62 || r.clave === 'todo' ? 'mes' : 'día'}: <b>${esc(mejor.l)}</b> con ${money0(mejor.total)} · promedio ${money0(pts.reduce((s, p) => s + p.total, 0) / pts.length)}</div>
-    <div class="gser">${pts.map((p) => `<div class="gs ${p === mejor ? 'top' : ''}" title="${esc(p.l)}: ${money0(p.total)} · ${p.num} ventas · utilidad ${money0(p.ut)}"><b>${p.total >= 1000 ? fnum(p.total / 1000, 1) + 'k' : fnum(p.total)}</b><i style="height:${(p.total / max) * 100}%"><u style="height:${p.total ? Math.max(0, (p.ut / p.total) * 100) : 0}%"></u></i><span>${esc(p.l)}</span></div>`).join('')}</div>
-    <div class="small muted" style="margin-top:6px"><span class="ley-c" style="background:var(--brand)"></span> ventas <span class="ley-c" style="background:var(--accent);margin-left:10px"></span> utilidad bruta</div>`;
-}
-
 const hoyRango = rangoHoy;
-
-// Fechas de un periodo para mostrarlas: "9 – 15 nov"
-const fechasRango = (r) => {
-  const fc = (x) => new Date(diaMX(new Date(x)) + 'T12:00:00Z').toLocaleDateString('es-MX', { timeZone: 'UTC', day: 'numeric', month: 'short' });
-  const a = r.desde, b = new Date(new Date(r.hasta) - 1).toISOString();
-  if (r.clave === 'todo') return 'desde el inicio';
-  return diaMX(new Date(a)) === diaMX(new Date(b)) ? fechaDia(new Date(new Date(a).getTime() + 12 * 36e5).toISOString()) : `${fc(a)} – ${fc(b)}`;
-};
-// "hoy" / "esta semana" / "el mié 5 nov" para usar dentro de una frase
-const perTxt = (r) => (r.hoy ? 'hoy' : r.clave === 'custom' ? (r.dia ? `el ${r.etiqueta}` : `del ${r.etiqueta}`) : r.etiqueta.toLowerCase());
-
-VIEWS['resumen'] = async (v) => {
-  // Un solo selector de periodo arriba: todo el tablero (tarjetas, utilidades, gráficas y paneles) sigue ese periodo
-  v.innerHTML = `<div class="fin-head" id="fin-h"><div><h1>Finanzas</h1><div class="muted small">${hoyTxt()}</div></div>
-      <div class="tools">${rangoHTML('hoy', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['anio', 'Año']], cal: true })}</div></div>
-    <div class="fin-per" id="fin-per"></div>
-    <div id="fin-rec"></div>
-    <div id="fin-deu"></div>
-    <div id="res"></div>
-    <div class="ana-head" id="ana-h"><div><span class="eyebrow">Tendencia</span><h1 id="ana-tit">Analítica</h1><div class="muted small" id="ana-sub"></div></div></div>
-    ${tabsHTML('ana', [['tend', 'Tendencia de ventas'], ['vend', 'Por vendedor']], 'tend')}
-    <div data-panel="ana:tend"><div id="ana-t"></div></div>
-    <div data-panel="ana:vend" hidden><div id="ana-p"></div></div>
-`;
-  bindTabs(v, 'ana');
-  let n = 0;
-
-  const cargar = async (r) => {
-    const yo = ++n;
-    const per = perTxt(r);
-    $('#fin-per', v).innerHTML = r.hoy
-      ? '<span class="eyebrow"><span class="vivo"></span>En vivo · hoy</span>'
-      : `<span class="eyebrow">📊 ${esc(r.etiqueta)}</span><small>${esc(fechasRango(r))}</small><button type="button" class="btn btn-sm btn-ghost" data-ir-hoy>Volver a hoy</button>`;
-    $('[data-ir-hoy]', v)?.addEventListener('click', () => $('#fin-h [data-q=hoy]', v).click());
-    $('#res', v).classList.add('cargando');
-    // la gráfica de un solo día se ve mejor con los 14 días anteriores
-    const dia = r.hoy ? diaMX() : r.dia;
-    const rs = dia ? { clave: 'custom', desde: isoMX(masDias(dia, -13)), hasta: isoMX(masDias(dia, 1)), etiqueta: 'Últimos 14 días' } : r;
-    const [d, serie, tes, cli, crec, retTodo, retPer, cred] = await Promise.all([
-      API.rpc('resumen', { p_desde: r.desde, p_hasta: r.hasta }),
-      dia ? API.rpc('resumen', { p_desde: rs.desde, p_hasta: rs.hasta }) : null,
-      API.rpc('tesoreria', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
-      API.rpc('clientes_top', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
-      API.rpc('crecimiento').catch(() => null),
-      API.rpc('retiros_admin', { p_desde: '2000-01-01T00:00:00Z', p_hasta: '2100-01-01T00:00:00Z' }).catch(() => null),
-      API.rpc('retiros_admin', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
-      API.rpc('creditos_periodo', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
-    ]).catch((e) => { toast(e.message, true); return []; });
-    if (yo !== n || !d) return;
-    d.cred = cred;
-    if (cli) d.clientes_top = cli;
-    if (crec) d.crecimiento = crec;
-    $('#res', v).classList.remove('cargando');
-    const di = d.dinero, inv = d.inventario, bp = di.banco_periodo;
-    const box = $('#res', v);
-    box.innerHTML = `
-    <div id="hoy-v"></div>
-    ${(() => {
-      const pg = tes?.pagado || {}, bpp = tes?.banco_periodo || {};
-      const filas = [
-        ['🧾', 'Gastos operativos', +d.gastos, '#/caja?ir=salidas'],
-        ['🎁', 'Comisiones pagadas', +(pg.comisiones_banco || 0) + +(pg.comisiones_efectivo || 0), '#/caja?ir=salidas'],
-        ['📦', 'Pagado a paquetería', +(pg.paqueteria || 0), '#/caja?ir=salidas'],
-        ['🤝', 'Abonos a proveedores', +(bpp.proveedores || 0), '#/caja?ir=deudas'],
-      ];
-      const tot = filas.reduce((x, f) => x + f[2], 0), max = Math.max(1, ...filas.map((f) => f[2]));
-      return `<div class="grid2 fin-abajo" style="margin-top:16px">
-        <div class="card fin-salidas"><div class="card-head"><h2>💸 En qué se fue el dinero</h2><span class="muted small">pagos hechos ${esc(per)}</span></div>
-          <div class="bq">${filas.map(([e, l, m, h]) => `<a class="bq-r" href="${h}"><span>${e} ${l}</span><span class="bar"><i style="width:${(m / max) * 100}%"></i></span><b>${money0(m)}</b></a>`).join('')}
-            <div class="bq-r fin"><span>Total</span><b>${money0(tot)}</b></div></div>
-          <div class="small muted" style="margin-top:8px">El detalle y los botones para pagar están en <a href="#/caja">Caja y pagos</a>.</div></div>
-        <div class="card"><div class="card-head"><h2>📦 Lo que vale el inventario</h2><span class="muted small">ahora, no depende del periodo</span></div>
-          <div class="bq">
-            <a class="bq-r" href="#/almacen"><span>En almacén <i>a costo</i></span><b>${money0(inv.almacen)}</b></a>
-            <div class="bq-r"><span>En manos de vendedores <i>a costo · al público ${money0(inv.vendedores_publico)}</i></span><b>${money0(inv.vendedores)}</b></div>
-            <div class="bq-r"><span>Empacado devuelto <i>a costo</i></span><b>${money0(inv.empacado)}</b></div>
-            <div class="bq-r fin"><span>Total a costo</span><b>${money0(+inv.almacen + +inv.vendedores + +inv.empacado)}</b></div>
-          </div></div>
-      </div>${retTodo ? retirosHTML(retTodo, per, retPer || []) : ''}`;
-    })()}`;
-    bloqueVentas($('#hoy-v', box), d, r);
-
-    // ---------- Tendencia (abajo): gráfica de ventas y cuadre del banco del mismo periodo ----------
-    const s = serie || d;
-    $('#ana-tit', v).textContent = `Analítica · ${r.etiqueta}`;
-    $('#ana-sub', v).textContent = dia ? `Ventas de los 14 días hasta ${r.hoy ? 'hoy' : r.etiqueta}` : `Ventas por ${(new Date(r.hasta) - new Date(r.desde)) / 864e5 > 62 || r.clave === 'todo' ? 'mes' : 'día'} · ${esc(r.etiqueta)}`;
-    const porV = bp.por_vendedor || [];
-    $('#ana-t', v).innerHTML = `
-      <div class="card"><div class="card-head"><h2>Ventas · ${esc(rs.etiqueta)}</h2><span class="muted small">${s.ventas.num} ventas · ${money0(s.ventas.total)}</span></div>${graficaSerie(s.serie, rs)}</div>`;
-    $('#ana-p', v).innerHTML = `
-      <div class="card"><div class="card-head"><h2>Por vendedor · ${esc(r.etiqueta)}</h2></div>
-        ${d.por_vendedor.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Ventas</th><th class="num">Efectivo</th><th class="num">🔁 Transf. de ventas</th><th class="num">🏧 Depósitos de efectivo</th><th class="num">Comisión</th><th class="num">Utilidad bruta</th></tr></thead><tbody>
-          ${d.por_vendedor.map((p) => { const b = porV.find((x) => x.vendedor_id === p.vendedor_id) || {}; const ub = p.total - p.costo; return `<tr><td><span class="mini-ava">${avatar(p)}</span> <b>${esc(p.nombre)}</b></td><td class="num">${money0(p.total)}<div class="small muted">${p.num} · ${fnum(p.piezas)} pz</div></td><td class="num">${money0(p.efectivo)}<div class="small muted">${p.efectivo_num}</div></td><td class="num">${money0(p.transferencia)}<div class="small muted">${p.transf_num}</div></td><td class="num">${money0(b.depositos || 0)}<div class="small muted">${b.dep_num || 0}</div></td><td class="num">${money0(p.comision)}</td><td class="num"><b>${money0(ub)}</b></td></tr>`; }).join('')}
-        </tbody></table></div>` : `<div class="empty">Sin ventas ${esc(per)}</div>`}</div>`;
-    animarNumeros(v);
-
-  };
-  const leer = bindRango($('#fin-h', v), cargar);
-  Deudores.aviso($('#fin-deu', v));
-  Deudores.recordatorio($('#fin-rec', v));
-  await cargar(leer());
-};
 
 // Tabla de movimientos de dinero con filtros (Todo / Banco / Efectivo / Pagos)
 function tablaMovs(movs, r, per) {
@@ -448,14 +109,26 @@ async function formCuadreBanco(sis, { alListo = () => {}, abrirOp = (op) => { lo
    No hay caja de oficina: el efectivo lo trae cada vendedor hasta que lo deposita al banco.
    Comisiones de ventas por transferencia y la paquetería quedan "por pagar". */
 VIEWS['caja'] = async (v, q) => {
-  // Café Seguro: arriba solo la entrada de dinero (depósito de un vendedor). Las salidas van todas en «Salidas del negocio»;
-  // comisiones y paquetería se pagan solas del efectivo de los vendedores.
-  const ACCIONES = [['deposito', '🏧', 'Depósito', 'efectivo de un vendedor al banco']];
-  v.innerHTML = `<div class="page-head"><div><h1>Caja y pagos</h1><div class="muted small">${hoyTxt()} · qué hay que pagar y registrar · el dinero (banco y efectivo) está en la <a href="#/boveda">🔒 Bóveda</a></div></div></div>
-    <div class="acciones">${ACCIONES.map(([k, e, t, s]) => `<button type="button" class="tile tile-sm" data-op="${k}"><span class="tile-e">${e}</span><span class="tile-t">${t}</span><span class="tile-s">${s}</span></button>`).join('')}</div>
+  // Rediseño 10 dic 2026 (Luis): fecha grande, tres acciones (Depósito · Préstamo personal · Registrar gasto), firmas de doble
+  // llave, «Todo lo que se debe», el tablero de salidas y las cuentas de vendedores. El dinero está en la Bóveda.
+  if (!$('link[href*="family=Unbounded"]')) {   // la misma letra de Home
+    const l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
+  const [semTxt, restoTxt = ''] = hoyTxt().split(', ');
+  const [diaTxt, mesTxt = ''] = restoTxt.split(' de ');
+  v.innerHTML = `<section class="cj-hero">
+      <div class="cj-fecha" aria-label="${esc(hoyTxt())}"><span class="cj-dia">${esc(diaTxt)}</span><span class="cj-mes"><b>${esc(mesTxt)}</b><small>${esc(semTxt)}</small></span></div>
+      <div class="cj-tit"><h1>Caja y pagos</h1><p>Lo que se debe, lo que sale y quién firma. El dinero está en la <a href="#/boveda">🔒 Bóveda</a>.</p></div>
+      <div class="cj-acc">
+        <button type="button" class="cj-a" data-op="deposito" style="--c:#3fe4ff"><span>🏧</span><b>Depósito</b><small>efectivo de un vendedor al banco</small></button>
+        <button type="button" class="cj-a" data-op="retiro_admin" style="--c:#8f6bff"><span>🏦</span><b>Préstamo personal</b><small>sale del banco y se devuelve</small></button>
+        <button type="button" class="cj-a cj-a-main" data-op="gasto" style="--c:#ff3fd8"><span>🧾</span><b>Registrar gasto</b><small>Gas · Mercado Libre · Recarga · Insumos</small></button>
+      </div></section>
+    <div id="cj-firmas"></div>
     <div id="cj"></div>
 `;
-  let salTab = 'gastos';
   const recargarHist = () => {}; // el historial se fue: banco a la Bóveda, pagos hechos a Finanzas
   let d = null;
   let adminsCache = [], gpCache = {};
@@ -511,12 +184,16 @@ VIEWS['caja'] = async (v, q) => {
     abiertas.forEach((x) => { const k = String(x.proveedor || 'Sin nombre').trim().toUpperCase(); let g = provAb.find((y) => y.k === k); if (!g) provAb.push(g = { k, nombre: x.proveedor || 'Sin nombre', saldo: 0, num: 0 }); g.saldo += +x.saldo; g.num++; });
     provAb.sort((a, b) => b.saldo - a.saldo);
     const nosDeben = admins.filter((a) => +a.prestamo_pendiente > 0);
-    if (!ME?.dueno && salTab === 'prov') salTab = 'gastos';
-    const SAL_TABS = () => [['gastos', '🧾 Gastos operativos'], ME?.dueno && ['prov', '🤝 Pagar proveedor', totDeuda ? money0(totDeuda) : ''], ['prest', '🏦 Préstamo personal', nosDeben.length ? money0(nosDeben.reduce((t, a) => t + +a.prestamo_pendiente, 0)) : '']].filter(Boolean);
+    const nosDebenTot = nosDeben.reduce((t, a) => t + +a.prestamo_pendiente, 0);
     const totDebe = totPorPagar + totDeuda;
     box.innerHTML = `
       <div class="card porpagar ${totDebe ? 'warn' : ''}" id="porpagar">
-        <div class="card-head"><h2>🧾 Todo lo que se debe</h2><span class="badge ${totDebe ? 'b-warn' : 'b-ok'}">${totDebe ? `${money0(totDebe)} pendiente` : 'Todo pagado ✓'}</span></div>
+        <div class="card-head"><h2>🧾 Todo lo que se debe</h2><span class="badge ${totDebe ? 'b-warn' : 'b-ok'}">${totDebe ? 'pendiente' : 'Todo pagado ✓'}</span></div>
+        ${(() => { const segs = [['Vendedores', +pp.comisiones, '#ff3fd8'], ['De su bolsa', gpTot, '#ffb547'], ['Paquetería', +pp.paqueteria, '#3fe4ff'], ['Proveedores', totDeuda, '#8f6bff']];
+          return `<div class="cj-debe"><div class="cj-debe-top"><div><span>Se debe en total</span><b>${cuenta(totDebe)}</b></div>
+              ${nosDebenTot ? `<div class="cj-nos"><span>Nos deben · préstamos</span><b>${money0(nosDebenTot)}</b></div>` : ''}</div>
+            ${totDebe ? `<div class="cj-stack" role="img" aria-label="Reparto de lo que se debe">${segs.filter((x) => x[1] > 0).map(([l, m, c]) => `<i style="--w:${(m / totDebe) * 100}%;--c:${c}" title="${l}: ${money0(m)}"></i>`).join('')}</div>` : ''}
+            <div class="cj-ley">${segs.map(([l, m, c]) => `<span class="${m > 0 ? '' : 'cero'}" style="--c:${c}"><i></i>${l} <b>${money0(m)}</b></span>`).join('')}</div></div>`; })()}
         <div class="debe-sec">Vendedores y paquetería · ${money0(totPorPagar)}</div>
         <div class="small muted" style="margin-bottom:10px">Las ventas por transferencia caen completas al banco, así que ahí se le debe la comisión al vendedor y el envío a la paquetería (cuentan en cuanto verificas la transferencia).</div>
         ${espTot ? `<div class="pp-aviso">⏳ <b>${money0(espTot)}</b> más se van a sumar aquí cuando verifiques ${espN === 1 ? '1 transferencia' : `${espN} transferencias`}. <a class="btn btn-sm" href="#/boveda">Ir a verificar →</a></div>` : ''}
@@ -549,11 +226,11 @@ VIEWS['caja'] = async (v, q) => {
             <div class="pp-b"><button type="button" class="btn btn-sm" data-devolver="${a.id}">↩️ Devolvió</button></div></div>`).join('')}</div>` : ''}
       </div>
 
-      <div class="card nucleo-sal" id="salidas">
-        <div class="card-head"><h2>💸 Salidas del negocio</h2><span class="muted small">lo que sale del dinero del negocio, cada cosa en su pestaña</span></div>
-        <div class="seg" data-sal>${SAL_TABS().map(([k, l, b]) => `<button type="button" data-s="${k}" class="${salTab === k ? 'on' : ''}">${l}${b ? ` <span class="badge b-warn">${b}</span>` : ''}</button>`).join('')}</div>
-        <div data-sp="gastos" id="gastos-cj" ${salTab === 'gastos' ? '' : 'hidden'}></div>
-        ${ME?.dueno ? `<div data-sp="prov" ${salTab === 'prov' ? '' : 'hidden'}>
+      <div class="card nucleo-sal cj-sal" id="salidas">
+        <div class="card-head"><h2>💸 Salidas del negocio</h2><span class="muted small">cada gasto con doble llave · reglas en vivo</span></div>
+        <div id="cj-tablero"></div>
+        <div class="cj-mas">
+        ${ME?.dueno ? `<details class="cj-det" id="cj-prov"><summary><span>🤝 Proveedores</span><b>${totDeuda ? money0(totDeuda) : 'nada pendiente'}</b></summary>
         <div class="sal-sub" id="deudas"><div class="sal-sub-h"><div><b>🤝 Pagar proveedor</b><div class="small muted">Solo tú pagas a los proveedores.</div></div><button class="btn btn-sm" id="nueva-deuda">+ Deuda</button></div>
           <div class="small muted" style="margin-bottom:8px">Mercancía a consignación o a crédito. Abona desde el banco o con efectivo de un vendedor.</div>
           ${d.deudas.length ? (() => {
@@ -580,8 +257,8 @@ VIEWS['caja'] = async (v, q) => {
           })()
           : '<div class="empty">Sin deudas con proveedores</div>'}
           <details class="cb-box" id="cbanco"><summary>🏦 Compras pagadas por banco (últimos 30 días) · corregir si eran consignación</summary><div class="cb-list"><div class="empty">Cargando…</div></div></details></div>
-        </div>` : ''}
-        <div data-sp="prest" ${salTab === 'prest' ? '' : 'hidden'}>
+        </details>` : ''}
+        <details class="cj-det" id="cj-prest"><summary><span>🏦 Préstamos personales</span><b>${nosDebenTot ? `nos deben ${money0(nosDebenTot)}` : 'nadie debe'}</b></summary>
         <div class="sal-sub"><div class="sal-sub-h"><div><b>🏦 Préstamo personal</b><div class="small muted">${ME?.dueno ? 'Dinero que un administrador toma del banco y devuelve después.' : `Sale del banco y lo devuelves después. Puedes deber hasta ${money0(TOPE_PRESTAMO)}; más que eso lo aprueba Luis.`}</div></div><button class="btn btn-sm btn-primary" data-op="retiro_admin">+ Préstamo</button></div>
           ${admins.length ? `<div class="adm-grid">${admins.map((a) => `<div class="adm-c">
             <div class="adm-h"><span class="lado-ava">${avatar(a)}</span><div><b>${esc(a.nombre)}</b><div class="small muted">${esc(per)}: ${[+a.prestamos && `préstamos ${money0(a.prestamos)}`, +a.sueldos && `sueldo ${money0(a.sueldos)}`, +a.otros && `otros ${money0(a.otros)}`, +a.devoluciones && `devolvió ${money0(a.devoluciones)}`].filter(Boolean).join(' · ') || 'sin retiros'}</div></div></div>
@@ -590,13 +267,20 @@ VIEWS['caja'] = async (v, q) => {
             ${a.movs.length ? `<div class="adm-movs">${a.movs.map((m) => `<div class="adm-m"><span>${RET_CAT[m.categoria] || 'Retiro'}<small>${fecha(m.fecha)}${m.concepto && m.concepto.includes(' · ') ? ' · ' + esc(m.concepto.split(' · ').slice(1).join(' · ')) : ''}</small></span><b style="color:${m.monto < 0 ? 'var(--err)' : 'var(--ok)'}">${m.monto > 0 ? '+' : ''}${money0(m.monto)}</b></div>`).join('')}</div>` : ''}
           </div>`).join('')}</div>` : '<div class="empty">No hay administradores activos</div>'}
         </div>
-        </div>
+        </details></div>
       </div>
 
-      ${tabsHTML('caja', [['vend', 'Cuentas de vendedores']], 'vend')}
-      <div data-panel="caja:vend">
-      <div class="vgrid">${vs.map((x) => `<div class="card vcard">
-        <div class="vcard-h"><span class="lado-ava">${avatar(x)}</span><div><b>${esc(x.nombre)}</b><div class="small muted">${x.num} ventas · ${money0(x.total)}</div></div></div>
+      <div class="cj-vh"><h2>Cuentas de vendedores</h2><span class="muted small">cuánto trae cada quien y de dónde salió</span></div>
+      <div>
+      <div class="cj-vgrid">${vs.map((x) => { const cob = +x.efectivo, dep = +x.depositado, ce = +x.comision_efectivo, tr = +x.en_poder; const base = Math.max(1, dep + ce + Math.max(tr, 0));
+        return `<div class="card cj-vc">
+        <div class="cj-vc-h"><span class="lado-ava">${avatar(x)}</span><div><b>${esc(x.nombre)}</b><small>${x.num} ventas · ${money0(x.total)}</small></div>
+          <div class="cj-vc-trae ${tr > 0.005 ? '' : 'cero'}"><small>trae ahora</small><b>${cuenta(tr)}</b></div></div>
+        ${cob || dep ? `<div class="cj-flujo" title="De lo que cobró en efectivo: lo que depositó, su comisión y lo que trae">
+          <i style="--w:${(dep / base) * 100}%;--c:#3fe4ff"></i><i style="--w:${(ce / base) * 100}%;--c:#ff3fd8"></i><i style="--w:${(Math.max(tr, 0) / base) * 100}%;--c:#45ffb0"></i></div>
+        <div class="cj-vc-ley"><span style="--c:#45ffb0"><i></i>cobró ${money0(cob)}</span><span style="--c:#3fe4ff"><i></i>depositó ${money0(dep)}</span><span style="--c:#ff3fd8"><i></i>comisión ${money0(ce)}</span></div>` : '<div class="small muted">Sin efectivo en el periodo</div>'}
+        <div class="cj-vc-chips">${+x.transferencia ? `<span>🔁 transferencias ${money0(x.transferencia)}</span>` : ''}${+x.transf_pendiente ? `<span class="warn">⏳ por verificar ${money0(x.transf_pendiente)}</span>` : ''}${+x.comision_pendiente ? `<span class="debe">le debemos ${money0(x.comision_pendiente)}</span>` : ''}${+x.extra ? `<span>🎁 extras ${money0(x.extra)}</span>` : ''}</div>
+        <details class="cj-vc-det"><summary>Ver el detalle</summary>
         <div class="vrow"><span>💵 Cobró en efectivo</span><b>${money0(x.efectivo)}</b></div>
         <div class="vrow sub"><span>se quedó su comisión</span><b>${money0(x.comision_efectivo)}</b></div>
         <div class="vrow"><span>🔁 Transferencias de ventas (al banco)</span><b>${money0(x.transferencia)}</b></div>
@@ -607,7 +291,8 @@ VIEWS['caja'] = async (v, q) => {
         <div class="vrow"><span>🏧 Depositó al banco (retiro de caja)</span><b>${money0(x.depositado)}</b></div>
         <div class="vrow tot"><span>Trae en efectivo ahora</span><b>${money0(x.en_poder)}</b></div>
         ${+x.comision_pendiente ? `<div class="vrow tot debe"><span>Le debemos (comisión${+x.extra ? ' + extras' : ''})</span><b>${money0(x.comision_pendiente)}</b></div>` : ''}
-      </div>`).join('')}</div>
+        </details>
+      </div>`; }).join('')}</div>
 
       ${paqVs.length ? `<div class="card"><div class="card-head"><h2>📦 Paquetería · ${esc(per)}</h2><span class="badge b-ok">siempre por transferencia, por adelantado</span></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vendedor</th><th class="num">Envíos</th><th class="num">Cobrado (al banco)</th><th class="num">A paquetería</th><th class="num">Comisión</th><th class="num">Costo café</th><th class="num">Utilidad bruta</th></tr></thead><tbody>
@@ -615,7 +300,6 @@ VIEWS['caja'] = async (v, q) => {
         </tbody></table></div></div>` : ''}
       </div>
       </div>`;
-    const irCaja = bindTabs(box, 'caja');
     $$('[data-devolver]', box).forEach((b) => b.addEventListener('click', () => formDevolver(admins.find((a) => a.id === b.dataset.devolver))));
     animarNumeros(box);
     $$('[data-depositar]', box).forEach((b) => b.addEventListener('click', () => formDinero('deposito', { vendedor: b.dataset.depositar })));
@@ -660,16 +344,12 @@ VIEWS['caja'] = async (v, q) => {
         }); });
       }));
     });
-    const irDeudas = () => { if (!ME?.dueno) return; irSal('prov'); $('#salidas', box).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    const irDeudas = () => { if (!ME?.dueno) return; const p = $('#cj-prov', box); p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $$('[data-ir=deudas]', box).forEach((b) => b.addEventListener('click', irDeudas));
-    // salidas del negocio: gastos operativos | comisiones y paquetería (mismo núcleo, sin mezclarse)
-    tarjetaGastos($('#gastos-cj', box));
-    const irSal = (k) => {
-      salTab = k;
-      $$('[data-sal] [data-s]', box).forEach((x) => x.classList.toggle('on', x.dataset.s === k));
-      $$('[data-sp]', box).forEach((x) => { x.hidden = x.dataset.sp !== k; });
-    };
-    $$('[data-sal] [data-s]', box).forEach((b) => b.addEventListener('click', () => { FX.tap(); irSal(b.dataset.s); }));
+    // salidas del negocio: tablero con reglas, firmas pendientes y lo que se debe de su bolsa
+    CajaSalidas.tablero($('#cj-tablero', box), { gp, alCambiar: load, abrirGasto: (k) => abrirGasto(k),
+      alPagar: (id, o) => formPagarPendientes(id, o, gpCache[id], +(vs.find((x) => x.vendedor_id === id)?.comision_pendiente || 0)) });
+    CajaSalidas.firmas($('#cj-firmas', v), load);
     if (q.ir) {
       const ir = q.ir; q.ir = '';
       if (ir === 'deudas') setTimeout(irDeudas, 50);
@@ -875,24 +555,10 @@ VIEWS['caja'] = async (v, q) => {
       dlg.close(); toast(`Pagado ${money0(t.tot)}${ids.length ? ` · ${ids.length} ${ids.length === 1 ? 'envío' : 'envíos'}` : ''}${t.com ? ' + comisión' : ''}${origen === 'mixto' ? ` · 💵 ${money0(ef)} + 🏦 ${money0(t.tot - ef)}` : ''}`); load(); recargarHist();
     }); });
   }
-  // 🏠 Renta: no se registra a mano; aquí solo se ve cómo va (y se pone al día)
-  const diaL = (d) => new Date(d + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' });
-  async function verRenta() {
-    modal(`<h2>🧾 Registrar gasto</h2><div class="seg seg-sm" id="dboton" style="flex-wrap:wrap;margin:6px 0 8px">${BOTONES_GASTO.map(([k, l]) => `<button type="button" data-b="${k}" class="${k === 'renta' ? 'on' : ''}">${l}</button>`).join('')}</div><div id="drenta"><div class="empty">Cargando…</div></div>`);
-    $$('#dboton [data-b]', dlg).forEach((x) => x.addEventListener('click', () => { if (x.dataset.b !== 'renta') { dlg.close(); formDinero('gasto', { boton: x.dataset.b }); } }));
-    try {
-      await API.rpc('renta_al_dia');
-      const g = await API.rpc('gastos_fijos');
-      const est = (r) => r.estado === 'pagada' ? (r.cuenta === 'caja' ? `✓ del efectivo de ${esc(r.de || '—')}` : '✓ del banco') : r.estado === 'por_pagar' ? '⏳ por pagar del banco (Luis)' : '↩ revertida';
-      $('#drenta', dlg).innerHTML = `<p class="muted">${money0(g.renta_monto)} cada lunes, solos: del efectivo del administrador que traiga; si nadie trae, Luis la paga del banco. Siguiente: ${diaL(g.proximo_lunes)}.</p>
-        ${g.rentas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Lunes</th><th>Cómo se pagó</th></tr></thead><tbody>${g.rentas.map((r) => `<tr><td>${diaL(r.lunes)}</td><td>${est(r)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Todavía no toca ninguna</div>'}
-        <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button></div>`;
-      $('#drenta [data-close]', dlg).addEventListener('click', () => dlg.close());
-      load(); recargarHist();
-    } catch (e) { $('#drenta', dlg).innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; }
-  }
+  const abrirGasto = (boton = '') => CajaSalidas.formGasto(d, { boton: boton === 'otro' ? 'insumos' : boton, alCambiar: load });
   function formDinero(tipo, pre = {}) {
     if (!d) return toast('Espera un segundo, todavía se están cargando los saldos', true);
+    if (tipo === 'gasto') return abrirGasto(pre.boton || '');
     if (tipo === 'pago_envio') return formPaq(pre);
     if (tipo === 'retiro_admin') return formRetiro(pre);
     if (tipo === 'cuadre') return formCuadre();
@@ -916,27 +582,23 @@ VIEWS['caja'] = async (v, q) => {
     abiertas.forEach((x) => { const k = provKey(x); let c = cuentas.find((y) => y.k === k); if (!c) cuentas.push(c = { k, nombre: x.proveedor, n: 0, saldo: 0 }); c.n++; c.saldo += +x.saldo; });
     const esCuenta = (v) => String(v).startsWith('p:');
     let deuda = pre.prov ? 'p:' + pre.prov : pre.deuda || abiertas[0]?.id;
-    const boton = tipo === 'gasto' ? (pre.boton || 'gas') : null;
-    if (boton === 'renta') return verRenta();
-    let cat = boton === 'ml' ? 'bolsas' : boton === 'otro' ? 'otros' : boton === 'recarga' ? 'recarga' : 'gasolina';
     const vx = (id) => vs.find((x) => x.vendedor_id === id);
-    const conceptoReq = tipo === 'gasto' ? ['ml', 'otro'].includes(boton) : ['ingreso', 'ajuste'].includes(tipo);
+    const conceptoReq = ['ingreso', 'ajuste'].includes(tipo);
     const sugerido = () => {
       if (tipo === 'deposito') return +(vx(vend)?.en_poder || 0);
       if (tipo === 'pago_comision') { const p = +(vx(vend)?.comision_pendiente || 0); return origen === 'banco' || origen === 'mixto' ? p : Math.min(p, +(vx(origen)?.en_poder || 0)); }
       if (tipo === 'pago_envio') return +d.por_pagar.paqueteria;
       if (tipo === 'pago_proveedor') return esCuenta(deuda) ? +(cuentas.find((c) => 'p:' + c.k === deuda)?.saldo || 0) : +(abiertas.find((x) => x.id === +deuda)?.saldo || 0);
-      if (boton === 'recarga') return 100;
       return '';
     };
     const pickVend = (lista, sub) => `<div class="pick-row" id="dvend">${lista.map((x) => `<button type="button" class="pick ${vend === x.vendedor_id ? 'on' : ''}" data-v="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>${sub(x)}</small></button>`).join('')}</div>`;
     // mixto: parte del efectivo de alguien (mixVend) y el resto del banco
-    const puedeMix = ['gasto', 'pago_comision', 'pago_proveedor'].includes(tipo);
+    const puedeMix = ['pago_comision', 'pago_proveedor'].includes(tipo);
     // comisión: de su efectivo o del efectivo de cualquier otro vendedor que traiga (p. ej. Rola le paga a Padawan)
     const otrosConEf = () => vs.filter((x) => x.vendedor_id !== vend && +x.en_poder > 0);
     const conEf = () => (tipo === 'pago_comision' ? [vx(vend), ...otrosConEf()] : vs).filter((x) => x && +x.en_poder > 0);
     let mixVend = '';
-    // gasto pendiente: lo pagó alguien de su bolsa (vendedor o admin) y se le reembolsa después
+    // pago a proveedor pendiente: lo pagó alguien de su bolsa (vendedor o admin) y se le reembolsa después
     const personas = [...vs.map((x) => ({ id: x.vendedor_id, nombre: x.nombre, usuario: x.usuario })),
       ...adminsCache.filter((a) => !vs.some((x) => x.vendedor_id === a.id)).map((a) => ({ id: a.id, nombre: a.nombre, usuario: a.usuario }))];
     let quien = '';
@@ -949,7 +611,7 @@ VIEWS['caja'] = async (v, q) => {
       const mixOk = puedeMix && conEf().length > 0;
       if (origen === 'mixto' && !mixOk) origen = 'banco';
       if (origen === 'mixto' && !conEf().some((x) => x.vendedor_id === mixVend)) mixVend = conEf()[0].vendedor_id;
-      return `<div class="pick-row" id="dorig">${tipo === 'pago_proveedor' || (tipo === 'gasto' && ME?.dueno && boton === 'otro') ? `<button type="button" class="pick ${origen === 'pendiente' ? 'on' : ''}" data-o="pendiente"><span class="mini-ava mini-of">⏳</span>Pendiente<small>lo pagó de su bolsa</small></button>` : ''}<button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
+      return `<div class="pick-row" id="dorig">${tipo === 'pago_proveedor' ? `<button type="button" class="pick ${origen === 'pendiente' ? 'on' : ''}" data-o="pendiente"><span class="mini-ava mini-of">⏳</span>Pendiente<small>lo pagó de su bolsa</small></button>` : ''}<button type="button" class="pick ${origen === 'banco' ? 'on' : ''}" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
         ${lista.map((x) => `<button type="button" class="pick ${origen === x.vendedor_id ? 'on' : ''}" data-o="${x.vendedor_id}" ${!entra && +x.en_poder <= 0 ? 'disabled' : ''}><span class="mini-ava">${avatar(x)}</span>${tipo === 'pago_comision' && x.vendedor_id === vend ? 'De su efectivo' : `Efectivo de ${esc(x.nombre)}`}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}
         ${puedeMix ? `<button type="button" class="pick ${origen === 'mixto' ? 'on' : ''}" data-o="mixto" ${mixOk ? '' : 'disabled'}><span class="mini-ava mini-of">🔀</span>Mixto<small>efectivo + banco</small></button>` : ''}</div>
         ${pickQuien()}
@@ -958,21 +620,16 @@ VIEWS['caja'] = async (v, q) => {
           ${conEf().length > 1 ? `<div class="small muted" style="margin:10px 0 6px">¿Efectivo de quién?</div><div class="pick-row" id="dmixv">${conEf().map((x) => `<button type="button" class="pick ${mixVend === x.vendedor_id ? 'on' : ''}" data-mv="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}</div>` : ''}
           ${mixBox('dmix', '')}</div>` : ''}`;
     };
-    const bInfo = BOTONES_GASTO.find((b) => b[0] === boton);
-    modal(`<h2>${tit}</h2>${tipo === 'gasto' ? `<div class="seg seg-sm" id="dboton" style="flex-wrap:wrap;margin:6px 0 8px">${BOTONES_GASTO.map(([k, l]) => `<button type="button" data-b="${k}" class="${k === boton ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <div class="small muted">${esc(ME?.dueno ? bInfo[3] : bInfo[2])}</div>` : `<div class="muted">${desc}</div>`}
+    modal(`<h2>${tit}</h2><div class="muted">${desc}</div>
       <form id="fdin">
         ${tipo === 'deposito' ? `<div class="field"><span>¿Quién lo mandó al banco?</span>${pickVend(vs, (x) => `trae ${money0(x.en_poder)}`)}</div>
           <div class="field"><span>¿Cómo llegó al banco?</span><div class="seg" id="dmet"><button type="button" class="${pre.metodo === 'transferencia' ? '' : 'on'}" data-m="deposito">🏧 Depósito</button><button type="button" class="${pre.metodo === 'transferencia' ? 'on' : ''}" data-m="transferencia">📲 Transferencia</button></div></div>` : ''}
         ${tipo === 'pago_comision' ? `<div class="field"><span>¿A quién?</span>${pickVend(conPend, (x) => `se le deben ${money0(x.comision_pendiente)}`)}</div>` : ''}
         ${tipo === 'pago_proveedor' ? `<label class="field"><span>¿A quién le abonas?</span><select name="deuda">${cuentas.some((c) => c.n > 1) ? `<optgroup label="Toda la cuenta">${cuentas.filter((c) => c.n > 1).map((c) => `<option value="p:${esc(c.k)}" ${'p:' + c.k === deuda ? 'selected' : ''}>${esc(c.nombre)} · toda la cuenta (${c.n} compras) — se le debe ${money0(c.saldo)}</option>`).join('')}</optgroup><optgroup label="Una compra">` : ''}${abiertas.map((x) => `<option value="${x.id}" ${!esCuenta(deuda) && x.id === +deuda ? 'selected' : ''}>${esc(x.proveedor)} · ${esc(x.concepto)} — resta ${money0(x.saldo)}</option>`).join('')}${cuentas.some((c) => c.n > 1) ? '</optgroup>' : ''}</select></label>
           <div class="small muted" id="dcuenta" ${esCuenta(deuda) ? '' : 'hidden'} style="margin:-4px 0 10px">El abono se reparte solo entre sus compras, de la más vieja a la más nueva.</div>` : ''}
-        ${CATS_BOTON[boton] ? `<div class="field"><span>${boton === 'ml' ? '¿Qué compraste?' : '¿Qué es?'}</span><div class="chips" id="dcat">${CATS_BOTON[boton].map((k) => catGasto(k)).map(([k, e, l]) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-k="${k}">${e} ${l}</button>`).join('')}</div></div>` : ''}
         ${tipo !== 'deposito' ? `<div class="field"><span>${['ingreso'].includes(tipo) ? '¿A dónde entra?' : tipo === 'ajuste' ? '¿Qué saldo corriges?' : '¿De dónde sale?'}</span><div id="dorig-w">${pickOrigen()}</div></div>` : ''}
         <label class="field"><span>Monto</span><input name="m" type="number" step="any" ${tipo === 'ajuste' ? '' : 'min="0.01"'} required inputmode="decimal" class="input-big" value="${sugerido()}"></label>
-        ${boton === 'otro' ? `<label class="field"><span>¿A quién se le paga? <i class="muted">(proveedor, persona o cualquier nombre)</i></span><input name="b" list="dbenef" maxlength="120" autocomplete="off" placeholder="Ej. Juan Pablo"><datalist id="dbenef">${(d.beneficiarios || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>` : ''}
-        ${['ml', 'otro'].includes(boton) ? `<label class="field"><span>Foto del comprobante ${boton === 'ml' && !ME?.dueno ? '<i class="muted">(obligatoria)</i>' : '<i class="muted">(opcional)</i>'}</span><input name="foto" type="file" accept="image/*" capture="environment" ${boton === 'ml' && !ME?.dueno ? 'required' : ''}></label>` : ''}
-        ${boton === 'recarga' ? '' : `<label class="field"><span>${tipo === 'gasto' ? (boton === 'ml' ? 'Detalle de la compra' : boton === 'gas' ? 'Nota' : '¿En qué se gastó?') : 'Concepto'}${conceptoReq ? '' : ' <i class="muted">(opcional)</i>'}</span><input name="c" ${conceptoReq ? 'required' : ''} maxlength="200" placeholder="${tipo === 'gasto' ? ({ gas: 'Ej. envíos de la tarde', ml: 'Ej. 1200 bolsas para medias', otro: 'Ej. pago de producción al Padawan' })[boton] : tipo === 'deposito' ? 'Ej. depósito en OXXO' : ''}"></label>`}
+        <label class="field"><span>Concepto${conceptoReq ? '' : ' <i class="muted">(opcional)</i>'}</span><input name="c" ${conceptoReq ? 'required' : ''} maxlength="200" placeholder="${tipo === 'deposito' ? 'Ej. depósito en OXXO' : ''}"></label>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Guardar</button></div>
       </form>`);
     const f = $('#fdin', dlg);
@@ -1013,8 +670,6 @@ VIEWS['caja'] = async (v, q) => {
     f.m.addEventListener('input', pintaMix);
     let metodoDep = pre.metodo === 'transferencia' ? 'transferencia' : 'deposito';
     $$('#dmet button', dlg).forEach((x) => x.addEventListener('click', () => { metodoDep = x.dataset.m; $$('#dmet button', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
-    $$('#dboton [data-b]', dlg).forEach((x) => x.addEventListener('click', () => { if (x.dataset.b !== boton) { dlg.close(); formDinero('gasto', { ...pre, boton: x.dataset.b }); } }));
-    $$('#dcat .chip', dlg).forEach((x) => x.addEventListener('click', () => { cat = x.dataset.k; $$('#dcat .chip', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     $$('#dvend .pick', dlg).forEach((x) => x.addEventListener('click', () => {
       vend = x.dataset.v; $$('#dvend .pick', dlg).forEach((y) => y.classList.toggle('on', y === x));
       if (tipo === 'deposito') origen = vend;
@@ -1032,12 +687,6 @@ VIEWS['caja'] = async (v, q) => {
           await API.rpc('registrar_pago_pendiente', { p_persona: quien, p_tipo: 'proveedor', p_monto: +f.m.value, p_proveedor: prov, p_concepto: f.c.value || null });
           dlg.close(); FX.exito();
           toast(`Anotado: ${personas.find((x) => x.id === quien)?.nombre} le pagó a ${prov} de su bolsa · se le reembolsa después`); load(); recargarHist();
-          return;
-        }
-        if (tipo === 'gasto' && origen === 'pendiente') {
-          await API.rpc('registrar_gasto_pendiente', { p_persona: quien, p_monto: +f.m.value, p_concepto: f.c.value, p_categoria: cat, p_beneficiario: f.b?.value.trim() || null });
-          dlg.close(); FX.exito();
-          toast(`Gasto pendiente anotado a ${personas.find((x) => x.id === quien)?.nombre}`); load(); recargarHist();
           return;
         }
         const esMix = origen === 'mixto';
@@ -1058,21 +707,10 @@ VIEWS['caja'] = async (v, q) => {
           load(); recargarHist();
           return;
         }
-        if (tipo === 'gasto') {   // Café Seguro fase 2: cada botón con sus reglas; la base las vuelve a revisar
-          const foto = await comprimirFoto(f.foto?.files?.[0]);
-          if (boton === 'ml' && !foto && !ME?.dueno) throw new Error('Sube la foto del comprobante');
-          const r = await API.rpc('registrar_gasto', { p_boton: boton, p_cuenta: esMix ? 'mixto' : enCaja ? 'caja' : 'banco', p_monto: +f.m.value, p_concepto: f.c?.value || null,
-            p_vendedor: esMix ? mixVend : enCaja ? origen : null, p_categoria: cat, p_beneficiario: f.b?.value.trim() || null,
-            p_efectivo: esMix ? mix.ef : null, p_foto: foto });
-          dlg.close(); FX.exito();
-          toast(r.pendiente ? `⏳ Enviado a Luis para aprobar (${r.motivo}). El dinero no se mueve hasta que lo apruebe.` : ME?.dueno ? 'Gasto registrado' : 'Gasto registrado · Luis lo confirma');
-          load(); recargarHist();
-          return;
-        }
         const concDep = tipo === 'deposito' && !f.c.value.trim() && metodoDep === 'transferencia' ? `${vx(vend)?.nombre || ''} transfirió su efectivo al banco` : f.c.value;
         await API.rpc('registrar_dinero', { p_tipo: tipo, p_cuenta: esMix ? 'mixto' : enCaja ? 'caja' : 'banco', p_monto: +f.m.value, p_concepto: concDep,
-          p_vendedor: tipo === 'pago_comision' ? vend : esMix ? mixVend : enCaja ? origen : null, p_categoria: tipo === 'gasto' ? cat : null, p_deuda: tipo === 'pago_proveedor' ? +deuda : null,
-          p_beneficiario: tipo === 'gasto' ? (f.b.value.trim() || null) : null, p_efectivo: esMix ? mix.ef : null });
+          p_vendedor: tipo === 'pago_comision' ? vend : esMix ? mixVend : enCaja ? origen : null, p_categoria: null, p_deuda: tipo === 'pago_proveedor' ? +deuda : null,
+          p_beneficiario: null, p_efectivo: esMix ? mix.ef : null });
         dlg.close();
         if (['deposito', 'pago_proveedor', 'pago_comision', 'pago_envio'].includes(tipo)) FX.caja(); else FX.exito();
         toast('Movimiento registrado'); load(); recargarHist();
@@ -1122,7 +760,7 @@ VIEWS['caja'] = async (v, q) => {
       });
     });
   }
-  $$('.acciones [data-op]', v).forEach((b) => b.addEventListener('click', () => formDinero(b.dataset.op)));
+  $$('.cj-acc [data-op]', v).forEach((b) => b.addEventListener('click', () => { FX.tap(); formDinero(b.dataset.op); }));
   await load();
   // al revertir un gasto desde el panel, se recalculan los saldos
   const onRev = () => { if (!document.body.contains(v)) return document.removeEventListener('gasto-revertido', onRev); load(); recargarHist(); };

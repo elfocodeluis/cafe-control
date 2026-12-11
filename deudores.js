@@ -1,4 +1,4 @@
-// Deudores: clientes de confianza que se llevaron producto a crédito. Aviso arriba de Finanzas y panel para cobrarles.
+// Deudores: clientes de confianza que se llevaron producto a crédito. Tarjeta «Por cobrar» de Home y panel para cobrarles.
 (function () {
   const diasDesde = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso)) / 864e5));
   const hace = (iso) => { const d = diasDesde(iso); return d === 0 ? 'hoy' : d === 1 ? 'desde ayer' : `hace ${d} días`; };

@@ -9,7 +9,7 @@ const ahoraLocal = () => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
 
-function pedirTexto(titulo, texto, etiqueta, ok = 'Guardar') {
+function pedirTexto(titulo, texto, etiqueta, ok = 'Guardar', { opcional = false } = {}) {
   return new Promise((resolve) => {
     modal(`<h2>${esc(titulo)}</h2><p class="muted" style="white-space:pre-line">${esc(texto)}</p>
       <label class="field"><span>${esc(etiqueta)}</span><input id="pt-in" maxlength="200" autocomplete="off"></label>
@@ -17,7 +17,7 @@ function pedirTexto(titulo, texto, etiqueta, ok = 'Guardar') {
     let fin = false;
     const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
     const inp = $('#pt-in', dlg); inp.focus();
-    $('[data-si]', dlg).onclick = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return toast('Escribe el motivo', true); } done(v); };
+    $('[data-si]', dlg).onclick = () => { const v = inp.value.trim(); if (!v && !opcional) { inp.focus(); return toast('Escribe el motivo', true); } done(v); };
     $('[data-no]', dlg).onclick = () => done(null);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-si]', dlg).click(); });
     dlg.addEventListener('close', () => done(null), { once: true });
