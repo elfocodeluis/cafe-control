@@ -47,7 +47,9 @@ function utilidades(d) {
   const vt = d.ventas;
   const bruta = vt.productos - vt.costo;
   const merma = +(d.merma?.costo || 0);
-  const neta = bruta - vt.comisiones + (vt.envio_cobro - vt.envio_costo) - d.gastos - merma;
+  // Lo que deben los clientes resta hasta que lo paguen; el abono suma el día que entra (creditos_periodo).
+  const ajU = +(d.cred?.ajuste_utilidad || 0);
+  const neta = bruta - vt.comisiones + (vt.envio_cobro - vt.envio_costo) - d.gastos - merma + ajU;
   return { bruta, neta, merma, margen: vt.productos ? (neta / vt.productos) * 100 : 0 };
 }
 
@@ -68,12 +70,16 @@ function bloqueVentas(box, d, r) {
     ...(+vt.envio_cobro - vt.envio_costo > 0 ? [['Sobrante de envíos · para embalaje', vt.envio_cobro - vt.envio_costo, 'sub', 'El cliente paga la tarifa de envío (o lo que cobra la paquetería si es más); lo que no se le paga a la paquetería se queda en el banco como dinero del negocio, para cajas, cinta y durex']] : []),
     ['Gastos operativos', -d.gastos, 'neg', ''],
     ...(merma ? [['Merma de producción', -merma, 'neg', 'Café que sobró al producir y no alcanzó para una pieza']] : []),
-    ['Utilidad neta', neta, 'tot', 'Lo que realmente nos queda'],
+    ...(+d.cred?.registrado ? [['Ventas a crédito sin cobrar', -d.cred.registrado, 'neg', 'Lo que quedó a deber en las ventas de este periodo. Suma el día que lo paguen.']] : []),
+    ...(+d.cred?.cobrado ? [['Cobrado de créditos', +d.cred.cobrado, 'pos', 'Abonos de clientes que debían, cobrados en este periodo']] : []),
+    ...(+d.cred?.faltante ? [['Faltantes anotados en Deudores', -d.cred.faltante, 'neg', 'Dinero o café que alguien debe reponer (no es venta)']] : []),
+    ...(+d.cred?.repuesto ? [['Faltantes repuestos', +d.cred.repuesto, 'pos', '']] : []),
+    ['Utilidad neta', neta, 'tot', 'Lo que realmente nos queda (sin lo que todavía deben)'],
   ];
   const maxWf = Math.max(1, ...wf.map((w) => Math.abs(w[1])));
   box.innerHTML = `
     <div class="kpis kpis-g4">
-      ${kpi('Ventas', cuenta(vt.total), `${vt.num} ventas · ${fnum(d.piezas)} piezas`, { href: '#/ventas', det: barra2(vt.efectivo, vt.transferencia) })}
+      ${kpi('Ventas', cuenta(+vt.total + +(d.cred?.ajuste_ventas || 0)), +d.cred?.registrado ? `${money0(vt.total)} registrado · ${money0(d.cred.registrado)} a crédito · ${vt.num} ventas` : `${vt.num} ventas · ${fnum(d.piezas)} piezas`, { href: '#/ventas', det: barra2(vt.efectivo, vt.transferencia), info: 'Ya cobrado: lo que quedó a crédito no cuenta hasta que lo paguen, y entonces suma el día que entra el dinero.' })}
       ${kpi('Utilidad bruta', cuenta(bruta), vt.productos ? `margen bruto ${fnum((bruta / vt.productos) * 100, 1)}% · ventas de producto − costo del café` : 'ventas de producto − costo del café', { cls: bruta > 0 ? 'ok' : '', info: 'Lo que deja el producto antes de pagar comisiones, envíos y gastos.' })}
       ${kpi('Utilidad neta', cuenta(neta), `margen ${fnum(margen, 1)}% · después de comisiones, envíos, gastos y merma`, { cls: neta < 0 ? 'bad' : neta > 0 ? 'ok' : '', info: 'Lo que realmente nos queda. El detalle está en “¿Cuánto ganamos?”.' })}
       ${kpi('Comisiones', cuenta(vt.comisiones), 'En efectivo se la quedan al cobrar; las de transferencia se les pagan después', { det: desglose(pv.filter((p) => +p.comision).map((p) => ({ ...p, monto: p.comision }))) })}
@@ -301,7 +307,7 @@ VIEWS['resumen'] = async (v) => {
     // la gráfica de un solo día se ve mejor con los 14 días anteriores
     const dia = r.hoy ? diaMX() : r.dia;
     const rs = dia ? { clave: 'custom', desde: isoMX(masDias(dia, -13)), hasta: isoMX(masDias(dia, 1)), etiqueta: 'Últimos 14 días' } : r;
-    const [d, serie, tes, cli, crec, retTodo, retPer] = await Promise.all([
+    const [d, serie, tes, cli, crec, retTodo, retPer, cred] = await Promise.all([
       API.rpc('resumen', { p_desde: r.desde, p_hasta: r.hasta }),
       dia ? API.rpc('resumen', { p_desde: rs.desde, p_hasta: rs.hasta }) : null,
       API.rpc('tesoreria', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
@@ -309,8 +315,10 @@ VIEWS['resumen'] = async (v) => {
       API.rpc('crecimiento').catch(() => null),
       API.rpc('retiros_admin', { p_desde: '2000-01-01T00:00:00Z', p_hasta: '2100-01-01T00:00:00Z' }).catch(() => null),
       API.rpc('retiros_admin', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
+      API.rpc('creditos_periodo', { p_desde: r.desde, p_hasta: r.hasta }).catch(() => null),
     ]).catch((e) => { toast(e.message, true); return []; });
     if (yo !== n || !d) return;
+    d.cred = cred;
     if (cli) d.clientes_top = cli;
     if (crec) d.crecimiento = crec;
     $('#res', v).classList.remove('cargando');

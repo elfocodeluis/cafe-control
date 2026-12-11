@@ -88,20 +88,25 @@
   /* ---------- datos ---------- */
   async function traer(r) {
     const p = { p_desde: r.desde, p_hasta: r.hasta };
-    const [res, tab, crec, cli] = await Promise.all([
+    const [res, tab, crec, cli, cred] = await Promise.all([
       API.rpc('resumen', p),
       API.rpc('home_tablero', p).catch((e) => ({ falta: e.message })),
       API.rpc('crecimiento').catch(() => null),
       API.rpc('clientes_top', p).catch(() => []),
+      API.rpc('creditos_periodo', p).catch(() => null),
     ]);
-    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [] };
+    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [], cred };
   }
 
   // Los 13 botones del bloque 1. Cada uno: número grande, renglón chico y su ventana de detalle.
   function botones(d, r) {
     const R = d.res, T = d.tab, vt = R.ventas, txt = r.txt;
     const merma = +(R.merma?.costo || 0), bruta = vt.productos - vt.costo, envNeto = vt.envio_cobro - vt.envio_costo;
-    const neta = bruta - vt.comisiones + envNeto - R.gastos - merma;   // lo que de verdad queda, ya pagado todo
+    // Lo que deben los clientes es faltante: resta a ventas y utilidad hasta que lo paguen; el abono suma el día que entra
+    // (creditos_periodo, migración 20261211_1900). Los faltantes que no son venta (ej. auditoría) solo restan a la utilidad.
+    const C = d.cred, ajV = +(C?.ajuste_ventas || 0), ajU = +(C?.ajuste_utilidad || 0);
+    const ventasCob = +vt.total + ajV;
+    const neta = bruta - vt.comisiones + envNeto - R.gastos - merma + ajU;   // lo que de verdad queda, ya pagado todo y sin lo que deben
     const pv = (R.por_vendedor || []).slice();
     const enPoder = pv.reduce((s, x) => s + Math.max(0, +x.en_poder || 0), 0);
     const vic = pv.find((x) => /mclov|vicente/i.test((x.usuario || '') + ' ' + (x.nombre || '')));
@@ -117,10 +122,11 @@
     const gcat = T?.gastos_cat || [];
     const sinDato = '<span>falta la migración nueva</span>';
     const L = [
-      { k: 'ventas', t: 'Ventas', c: '#8f6bff', g: 1, f: 1, v: vt.total, ir: '#/ventas',
-        sub: `${A ? delta(vt.total, A.total) : ''}<span><b>${mx(vt.efectivo)}</b> efectivo</span><span><b>${mx(vt.transferencia)}</b> transferencia</span>`,
+      { k: 'ventas', t: 'Ventas', c: '#8f6bff', g: 1, f: 1, v: ventasCob, ir: '#/ventas',
+        sub: `${A ? delta(vt.total, A.total) : ''}${+C?.registrado ? `<span style="color:#ffb547"><b style="color:#ffb547">${mx(vt.total)}</b> registrado · <b style="color:#ffb547">${mx(C.registrado)}</b> a crédito</span>` : ''}<span><b>${mx(vt.efectivo)}</b> efectivo</span><span><b>${mx(vt.transferencia)}</b> transferencia</span>`,
         bar: vt.total ? [[vt.efectivo / vt.total, '#45ffb0'], [vt.transferencia / vt.total, '#3fe4ff']] : null,
-        det: [['Efectivo', vt.efectivo, '#45ffb0'], ['Transferencia', vt.transferencia, '#3fe4ff'], ['Transferencias por verificar en el banco', vt.transferencia_pendiente, null, 'i'],
+        det: [['Ventas registradas', vt.total, '#8f6bff'], ...(C ? [['Quedó a crédito (aún no se cobra)', -C.registrado, '#ff4f73'], ['Cobrado de créditos en el periodo', +C.cobrado, '#45ffb0']] : []),
+          ['Efectivo', vt.efectivo, '#45ffb0'], ['Transferencia', vt.transferencia, '#3fe4ff'], ['Transferencias por verificar en el banco', vt.transferencia_pendiente, null, 'i'],
           ['Número de ventas', vt.num, null, 'n'], ['Piezas', R.piezas, null, 'n'], ...(T ? [['Descuentos que se dieron', T.descuentos, null, 'i']] : []), ['Envío cobrado a clientes', vt.envio_cobro, null, 'i']] },
       { k: 'boveda', t: 'Bóveda', c: '#3fe4ff', g: 1, v: +R.dinero.banco + +R.dinero.caja + enPoder, ir: '#/boveda',
         sub: `<span><b>${kx(R.dinero.banco)}</b> banco</span><span><b>${kx(R.dinero.caja)}</b> caja</span><span><b>${kx(enPoder)}</b> con vendedores</span>`,
@@ -129,10 +135,13 @@
           ['Transferencias por verificar', R.dinero.por_verificar, null, 'i'], ['Comisiones por pagar', -R.dinero.por_pagar_comisiones, null, 'i'], ['Paquetería por pagar', -R.dinero.por_pagar_paqueteria, null, 'i']],
         nota: 'El dinero que traen los vendedores cuenta como dinero del negocio.' },
       { k: 'utilidad', t: 'Utilidad', c: '#45ffb0', g: 1, f: 1, v: neta, ir: '#/resumen',
-        sub: `${A ? delta(compAhora, compAntes) : ''}<span>ya pagado todo</span>${T && +T.creditos.periodo ? `<span style="color:#ffb547"><b style="color:#ffb547">${mx(T.creditos.periodo)}</b> en créditos sin cobrar</span>` : ''}`,
+        sub: `${A ? delta(compAhora, compAntes) : ''}<span>ya pagado todo</span>${ajU < 0 ? `<span style="color:#ffb547">ya resta <b style="color:#ffb547">${mx(-ajU)}</b> que deben</span>` : ''}`,
         det: [['Ventas de producto', vt.productos, '#8f6bff'], ['Costo del café', -vt.costo, '#ff4f73'], ['Comisiones', -vt.comisiones, '#ff4f73'], ['Envíos (cobrado − pagado)', envNeto, envNeto < 0 ? '#ff4f73' : '#45ffb0'],
-          ['Gastos', -R.gastos, '#ff4f73'], ['Merma', -merma, '#ff4f73'], ...(T ? [['Ya incluido arriba: descuentos dados', -T.descuentos, null, 'i'], ['Pendiente: créditos sin cobrar', T.creditos.periodo, null, 'i']] : [])],
-        nota: 'Lo que realmente queda para la bolsa: ventas menos café, comisiones, envíos, gastos y merma.' },
+          ['Gastos', -R.gastos, '#ff4f73'], ['Merma', -merma, '#ff4f73'],
+          ...(C ? [['Ventas a crédito sin cobrar', -C.registrado, '#ff4f73'], ['Cobrado de créditos', +C.cobrado, '#45ffb0'],
+            ...(+C.faltante ? [['Faltantes anotados en Deudores', -C.faltante, '#ff4f73']] : []), ...(+C.repuesto ? [['Faltantes repuestos', +C.repuesto, '#45ffb0']] : [])] : []),
+          ...(T ? [['Ya incluido arriba: descuentos dados', -T.descuentos, null, 'i']] : [])],
+        nota: 'Lo que realmente queda para la bolsa: ventas menos café, comisiones, envíos, gastos y merma, y sin lo que todavía deben (eso suma el día que lo paguen).' },
       { k: 'gastos', t: 'Gastos', c: '#ff4f73', g: 1, f: 1, v: R.gastos, ir: '#/caja',
         sub: `${A ? delta(R.gastos, A.gastos, true) : ''}<span>${esc(gcat.slice(0, 3).map((g) => g.categoria).join(', ') || 'sin gastos')}</span>`,
         det: gcat.length ? gcat.map((g) => [g.categoria[0].toUpperCase() + g.categoria.slice(1), g.total, '#ff4f73']) : [['Sin gastos en el periodo', 0, null, 'i']] },

@@ -50,18 +50,51 @@
               ${x.nota ? `<small class="muted">📝 ${esc(x.nota)}</small>` : ''}
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
               ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}</div>
-            <button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
+            <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: sale de la lista y queda como pérdida">No pagará</button></div>
           </div>`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
+      const perdidos = (d.perdidos || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>Dados por perdidos (${d.perdidos.length}) · ${money0(d.perdidos.reduce((s, x) => s + +x.debe, 0))}</summary>
+        <div class="deu-hist">${d.perdidos.map((x) => `<div><span>${fecha(x.fecha)} · ${esc(x.cliente)} ${folio(x.id)}${x.quien ? ` · ${esc(x.quien)}` : ''}</span><b>${money0(x.debe)}</b>
+          <button type="button" class="btn btn-sm btn-ghost" data-regresar="${x.id}" data-cli="${esc(x.cliente)}">Regresó</button></div>`).join('')}</div></details>` : '';
       const cobrados = d.cobrados.length ? `<details class="ajuste" style="margin-top:14px"><summary>Últimos cobros</summary>
         <div class="deu-hist">${d.cobrados.map((m) => `<div><span>${fecha(m.fecha)} · ${esc(m.cliente)} ${folio(m.venta)}</span><b>${+m.monto < 0 ? '−' : '+'}${money0(Math.abs(m.monto))} ${m.cuenta === 'caja' ? '💵' : '🏦'}</b></div>`).join('')}</div></details>` : '';
       dlg.querySelector('.modal-body').innerHTML = `<button type="button" class="modal-x" data-close aria-label="Cerrar">✕</button>
         <h2>💳 Deudores</h2>
         <div class="muted small" style="margin-bottom:12px">${d.clientes.length ? `Te deben <b>${money0(d.total)}</b> entre ${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'}. Cuando te paguen, toca <b>Cobrar</b> y el dinero entra al banco o a tu efectivo.` : 'Las ventas a crédito aparecen aquí hasta que se cobran.'}</div>
-        ${cuerpo}${cobrados}`;
+        ${cuerpo}${perdidos}${cobrados}`;
       $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => dlg.close()));
       $$('[data-cobrar]', dlg).forEach((b) => b.addEventListener('click', () => formCobro(b)));
+      $$('[data-perder]', dlg).forEach((b) => b.addEventListener('click', () => formPerdida(b)));
+      $$('[data-regresar]', dlg).forEach((b) => b.addEventListener('click', async () => {
+        let r = null;
+        await run(b, async () => { r = await API.rpc('dar_por_perdida', { p_venta: +b.dataset.regresar, p_motivo: null, p_revertir: true }); });
+        if (!r) return;
+        toast(`${b.dataset.cli} regresó a Deudores`); await pintar(); alCambiar?.();
+      }));
     };
+
+    // El cliente no va a pagar: sale de la lista de cobro. No cambia ningún número (lo que debe ya está restado de la
+    // utilidad desde que quedó a crédito); solo deja de recordarse. Se puede regresar con «Regresó».
+    function formPerdida(b) {
+      const fila = b.closest('.deu-v');
+      if (fila.nextElementSibling?.classList.contains('deu-form')) { fila.nextElementSibling.remove(); return; }
+      $$('.deu-form', dlg).forEach((f) => f.remove());
+      fila.insertAdjacentHTML('afterend', `<form class="deu-form">
+        <label class="field"><span>¿Por qué ${esc(b.dataset.cli)} ya no va a pagar ${money0(+b.dataset.falta)}?</span><input name="m" maxlength="200" placeholder="Ej. se fue y no contesta" required></label>
+        <div class="deu-form-a"><span class="small muted">Sale de la lista y queda como pérdida. Si regresa, la puedes recuperar abajo.</span><button class="btn btn-danger" type="submit">Dar por perdida</button></div></form>`);
+      const f = fila.nextElementSibling;
+      f.m.focus();
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let r = null;
+        await run($('button[type=submit]', f), async () => { r = await API.rpc('dar_por_perdida', { p_venta: +b.dataset.perder, p_motivo: f.m.value }); });
+        if (!r) return;
+        toast(`${b.dataset.cli}: ${money0(+b.dataset.falta)} dados por perdidos`);
+        await pintar();
+        alCambiar?.();
+      });
+    }
 
     function formCobro(b) {
       const fila = b.closest('.deu-v');

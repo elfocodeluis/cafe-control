@@ -1775,6 +1775,8 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .deu-cli-h a { color: inherit; }
 .deu-debe { font-size: 22px; font-weight: 800; color: var(--warn); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .deu-v { display: flex; align-items: center; gap: 12px; padding: 10px 0 2px; border-top: 1px dashed var(--border); margin-top: 10px; }
+.deu-v-b { display: flex; flex-direction: column; gap: 6px; align-items: stretch; flex: none; }
+.deu-hist .btn { margin-left: 8px; }
 .deu-v-i { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: 13px; }
 .deu-v-i small { font-size: 12px; }
 .deu-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin-top: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
