@@ -445,8 +445,12 @@ VIEWS['caja'] = async (v, q) => {
     if (!lista0) return;
     const yaPend = new Set(gpa.filter((g) => g.tipo === 'paqueteria').flatMap((g) => (g.paq || []).map((e) => +e.venta_id)));
     const lista = lista0.filter((x) => !yaPend.has(+x.venta_id));
+    // quién pudo pagarle a la paquetería de su bolsa: todos los vendedores, todos los admins y quien registra
+    // (antes solo salían los vendedores con envíos por pagar y a veces faltaba justo quien pagó)
     const personas = [...new Map([...lista0.map((x) => [x.vendedor_id, { id: x.vendedor_id, nombre: x.vendedor, usuario: x.usuario }]),
-      ...adminsCache.map((a) => [a.id, { id: a.id, nombre: a.nombre, usuario: a.usuario }])]).values()];
+      ...(d?.vendedores || []).map((x) => [x.vendedor_id, { id: x.vendedor_id, nombre: x.nombre, usuario: x.usuario }]),
+      ...adminsCache.map((a) => [a.id, { id: a.id, nombre: a.nombre, usuario: a.usuario }]),
+      [ME.id, { id: ME.id, nombre: ME.nombre, usuario: ME.usuario }]]).values()];
     let quien = '';
     if (!lista.length) return toast('No se le debe nada a la paquetería ✓', true);
     const vends = [];
