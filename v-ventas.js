@@ -275,7 +275,7 @@ VIEWS['ventas'] = async (v, q) => {
         `${money0(p.total)} a nombre de ${admin ? vend().nombre : 'ti'}, con los productos del pedido${p.metodo === 'transferencia' ? ' y su depósito ya verificado' : '. El efectivo queda a tu cargo'}.`, 'Registrar venta'))) return;
       await run(b, async () => {
         const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id });
-        if (!r.cerrado) return toast(`No se registró: ${r.motivo}`, true);
+        if (!r.cerrado) { if (await DobleLlave.descuentoPedido(p.id, r.motivo)) return; return toast(`No se registró: ${r.motivo}`, true); }
         FX.fiesta(); toast(`Venta ${folio(r.venta_id)} registrada · pedido #${p.id} cerrado`);
         await cargarTodo();
       });
@@ -300,7 +300,7 @@ VIEWS['ventas'] = async (v, q) => {
     for (const p of igual) {
       const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id }).catch((e) => ({ cerrado: false, motivo: e.message }));
       if (r && r.cerrado) { hechas++; toast(`Venta ${folio(r.venta_id)} confirmada · pedido #${p.id} cerrado`); }
-      else toast(`Pedido #${p.id}: no se registró: ${r?.motivo || 'error'}`, true);
+      else if (!(await DobleLlave.descuentoPedido(p.id, r?.motivo))) toast(`Pedido #${p.id}: no se registró: ${r?.motivo || 'error'}`, true);
     }
     if (!hechas) return true;   // nada se registró: el formulario queda como estaba
     cart = []; metodo = ''; limpiarForm = true;

@@ -113,5 +113,22 @@
     return el;
   }
 
-  window.DobleLlave = { crear, lista, nombre: (n) => corto({ nombre: n }) };
+  // «Confirmar venta» de un pedido del bot falló porque el cliente pagó menos que el catálogo (p. ej. el bot no cobró
+  // el envío): ofrece pedir el descuento con doble llave (pedido_descuento_proponer, migración 20261211_2350).
+  // Devuelve true si ya se encargó del aviso (propuso, ya estaba o el usuario regresó); false si el error es otro.
+  async function descuentoPedido(id, motivo) {
+    if (!/sumar[ií]a/.test(String(motivo || ''))) return false;
+    const nota = await pedirTexto(`Pedido #${id}: el cliente pagó menos`,
+      `${motivo}.\nSi el bot no cobró el envío o se le hizo un descuento, pídelo con doble llave: la venta se registra sola cuando firmen los dos administradores (Caja y pagos → Esperando firma).`,
+      'Motivo (opcional)', 'Pedir descuento 🔑', { opcional: true });
+    if (nota === null) return true;
+    try {
+      const r = await API.rpc('pedido_descuento_proponer', { p_pedido: id, p_motivo: nota || null });
+      FX.llaveMedia?.();
+      toast(r.ya_estaba ? r.mensaje : `🔑 ${r.resumen?.split('. Al firmar')[0] || 'Descuento pedido'} · ${r.mensaje}`);
+    } catch (e) { FX.error?.(); toast(e.message, true); }
+    return true;
+  }
+
+  window.DobleLlave = { crear, lista, nombre: (n) => corto({ nombre: n }), descuentoPedido };
 })();

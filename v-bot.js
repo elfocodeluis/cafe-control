@@ -136,7 +136,7 @@ VIEWS['bot'] = async (v, q) => {
     await run(b, async () => {
       const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id });
       if (r.cerrado) { FX.exito(); toast(`Venta ${folio(r.venta_id)} registrada`); await recargar(); }
-      else toast(`No se registró: ${r.motivo}`, true);
+      else if (!(await DobleLlave.descuentoPedido(p.id, r.motivo))) toast(`No se registró: ${r.motivo}`, true);
     });
   }));
   $('#wa-ok', v).addEventListener('click', async (e) => {
