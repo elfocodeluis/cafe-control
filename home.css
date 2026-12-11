@@ -295,3 +295,18 @@
   .hm-lista .bt,.hm-lista .vl{grid-column:2}
 }
 @media (prefers-reduced-motion:reduce){.hm-sos.hay,.hm-cap.tiembla,.hm-cap.llega{animation:none}}
+/* Botón flotante «Por cobrar» (deudores) */
+.hm-cobrar{all:unset;box-sizing:border-box;cursor:pointer;position:fixed;right:24px;bottom:24px;z-index:40;display:flex;align-items:center;gap:12px;padding:12px 20px 12px 14px;border-radius:99px;
+  color:var(--ink);background:linear-gradient(135deg,rgba(255,181,71,.22),rgba(255,120,71,.12)),rgba(14,9,32,.82);border:1px solid rgba(255,181,71,.45);backdrop-filter:blur(12px);
+  box-shadow:0 14px 44px -14px rgba(255,181,71,.6)}
+.hm-cobrar[hidden]{display:none}
+.hm-cobrar .ic{font-size:22px;line-height:1}
+.hm-cobrar .tx{display:flex;flex-direction:column;line-height:1.15}
+.hm-cobrar small{font-size:11px;color:#ffd9a0;letter-spacing:.02em}
+.hm-cobrar b{font-family:'Unbounded',var(--font,system-ui);font-weight:500;font-size:18px;color:#ffe2b0}
+.hm-cobrar-n{position:absolute;top:-6px;left:-4px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border-radius:99px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700;color:#1a1030;background:#ffb547}
+.hm-cobrar.vencido{border-color:rgba(255,79,115,.6);box-shadow:0 14px 44px -14px rgba(255,79,115,.7)}
+.hm-cobrar.vencido .hm-cobrar-n{background:#ff4f73;color:#fff}
+.hm-cobrar:focus-visible{outline:2px solid rgba(255,181,71,.9);outline-offset:3px}
+@media (max-width:620px){.hm-cobrar{right:14px;bottom:calc(84px + env(safe-area-inset-bottom));padding:10px 16px 10px 12px}.hm-cobrar b{font-size:16px}}
+

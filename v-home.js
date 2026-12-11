@@ -781,6 +781,9 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
           </div>
         </div>
       </header>
+      <button type="button" class="hm-cobrar hm-press" data-deu hidden aria-label="Por cobrar: ver deudores">
+        <span class="ic" aria-hidden="true">💳</span><span class="tx"><small>Por cobrar</small><b data-deu-t>$0</b></span><i class="hm-cobrar-n" data-deu-n></i>
+      </button>
       <section aria-label="Resumen" data-b1></section>
       <section class="hm-sec">
         <div class="hm-sec-h"><h2>Alfred en vivo</h2><span>Mira cómo atiende, en tiempo real.</span></div>
@@ -830,6 +833,22 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
       finally { root.style.removeProperty('opacity'); }
     }
     pintar(d0, r0);
+    // Botón flotante «Por cobrar»: el dinero que traen los clientes a crédito (y faltantes anotados como deuda).
+    // Abre el mismo panel de Deudores de Finanzas; al cobrar, se refresca el botón y los números de arriba.
+    const deuBtn = $('[data-deu]', root);
+    async function pintarDeu() {
+      if (!window.Deudores) return;
+      const [d, plz] = await Promise.all([API.rpc('deudores').catch(() => null), API.rpc('creditos_con_plazo').catch(() => [])]);
+      if (!vivo() || !d) return;
+      const vencidos = (plz || []).filter((x) => +x.dias < 0).length;
+      deuBtn.hidden = !d.clientes.length;
+      deuBtn.classList.toggle('vencido', vencidos > 0);
+      $('[data-deu-t]', deuBtn).textContent = mx(d.total);
+      $('[data-deu-n]', deuBtn).textContent = d.clientes.length;
+      deuBtn.title = `${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'} te deben ${mx(d.total)}${vencidos ? ` · ${vencidos} con plazo vencido` : ''}`;
+    }
+    deuBtn.onclick = () => Deudores.abrir(() => { pintarDeu(); recargar(deuBtn); });
+    pintarDeu();
     root.addEventListener('pointerdown', (e) => { if (e.target.closest('.hm-press,.hm-cap,.hm-seg button,.hm-toggle button')) sPress(); });
     root.addEventListener('pointerover', (e) => { const b = e.target.closest('.hm-press'); if (b && !b.contains(e.relatedTarget)) sHover(); });
     $$('[data-p]', root).forEach((b) => { b.onclick = () => { S.per = b.dataset.p; S.off = 0; recargar($('.hm-seg', root)); }; });
