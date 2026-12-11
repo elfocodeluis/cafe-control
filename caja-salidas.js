@@ -172,18 +172,23 @@
   }
 
   /* ───────────── Firmas pendientes (todas las decisiones de doble llave) ───────────── */
-  const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤' };
-  async function firmas(box, alCambiar = () => {}) {
+  const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤', almacen: '📦', solicitud: '⏳' };
+  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar' };
+  // acciones: solo esas (p. ej. ['almacen'] en la pantalla del almacén); sin acciones, todas
+  async function firmas(box, alCambiar = () => {}, { acciones = null } = {}) {
     if (!box) return;
     let r;
     try { r = await DobleLlave.lista(); } catch (e) { box.innerHTML = ''; return; }
-    const pend = r.lista.filter((x) => x.estado === 'pendiente');
+    const pend = r.lista.filter((x) => x.estado === 'pendiente' && (!acciones || acciones.includes(x.accion)));
     if (!pend.length) { box.innerHTML = ''; return; }
     const mias = pend.filter((x) => x.admins.some((a) => a.id === ME?.id && !a.firmo));
     box.innerHTML = `<section class="cs-firmas" aria-label="Decisiones esperando firma">
       <div class="cs-firmas-h"><h2>🔑 Esperando firma</h2><span>${mias.length ? `<b>${mias.length}</b> ${mias.length === 1 ? 'espera' : 'esperan'} la tuya` : 'todas tienen tu firma · falta la del otro'}</span></div>
-      <div class="cs-firmas-l">${pend.map((x) => { const falta = x.admins.filter((a) => !a.firmo).map((a) => corto(a.nombre)); const p = x.params || {}; return `<article class="cs-fc ${p.regla ? 'fuera' : ''}" data-id="${x.id}">
-        <div class="cs-fc-i"><span class="cs-fc-e">${ICO[x.accion] || '🔑'}</span><div><b>${esc(x.resumen)}</b>
+      <div class="cs-firmas-l">${pend.map((x) => { const falta = x.admins.filter((a) => !a.firmo).map((a) => corto(a.nombre)); const p = x.params || {};
+        // si el resumen ya empieza con su emoji (⛽, 📥, 🎒…), ese es el ícono y no se repite en el texto
+        const em = (x.resumen || '').match(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u);
+        return `<article class="cs-fc ${p.regla ? 'fuera' : ''}" data-id="${x.id}">
+        <div class="cs-fc-i"><span class="cs-fc-e">${em ? em[1] : ICO[x.accion] || '🔑'}</span><div><b>${esc(em ? x.resumen.slice(em[0].length) : x.resumen)}</b>
           <small>Propuso ${esc(corto(x.propuso))} · ${hace(x.creado)}${p.de ? ` · ${esc(p.de)}` : ''}${p.concepto && x.accion === 'gasto' ? ` · ${esc(limpiar(p.concepto))}` : ''}</small>
           ${p.regla ? `<span class="cs-fc-r">⚠ Fuera de regla: ${esc(p.regla)}</span>` : ''}
           <span class="cs-fc-f">Falta: <b>${esc(falta.join(' y '))}</b></span></div></div>
@@ -191,10 +196,10 @@
     pend.forEach((x) => {
       const card = $(`.cs-fc[data-id="${x.id}"]`, box);
       $('[data-ring]', card).append(DobleLlave.crear({ accion: x.accion, clave: x.clave, params: x.params, resumen: x.resumen, pendiente: x,
-        etiqueta: x.accion === 'gasto' ? 'Firmar gasto' : x.accion === 'admin_rol' ? 'Firmar cambio' : 'Firmar',
+        etiqueta: ETQ[x.accion] || 'Firmar',
         alHecho: () => { toast(`Hecho: ${x.resumen}`); alCambiar(); }, alDesaparecer: alCambiar }));
       $('[data-no]', card)?.addEventListener('click', async () => {
-        const m = await pedirTexto('✕ No lo apruebo', `${x.resumen}\nSe cancela y no se mueve dinero. ${corto(x.propuso)} verá el motivo.`, 'Motivo (opcional)', 'No lo apruebo', { opcional: true });
+        const m = await pedirTexto('✕ No lo apruebo', `${x.resumen}\nSe cancela y no se mueve nada. ${corto(x.propuso)} verá el motivo.`, 'Motivo (opcional)', 'No lo apruebo', { opcional: true });
         if (m === null) return;
         try { await API.rpc('doble_llave_rechazar', { p_id: x.id, p_motivo: m || null }); FX.quitar?.(); toast('Cancelado: no se movió nada'); alCambiar(); }
         catch (e) { toast(e.message, true); }

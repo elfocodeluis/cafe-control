@@ -36,6 +36,7 @@ VIEWS['almacen'] = async (v) => {
   v.innerHTML = `
     <div class="page-head"><div><h1>Almacén</h1><div class="muted small">${prods.length} productos${bajos.length ? ` · <span style="color:var(--warn)">${bajos.length} con poco stock</span>` : ''}${agotados.length ? ` · <span style="color:var(--err)">${agotados.length} sin stock</span>` : ''}</div></div>
       <div class="tools"><a class="btn btn-primary" href="#/entregar">☕ Producir y entregar</a></div></div>
+    ${adm ? '<div id="alm-firmas"></div>' : ''}
     <details class="card fold"><summary><h2 style="display:inline">Movimientos del almacén</h2> <span class="muted small">entradas, producción, merma, devoluciones</span></summary>
       <div style="margin-top:12px">${rangoHTML('hoy')}</div><div id="movs"></div></details>
     ${adm ? `<div class="kpis kpis-g4 alm-kpis">
@@ -119,6 +120,8 @@ VIEWS['almacen'] = async (v) => {
   loadMovs(leer());
 
   const prodDe = (id) => alm.productos.find((p) => p.id === +id);
+  // doble llave: entradas, ajustes y entregas a uno mismo esperan aquí la segunda firma
+  if (adm && window.CajaSalidas) CajaSalidas.firmas($('#alm-firmas', v), () => route(), { acciones: ['almacen'] });
   $$('[data-ent]', v).forEach((b) => b.addEventListener('click', () => {
     const p = prodDe(b.dataset.ent);
     const unidad = p.modo === 'piezas' ? 'Piezas' : p.unidad_compra === 'kg' ? 'Kilos' : `Bolsas (${p.unidad_compra})`;
@@ -137,7 +140,8 @@ VIEWS['almacen'] = async (v) => {
           </div></div>
           <label class="field"><span>Proveedor <i class="muted">(opcional)</i></span><input name="pv" placeholder="Ej. Finca Don Pepe"></label>` : ''}
         <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="n" placeholder="Factura, lote…"></label>
-        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Registrar entrada</button></div>
+        <div class="muted small alm-llave">🔑 Se hace cuando firman los dos administradores.</div>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Proponer entrada</button></div>
       </form>`);
     const f = $('#fent', dlg);
     let tocado = false;
@@ -150,9 +154,11 @@ VIEWS['almacen'] = async (v) => {
       e.preventDefault();
       if (adm && pago === 'deuda' && !f.pv.value.trim()) { f.pv.focus(); return toast('Escribe el proveedor al que se le debe', true); }
       await run($('.btn-primary', f), async () => {
-        await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: f.n.value || null,
+        const r = await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: f.n.value || null,
           p_pago: adm ? pago || null : null, p_proveedor: adm ? f.pv.value || null : null });
-        dlg.close(); FX.exito();
+        dlg.close();
+        if (r?.pendiente) { route(); return; }   // el aviso «espera la firma de …» ya salió
+        FX.exito();
         toast(adm && pago === 'deuda' ? `Entrada registrada · se debe ${money(f.t.value)} a ${f.pv.value}` : 'Entrada registrada'); route();
       });
     });
@@ -167,12 +173,12 @@ VIEWS['almacen'] = async (v) => {
       </div>
       <h3>Se vende en</h3>
       <div class="chips" style="margin-bottom:14px">${p.presentaciones.map((pr) => `<span class="chip chip-static">${esc(pr.nombre)} · ${money0(pr.precio_pieza)}${pr.promo_3x2 ? ' · 3×2' : ''}</span>`).join('')}</div>
-      <h3>Ajustar stock</h3><div class="muted small">Para corregir (conteo físico, producto dañado…).</div>
+      <h3>Ajustar stock</h3><div class="muted small">Para corregir (conteo físico, producto dañado…). 🔑 Se hace cuando firman los dos administradores.</div>
       <form id="faj">
         <div class="seg" id="ajsig"><button type="button" class="on" data-s="-1">− Quitar</button><button type="button" data-s="1">+ Agregar</button></div>
         <label class="field"><span>${p.modo === 'piezas' ? 'Piezas' : 'Gramos'}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal"></label>
         <label class="field"><span>Motivo</span><input name="n" required placeholder="Ej. conteo físico, bolsa rota"></label>
-        <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button><button class="btn btn-primary">Guardar ajuste</button></div>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button><button class="btn btn-primary">Proponer ajuste</button></div>
       </form>`);
     let s = -1;
     $$('#ajsig button', dlg).forEach((x) => x.addEventListener('click', () => { s = +x.dataset.s; $$('#ajsig button', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
@@ -180,8 +186,8 @@ VIEWS['almacen'] = async (v) => {
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       await run($('.btn-primary', f), async () => {
-        await API.rpc('ajustar_stock', { p_producto: p.id, p_cantidad: s * +f.c.value, p_nota: f.n.value });
-        dlg.close(); toast('Ajuste guardado'); route();
+        const r = await API.rpc('ajustar_stock', { p_producto: p.id, p_cantidad: s * +f.c.value, p_nota: f.n.value });
+        dlg.close(); if (!r?.pendiente) toast('Ajuste guardado'); route();
       });
     });
   }));
@@ -205,6 +211,13 @@ VIEWS['entregar'] = async (v, q) => {
   const adm = alm.es_admin;
   const prod = () => alm.productos.find((p) => p.id === +prodId);
   const vendNombre = () => alm.vendedores.find((x) => x.id === vendId)?.nombre || '';
+
+  // entregarse a uno mismo queda esperando la segunda firma: no se marca la solicitud ni hay fiesta
+  async function esperaFirma() {
+    alm = await API.rpc('almacen');
+    estado = {}; retirar = 0;
+    shell();
+  }
 
   async function despuesDeEntregar(msg) {
     if (solActual) {
@@ -242,6 +255,7 @@ VIEWS['entregar'] = async (v, q) => {
       <div class="card">
         <div class="paso"><div class="paso-n">1</div><div class="paso-b"><div class="paso-t">¿Para quién es?</div>
           <div class="ava-row ava-row-sm" id="vchips">${alm.vendedores.map((x) => `<button type="button" class="ava-pick ${x.id === vendId ? 'on' : ''}" data-v="${x.id}"><span class="ava-wrap">${avatar(x)}</span><span class="ava-name">${esc(x.nombre)}</span></button>`).join('')}</div></div></div>
+        ${vendId === ME?.id ? '<div class="alert alert-info alm-llave">🔑 Entregarte a ti mismo se hace cuando firman los dos administradores: queda en «Esperando firma».</div>' : ''}
         <div class="paso"><div class="paso-n">2</div><div class="paso-b"><div class="paso-t">¿De dónde sale?</div>
           <div class="tiles tiles-2" id="orig">
             <button type="button" class="tile tile-sm ${origen === 'almacen' ? 'on' : ''}" data-o="almacen"><span class="tile-e">🏭</span><span class="tile-t">Del almacén</span><span class="tile-s">producir piezas nuevas</span></button>
@@ -321,7 +335,8 @@ VIEWS['entregar'] = async (v, q) => {
         const pz = parseInt($(`[data-epz="${id}"]`, box).value);
         if (!pz || pz <= 0) return toast('Indica cuántas piezas', true);
         await run(b, async () => {
-          await API.rpc('entregar_empacado', { p_vendedor: vendId, p_presentacion: id, p_piezas: pz });
+          const r = await API.rpc('entregar_empacado', { p_vendedor: vendId, p_presentacion: id, p_piezas: pz });
+          if (r?.pendiente) return esperaFirma();
           await despuesDeEntregar(`Entregado a ${vendNombre()}`);
         });
       }));
@@ -367,7 +382,8 @@ VIEWS['entregar'] = async (v, q) => {
         if (retirar > p.stock) return toast('No hay suficiente stock', true);
         if (!(await confirmar('Confirmar entrega', `${retirar} pz de ${p.sku} para ${vendNombre()}.`, 'Entregar'))) return;
         await run(e.target, async () => {
-          await API.rpc('entregar', { p_vendedor: vendId, p_producto: p.id, p_retirar: retirar, p_items: [{ presentacion_id: pr.id, piezas: retirar }] });
+          const r = await API.rpc('entregar', { p_vendedor: vendId, p_producto: p.id, p_retirar: retirar, p_items: [{ presentacion_id: pr.id, piezas: retirar }] });
+          if (r?.pendiente) return esperaFirma();
           await despuesDeEntregar(`Entregado a ${vendNombre()}`);
         });
       };
@@ -445,7 +461,8 @@ VIEWS['entregar'] = async (v, q) => {
       if (!ok) return;
       await run(e.target, async () => {
         const items = sel.map((pr) => ({ presentacion_id: pr.id, piezas: estado[pr.id] }));
-        await API.rpc('entregar', { p_vendedor: vendId, p_producto: p.id, p_retirar: Math.min(u, +p.stock), p_items: items });
+        const r = await API.rpc('entregar', { p_vendedor: vendId, p_producto: p.id, p_retirar: Math.min(u, +p.stock), p_items: items });
+        if (r?.pendiente) return esperaFirma();
         await despuesDeEntregar(`Entregado a ${vendNombre()} · ${fnum(piezas)} pz`);
       });
     };
