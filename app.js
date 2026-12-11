@@ -190,6 +190,29 @@ const FX = (() => {
       if (k < 1) requestAnimationFrame(frame); else cv.remove();
     })(t0);
   }
+  // Frase hablada al vender, según quién inició sesión. Usa la voz del propio aparato (no es la voz del artista).
+  const FRASE_VENTA = { vicente: 'Awesome, baby!' };
+  const fraseVenta = () => (ME ? FRASE_VENTA[avaClave(ME)] : '');
+  const VOCES = /reed|rocko|eddy|aaron|alex|guy|david|mark|google us/i;
+  function decir(texto, vol = 1) {
+    const sy = window.speechSynthesis;
+    if (!on() || !sy) return;
+    try {
+      const u = new SpeechSynthesisUtterance(texto);
+      const en = sy.getVoices().filter((x) => /^en[-_]US/i.test(x.lang));
+      const voz = en.find((x) => VOCES.test(x.name)) || en[0];
+      if (voz) u.voice = voz;
+      u.lang = 'en-US'; u.pitch = 0.85; u.rate = 0.95; u.volume = vol;
+      sy.speak(u);
+    } catch {}
+  }
+  // El iPhone solo deja hablar después de un toque: se prepara con una frase muda en el primer toque ya con sesión
+  const preparar = () => {
+    if (!ME) return;
+    document.removeEventListener('click', preparar);
+    if (fraseVenta()) { window.speechSynthesis?.getVoices(); decir(' ', 0); }
+  };
+  document.addEventListener('click', preparar);
   return {
     on,
     toggle() { store.set('sonido', !on()); if (on()) { pluck(660); pluck(990, 0.08); } },
@@ -217,6 +240,9 @@ const FX = (() => {
     llaveCompleta() { nota(62, { dur: 0.7, vol: 0.12, glide: 0.6, attack: 0.005 }); ruido(0.12, 0.04, 1200, 200); [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => pluck(f, 0.12 + i * 0.065, 0.05, 0.7)); nota(1568, { delay: 0.5, vol: 0.016, dur: 1.2 }); nota(2093, { delay: 0.56, vol: 0.013, dur: 1.3 }); },
     confeti,
     fiesta(n) { this.exito(); confeti(n); },
+    // Venta registrada: fiesta para todos; si la sesión tiene frase propia (FRASE_VENTA), además la dice
+    venta() { this.fiesta(); const f = fraseVenta(); if (f) setTimeout(() => decir(f), 450); },
+    frase: () => { const f = fraseVenta(); if (f) decir(f); },
   };
 })();
 
@@ -241,18 +267,19 @@ document.addEventListener('change', (e) => {
 /* ---------- avatares 3D vivos ----------
    Cada personaje está armado en capas (torso → cabeza → cara → pupilas) con degradados
    que le dan volumen. Las capas se mueven distinto según el puntero (paralaje), respiran,
-   parpadean y hacen gestos. McLovin fuma su pipa y Rola mordidas a su hamburguesa. */
+   parpadean y hacen gestos. McLovin canta con su micrófono y Rola mordidas a su hamburguesa. */
 const AVA_DEFS = `<svg class="ava-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>
   <radialGradient id="g-gloss" cx="32%" cy="18%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
   <radialGradient id="g-vig" cx="50%" cy="45%" r="62%"><stop offset=".72" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></radialGradient>
   <radialGradient id="g-beard" cx="45%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#ecece7"/><stop offset="1" stop-color="#cfcfc8"/></radialGradient>
-  <radialGradient id="gv-bg" cx="35%" cy="28%" r="85%"><stop offset="0" stop-color="#f2f8fd"/><stop offset="1" stop-color="#bcd3e6"/></radialGradient>
-  <radialGradient id="gv-skin" cx="40%" cy="32%" r="78%"><stop offset="0" stop-color="#fff3e8"/><stop offset=".55" stop-color="#f8dcc6"/><stop offset="1" stop-color="#e6b797"/></radialGradient>
-  <radialGradient id="gv-beard" cx="45%" cy="30%" r="80%"><stop offset="0" stop-color="#3b3330"/><stop offset=".6" stop-color="#231c1a"/><stop offset="1" stop-color="#120e0d"/></radialGradient>
-  <linearGradient id="gv-shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3e0d6"/></linearGradient>
+  <radialGradient id="gv-bg" cx="50%" cy="30%" r="85%"><stop offset="0" stop-color="#8f6bff"/><stop offset=".5" stop-color="#3b2a8c"/><stop offset="1" stop-color="#120c33"/></radialGradient>
+  <radialGradient id="gv-skin" cx="40%" cy="32%" r="78%"><stop offset="0" stop-color="#ecc09a"/><stop offset=".55" stop-color="#d09b70"/><stop offset="1" stop-color="#a3703f"/></radialGradient>
+  <linearGradient id="gv-oro" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b8"/><stop offset=".45" stop-color="#f0c040"/><stop offset="1" stop-color="#a87512"/></linearGradient>
+  <linearGradient id="gv-shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34343c"/><stop offset="1" stop-color="#0d0d11"/></linearGradient>
+  <linearGradient id="gv-ala" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b9b4e6"/></linearGradient>
+  <linearGradient id="gv-lente" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0b10"/><stop offset="1" stop-color="#4a3a78"/></linearGradient>
   <linearGradient id="gv-hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a302c"/><stop offset=".6" stop-color="#1d1715"/><stop offset="1" stop-color="#0e0b0a"/></linearGradient>
   <linearGradient id="gv-pipa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a3420"/><stop offset=".45" stop-color="#9a5f36"/><stop offset="1" stop-color="#4a2a18"/></linearGradient>
-  <clipPath id="gv-torso"><path d="M16 124c4-24 22-31 44-31s40 7 44 31z"/></clipPath>
   <linearGradient id="gv-cap" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#e5584a"/><stop offset="1" stop-color="#a32d1d"/></linearGradient>
   <linearGradient id="gv-brim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b2382a"/><stop offset="1" stop-color="#741f14"/></linearGradient>
   <linearGradient id="gv-can" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9e1418"/><stop offset=".35" stop-color="#e3262c"/><stop offset=".6" stop-color="#f04a4f"/><stop offset="1" stop-color="#8f1115"/></linearGradient>
@@ -275,58 +302,60 @@ const AVA_DEFS = `<svg class="ava-defs" width="0" height="0" aria-hidden="true" 
   <radialGradient id="gr-bun"cx="40%" cy="25%" r="80%"><stop offset="0" stop-color="#f2be72"/><stop offset=".7" stop-color="#d98f3c"/><stop offset="1" stop-color="#b06d26"/></radialGradient>
 </defs></svg>`;
 
-// flor de la camisa hawaiana (hibisco) con dos hojas
-const flor = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="-5" cy="3" rx="4.5" ry="1.8" fill="#3f9a5a" transform="rotate(-25)"/><ellipse cx="5" cy="3.5" rx="4.5" ry="1.8" fill="#2f8049" transform="rotate(30)"/>${[0, 72, 144, 216, 288].map((a) => `<ellipse cx="0" cy="-2.6" rx="2.1" ry="2.9" fill="#e5484d" transform="rotate(${a})"/>`).join('')}<circle r="1.3" fill="#f7c948"/></g>`;
-
 const ojo = (x, y, r = 2.6) => `<g class="ava-ojo"><ellipse cx="${x}" cy="${y}" rx="${r + 1.7}" ry="${r + 2}" fill="#fff"/><g class="ava-pupil"><circle cx="${x}" cy="${y + 0.4}" r="${r}" fill="#2a1f18"/><circle cx="${x + 0.9}" cy="${y - 0.6}" r=".9" fill="#fff"/></g></g>`;
 
 const AVATARES = {
-  // McLovin (usuario "vicente"): cara delgada, cabello negro, lentes y barba, camisa hawaiana blanca y su pipa
+  // McLovin (usuario "vicente"): caricatura inspirada en Arcángel (reguetón): degradado, barba de candado,
+  // lentes oscuros, aretes, tatuajes en el cuello, cadenas de oro, alas con aureola y micrófono en la mano
   vicente: `<svg viewBox="0 0 120 120" class="ava ava-v" aria-hidden="true">
     <circle cx="60" cy="60" r="60" fill="url(#gv-bg)"/>
     <g class="ava-rig">
+      <g class="ava-alas"><path d="M34 104C22 98 6 84 5 56q6 8 12 10q-5-8-5-17q7 10 14 13q-2-5-1-11q8 14 15 22z" fill="url(#gv-ala)"/><path d="M12 68q8 10 18 14M18 64q6 9 15 13M13 79q8 9 18 13" stroke="#9c95d6" stroke-width="1.1" fill="none" stroke-linecap="round"/><g transform="translate(120 0) scale(-1 1)"><path d="M34 104C22 98 6 84 5 56q6 8 12 10q-5-8-5-17q7 10 14 13q-2-5-1-11q8 14 15 22z" fill="url(#gv-ala)"/><path d="M12 68q8 10 18 14M18 64q6 9 15 13M13 79q8 9 18 13" stroke="#9c95d6" stroke-width="1.1" fill="none" stroke-linecap="round"/></g></g>
       <g class="ava-torso">
-        <path d="M16 124c4-24 22-31 44-31s40 7 44 31z" fill="url(#gv-shirt)"/>
-        <g clip-path="url(#gv-torso)">
-          ${[[27, 110, 1], [45, 118, .8], [79, 113, .9], [96, 106, 1], [66, 123, .8], [20, 122, .7], [102, 121, .8], [36, 100, .6], [86, 97, .6]].map(([x, y, s]) => flor(x, y, s)).join('')}
-        </g>
-        <path d="M51 93l9 15 9-15z" fill="url(#gv-skin)"/>
-        <path d="M49 92.5l11 15.5l-8 2.5l-7-15z" fill="#fbfaf6" stroke="#d8d4c8" stroke-width=".8"/>
-        <path d="M71 92.5l-11 15.5l8 2.5l7-15z" fill="#fbfaf6" stroke="#d8d4c8" stroke-width=".8"/>
-        <path d="M60 108v16" stroke="#d8d4c8" stroke-width="1"/>
-        <circle cx="60" cy="114" r="1.2" fill="#c9c3b4"/><circle cx="60" cy="120" r="1.2" fill="#c9c3b4"/>
+        <path d="M50 82h20v14q-10 10-20 0z" fill="url(#gv-skin)"/>
+        <path d="M16 124c4-24 20-30 35-32q9 9 18 0c15 2 31 8 35 32z" fill="url(#gv-shirt)"/>
+        <path d="M51 92q9 11 18 0l-2 8q-7 6-14 0z" fill="url(#gv-skin)"/>
+        <path d="M44 93l8 31M76 93l-8 31" stroke="#5a5a66" stroke-width="1.4" fill="none"/>
+        <path d="M53 88l2.500 4 2-4M62 89q2 3 4 0t2 2M55 96h3M62 95l2 2.500" stroke="#3a4a5c" stroke-width="1" fill="none" stroke-linecap="round" opacity=".8"/>
+        <path d="M50 93q10 20 20 0" stroke="url(#gv-oro)" stroke-width="2.4" fill="none" stroke-dasharray="2.6 .7"/>
+        <path d="M45 93q15 36 30 0" stroke="url(#gv-oro)" stroke-width="2.8" fill="none" stroke-dasharray="3.2 .8"/>
+        <path d="M60 110.500l1.5 3.1 3.4.4-2.5 2.3.7 3.4-3.1-1.7-3.1 1.7.7-3.4-2.5-2.3 3.4-.4z" fill="#fff" stroke="url(#gv-oro)" stroke-width="1"/>
       </g>
       <g class="ava-head"><g class="ava-hidle">
-        <ellipse cx="60" cy="92" rx="12" ry="3.5" fill="#000" opacity=".14"/>
-        <ellipse cx="37.5" cy="64" rx="5" ry="7.2" fill="url(#gv-skin)"/><ellipse cx="82.5" cy="64" rx="5" ry="7.2" fill="url(#gv-skin)"/>
-        <path d="M36.5 61q2 3 0 6M83.5 61q-2 3 0 6" stroke="#d9a07c" stroke-width="1.2" fill="none" stroke-linecap="round"/>
-        <ellipse cx="60" cy="63" rx="22" ry="29" fill="url(#gv-skin)"/>
-        <path d="M38.5 50q-2 9 0 17l3.5-1q-1.3-8 0-15zM81.5 50q2 9 0 17l-3.5-1q1.3-8 0-15z" fill="#1a1413"/>
-        <path d="M38 64q0 38 22 40q22-2 22-40q-4 12-12 12q-5-5-10-5t-10 5q-8 0-12-12z" fill="url(#gv-beard)"/>
+        <ellipse class="ava-aureola" cx="60" cy="17" rx="17" ry="4.2" fill="none" stroke="url(#gv-oro)" stroke-width="2.8"/>
+        <ellipse cx="60" cy="93" rx="10" ry="3" fill="#000" opacity=".2"/>
+        <ellipse cx="37.5" cy="63" rx="4.6" ry="6.8" fill="url(#gv-skin)"/><ellipse cx="82.5" cy="63" rx="4.6" ry="6.8" fill="url(#gv-skin)"/>
+        <circle cx="36.5" cy="70" r="2" fill="#fff" stroke="url(#gv-oro)" stroke-width=".9"/><circle cx="83.5" cy="70" r="2" fill="#fff" stroke="url(#gv-oro)" stroke-width=".9"/>
+        <path d="M38 54q0-22 22-22t22 22v14q-2 15-13 22q-9 5-18 0q-11-7-13-22z" fill="url(#gv-skin)"/>
+        <path d="M38 50v17q1.5 13 12 21q10 7 20 0q10.5-8 12-21V50l-2.6 3v13q-2 11-10.5 17q-8.9 5-17.8 0q-8.5-6-10.5-17V53z" fill="#1c1411" opacity=".88"/>
+        <path d="M37.8 57q-3-30 22.2-30.500q25.2.5 22.2 30.500q-1.7-9-4.2-14.500q-18-5-36 0q-2.5 5.5-4.2 14.500z" fill="#1c1411" opacity=".5"/>
+        <path d="M41 44q-1-18 19-18.500q20 .5 19 18.500q-19-6-38 0z" fill="url(#gv-hair)"/>
+        <path d="M47 31q6-3.5 15-3" stroke="#fff" stroke-opacity=".28" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <path d="M77.5 40l-5 3.2" stroke="#d09b70" stroke-width="1.3" stroke-linecap="round"/>
         <g class="ava-face">
-          <path class="ava-cejas" d="M44 53.5q6-4.5 12.5-.5M63.5 53q6.5-4 12.5.5" stroke="#1a1413" stroke-width="3.4" fill="none" stroke-linecap="round"/>
-          <g class="ava-eyes">${ojo(50.5, 61.5)}${ojo(69.5, 61.5)}</g>
-          <g fill="none" stroke="#1a1413" stroke-width="2.1"><rect x="42" y="55" width="16.5" height="13" rx="5"/><rect x="61.5" y="55" width="16.5" height="13" rx="5"/><path d="M58.5 60.5q1.5-1.6 3 0M42 59l-3.5-1M78 59l3.5-1"/></g>
-          <path d="M44.5 58.5q3-2 6-1.4M64 58.5q3-2 6-1.4" stroke="#fff" stroke-opacity=".6" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-          <path d="M59 64q-3 7 1 9.5q3 .5 4-1.5" stroke="#d29a78" stroke-width="2" fill="none" stroke-linecap="round"/>
-          <circle cx="45" cy="72" r="3.6" fill="#f2a28a" opacity=".38"/><circle cx="75" cy="72" r="3.6" fill="#f2a28a" opacity=".38"/>
-          <path d="M47.5 77.5q12.5-7 25 0q-12.5 5-25 0z" fill="#1a1413"/>
-          <path class="ava-boca" d="M54.5 83q5.5 4 11 0" stroke="#e8b4a0" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-          <path class="ava-risa" d="M53.5 82q6.5 1 13 0q-1 6.5-6.5 6.5t-6.5-6.5z" fill="#7a2f1d"/>
+          <path class="ava-cejas" d="M44 53q6-4 12.5-1M63.5 52q6.5-3 12.5 1" stroke="#1c1411" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+          <path d="M72 50.200l1.4 3.6" stroke="#d09b70" stroke-width="1.3"/>
+          <g class="ava-eyes">${ojo(50.5, 61)}${ojo(69.5, 61)}</g>
+          <path d="M40.5 55.500h39q.5 4-1.5 8.500q-2 4.5-8 4.500q-6.5 0-8-6.500q-2-2-4 0q-1.5 6.5-8 6.500q-6 0-8-4.500q-2-4.5-1.5-8.500z" fill="url(#gv-lente)" opacity=".84"/>
+          <path d="M38.5 55.800h43" stroke="url(#gv-oro)" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M45 58.500l5 7M49 58.500l3.5 5M66 58.500l5 7" stroke="#fff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M57 71.500q3 2.6 6.5 0" stroke="#935f36" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <path d="M51 79q1-3.8 9-3.600q8-.2 9 3.600q-4-1.8-9-1.600q-5-.2-9 1.600z" fill="#1c1411"/>
+          <path d="M51 78.500q-1.5 5 1 8M69 78.500q1.5 5-1 8" stroke="#1c1411" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+          <path d="M56 86q4 1.5 8 0l-1.5 5q-2.5 1.4-5 0z" fill="#1c1411"/>
+          <path class="ava-boca" d="M54.5 81.500q6.5 3 11-.8" stroke="#8c4a3c" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+          <path class="ava-risa" d="M53.5 80q6.5 1 13 0q-1 5.5-6.5 5.500t-6.5-5.500z" fill="#fff" stroke="#8c4a3c" stroke-width="1"/>
         </g>
-        <path d="M37 59q-5-36 23-37q28 1 23 37q-1.5-11-6-16.5q-6 3.5-15 2q-6-4-10-3q-11 2-15 17.5z" fill="url(#gv-hair)"/>
-        <path d="M45 30q9-6 21-4" stroke="#fff" stroke-opacity=".28" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-        <path d="M52 41.5q6-9 17-12M44 46q2-9 10-14" stroke="#000" stroke-opacity=".35" stroke-width="1.1" fill="none" stroke-linecap="round"/>
       </g></g>
       <g class="ava-cup">
-        <g class="ava-humo" fill="#eef0f2"><circle cx="95" cy="91" r="2.2"/><circle cx="96.5" cy="90" r="1.8"/><circle cx="94" cy="90.5" r="1.5"/></g>
-        <path d="M74 103.5q9-1 15.5-3.5" stroke="#2b1b12" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-        <path d="M74 103.5q4-.5 6-1" stroke="#111" stroke-width="2.8" fill="none" stroke-linecap="round"/>
-        <path d="M88 94h12v7q0 7-6 7t-6-7z" fill="url(#gv-pipa)"/>
-        <ellipse cx="94" cy="94" rx="6" ry="1.8" fill="#3a2215"/><ellipse cx="94" cy="94" rx="4.4" ry="1.1" fill="#e2622b" opacity=".9"/>
-        <path d="M90 97q0 7 3 9" stroke="#fff" stroke-opacity=".3" stroke-width="1.3" fill="none" stroke-linecap="round"/>
-        <ellipse cx="91" cy="110" rx="8" ry="5.5" fill="url(#gv-skin)"/>
-        <path d="M85 108.5q6 2 12 0" stroke="#d9a07c" stroke-width="1" fill="none"/>
+        <path d="M89 100l4 18h4l1.5-18z" fill="#24242b"/>
+        <rect x="87.5" y="96.5" width="12.5" height="3.8" rx="1.5" fill="url(#gv-oro)"/>
+        <circle cx="93.7" cy="90.5" r="7.2" fill="#8d919c"/>
+        <path d="M88 86.500q6 4 11.5 0M86.8 91q7 4.5 13.8 0M89 95.500q5 2.5 9.5 0M93.7 83.300v14.400M89.5 85q-2 5.5 0 11M98 85q2 5.5 0 11" stroke="#4b4e58" stroke-width=".8" fill="none"/>
+        <circle cx="91" cy="87.5" r="1.8" fill="#fff" opacity=".6"/>
+        <ellipse cx="94" cy="109" rx="8" ry="5.8" fill="url(#gv-skin)"/>
+        <path d="M88 106.500q6 2 12 0M88 110q6 2 12 0" stroke="#935f36" stroke-width="1" fill="none"/>
+        <rect x="90" y="104.8" width="4" height="2.4" rx="1" fill="url(#gv-oro)"/>
       </g>
     </g>
     <circle cx="60" cy="60" r="60" fill="url(#g-vig)"/>
@@ -481,9 +510,9 @@ const AVATARES = {
 const COLORES_AVA = [['#8a5a3c', '#5b3a26'], ['#3d77a8', '#244a6b'], ['#3f8a5e', '#25563a'], ['#c08a3e', '#7f5718'], ['#a24c7c', '#66294b']];
 AVATARES.mclovin = AVATARES.vicente;
 const AVA_ALIAS = { mcloving: 'vicente', mclovin: 'vicente', admin: 'luis' };
+const avaClave = (p) => { const k = (p?.usuario || p?.nombre || '').toLowerCase().split(/\s/)[0]; return AVA_ALIAS[k] || k; };
 function avatar(p) {
-  let key = (p.usuario || p.nombre || '').toLowerCase().split(/\s/)[0];
-  key = AVA_ALIAS[key] || key;
+  const key = avaClave(p);
   if (AVATARES[key]) return AVATARES[key];
   const ini = esc(((p.nombre || '?').trim()[0] || '?').toUpperCase());
   const [c1, c2] = COLORES_AVA[[...String(p.nombre || '')].reduce((s, c) => s + c.charCodeAt(0), 0) % COLORES_AVA.length];

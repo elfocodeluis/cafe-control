@@ -209,7 +209,7 @@ VIEWS['revendedores'] = async (v) => {
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
         p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
       });
-      FX.caja();
+      FX.caja(); FX.frase();
       toast(r.credito ? `Venta ${folio(r.venta_id)} a ${r.revendedor} a crédito · ${money0(r.total)} · paga en ${r.dias} días` : `Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
       Deudores.recordatorio($('#rev-rec', v));
       pintarCreditos();

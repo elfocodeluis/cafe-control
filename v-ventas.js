@@ -276,7 +276,7 @@ VIEWS['ventas'] = async (v, q) => {
       await run(b, async () => {
         const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id });
         if (!r.cerrado) { if (await DobleLlave.descuentoPedido(p.id, r.motivo)) return; return toast(`No se registró: ${r.motivo}`, true); }
-        FX.fiesta(); toast(`Venta ${folio(r.venta_id)} registrada · pedido #${p.id} cerrado`);
+        FX.venta(); toast(`Venta ${folio(r.venta_id)} registrada · pedido #${p.id} cerrado`);
         await cargarTodo();
       });
     }));
@@ -304,7 +304,7 @@ VIEWS['ventas'] = async (v, q) => {
     }
     if (!hechas) return true;   // nada se registró: el formulario queda como estaba
     cart = []; metodo = ''; limpiarForm = true;
-    FX.fiesta();
+    FX.venta();
     await cargarTodo();
     return true;
   }
@@ -714,7 +714,7 @@ VIEWS['ventas'] = async (v, q) => {
       });
       if (!rc) return;
       cart = []; metodo = ''; ajuste.valor = ''; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false; abono = ''; abonoCta = 'banco';
-      FX.fiesta();
+      FX.venta();
       toast(`Venta ${folio(rc.venta_id)} a crédito: debe ${money(rc.por_cobrar)}`);
       API.rpc('clientes_lista').then((c) => { clientes = c; }).catch(() => {});
       await cargarTodo();
@@ -749,7 +749,7 @@ VIEWS['ventas'] = async (v, q) => {
     }
     pedBot = null; pedBotLista = [];
     cart = []; metodo = ''; ajuste.valor = ''; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false;
-    FX.fiesta();
+    FX.venta();
     if (!ligado || ligado.ok) toast(`Venta ${folio(r.venta_id)} registrada: ${money(r.total)}${ligado?.ligado ? ' · ✅ depósito verificado' : eraTransf ? ' · transferencia por verificar' : ''}`);
     API.rpc('clientes_lista').then((c) => { clientes = c; }).catch(() => {});
     await cargarTodo();

@@ -135,7 +135,7 @@ VIEWS['bot'] = async (v, q) => {
     if (!(await confirmar(`¿Registrar la venta del pedido #${p.id}?`, `Se registra a nombre de ${p.vendedor}, por ${money0(p.total)}, con los productos del pedido${p.metodo === 'transferencia' ? ' y su depósito ya verificado' : ' y el efectivo a su cargo'}.`, 'Registrar venta'))) return;
     await run(b, async () => {
       const r = await API.rpc('pedido_bot_confirmar', { p_pedido: p.id });
-      if (r.cerrado) { FX.exito(); toast(`Venta ${folio(r.venta_id)} registrada`); await recargar(); }
+      if (r.cerrado) { FX.exito(); if (p.vendedor === ME.nombre) FX.frase(); toast(`Venta ${folio(r.venta_id)} registrada`); await recargar(); }
       else if (!(await DobleLlave.descuentoPedido(p.id, r.motivo))) toast(`No se registró: ${r.motivo}`, true);
     });
   }));
