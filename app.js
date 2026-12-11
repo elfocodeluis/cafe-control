@@ -212,6 +212,9 @@ const FX = (() => {
     swOn: () => { nota(880, { dur: 0.06, vol: 0.03 }); nota(1320, { dur: 0.09, vol: 0.03, delay: 0.05 }); },
     swOff: () => { nota(660, { dur: 0.06, vol: 0.03 }); nota(440, { dur: 0.09, vol: 0.03, delay: 0.05 }); },
     hola() { nota(523, { dur: 0.1, vol: 0.04, glide: 1.5 }); nota(988, { dur: 0.16, vol: 0.035, delay: 0.1, glide: 1.25 }); },
+    // Doble llave: media firma (una campana que sube) y llave completa (acorde que se abre + golpe grave de cerrojo)
+    llaveMedia() { nota(392, { dur: 0.45, vol: 0.045, glide: 1.5, attack: 0.02 }); pluck(784, 0.14, 0.035, 0.5); ruido(0.1, 0.008, 900, 3200); },
+    llaveCompleta() { nota(62, { dur: 0.7, vol: 0.12, glide: 0.6, attack: 0.005 }); ruido(0.12, 0.04, 1200, 200); [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) => pluck(f, 0.12 + i * 0.065, 0.05, 0.7)); nota(1568, { delay: 0.5, vol: 0.016, dur: 1.2 }); nota(2093, { delay: 0.56, vol: 0.013, dur: 1.3 }); },
     confeti,
     fiesta(n) { this.exito(); confeti(n); },
   };

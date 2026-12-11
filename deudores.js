@@ -36,8 +36,12 @@
   async function abrir(alCambiar) {
     modal('<h2>💳 Deudores</h2><div class="muted small">Cargando…</div>', true);
     const pintar = async () => {
-      const [d, plz] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => [])]);
+      const [d, plz, dl] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => []),
+        window.DobleLlave ? DobleLlave.lista('perdida').catch(() => null) : null]);
       if (!d || !dlg.open) return;
+      // decisiones de doble llave esperando la firma del otro: 'perdida:venta:123' → la firma pendiente
+      const pend = Object.fromEntries((dl?.lista || []).filter((x) => x.estado === 'pendiente').map((x) => [`${x.accion}:${x.clave}`, x]));
+      const meToca = Object.values(pend).filter((x) => !x.admins.find((a) => a.id === ME?.id)?.firmo);
       const venc = Object.fromEntries((plz || []).map((x) => [x.venta_id, x]));
       const cuerpo = d.clientes.length ? d.clientes.map((c) => `
         <div class="deu-cli">
@@ -51,28 +55,48 @@
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
               ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}</div>
             <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
-              ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: sale de la lista y queda como pérdida">No pagará</button>` : ''}</div>
-          </div>`).join('')}
+              <button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: necesita la firma de los dos administradores">${pend['perdida:venta:' + x.id] ? '🔑 No pagará' : 'No pagará'}</button></div>
+          </div>${pend['perdida:venta:' + x.id] ? `<div class="deu-perdida" data-slot="perdida" data-venta="${x.id}" data-cli="${esc(c.cliente)}" data-falta="${x.por_cobrar}"></div>` : ''}`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
       const perdidos = (d.perdidos || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>Dados por perdidos (${d.perdidos.length}) · ${money0(d.perdidos.reduce((s, x) => s + +x.debe, 0))}</summary>
         <div class="deu-hist">${d.perdidos.map((x) => `<div><span>${fecha(x.fecha)} · ${esc(x.cliente)} ${folio(x.id)}${x.quien ? ` · ${esc(x.quien)}` : ''}</span><b>${money0(x.debe)}</b>
-          ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-regresar="${x.id}" data-cli="${esc(x.cliente)}">Regresó</button>` : ''}</div>`).join('')}</div></details>` : '';
+          <button type="button" class="btn btn-sm btn-ghost" data-regresar="${x.id}" data-cli="${esc(x.cliente)}">${pend['perdida_regresar:venta:' + x.id] ? '🔑 Regresó' : 'Regresó'}</button></div>
+          ${pend['perdida_regresar:venta:' + x.id] ? `<div class="deu-perdida" data-slot="perdida_regresar" data-venta="${x.id}" data-cli="${esc(x.cliente)}"></div>` : ''}`).join('')}</div></details>` : '';
       const cobrados = d.cobrados.length ? `<details class="ajuste" style="margin-top:14px"><summary>Últimos cobros</summary>
         <div class="deu-hist">${d.cobrados.map((m) => `<div><span>${fecha(m.fecha)} · ${esc(m.cliente)} ${folio(m.venta)}</span><b>${+m.monto < 0 ? '−' : '+'}${money0(Math.abs(m.monto))} ${m.cuenta === 'caja' ? '💵' : '🏦'}</b></div>`).join('')}</div></details>` : '';
       dlg.querySelector('.modal-body').innerHTML = `<button type="button" class="modal-x" data-close aria-label="Cerrar">✕</button>
         <h2>💳 Deudores</h2>
         <div class="muted small" style="margin-bottom:12px">${d.clientes.length ? `Te deben <b>${money0(d.total)}</b> entre ${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'}. Cuando te paguen, toca <b>Cobrar</b> y el dinero entra al banco o a tu efectivo.` : 'Las ventas a crédito aparecen aquí hasta que se cobran.'}</div>
+        ${meToca.length ? `<div class="deu-firmas">🔑 <span>${esc(meToca[0].propuso ? DobleLlave.nombre(meToca[0].propuso) : 'Tu compañero')} firmó ${meToca.length === 1 ? 'una decisión' : `${meToca.length} decisiones`} y falta la tuya. Están marcadas abajo.</span></div>` : ''}
         ${cuerpo}${perdidos}${cobrados}`;
+      if (Object.keys(pend).some((k) => k.startsWith('perdida_regresar:'))) $('details.ajuste', dlg)?.setAttribute('open', '');
+      $$('[data-slot]', dlg).forEach((slot) => slot.append(anillo(slot.dataset.slot, slot.dataset, pend[`${slot.dataset.slot}:venta:${slot.dataset.venta}`])));
       $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => dlg.close()));
       $$('[data-cobrar]', dlg).forEach((b) => b.addEventListener('click', () => formCobro(b)));
       $$('[data-perder]', dlg).forEach((b) => b.addEventListener('click', () => formPerdida(b)));
-      $$('[data-regresar]', dlg).forEach((b) => b.addEventListener('click', async () => {
-        let r = null;
-        await run(b, async () => { r = await API.rpc('dar_por_perdida', { p_venta: +b.dataset.regresar, p_motivo: null, p_revertir: true }); });
-        if (!r) return;
-        toast(`${b.dataset.cli} regresó a Deudores`); await pintar(); alCambiar?.();
+      $$('[data-regresar]', dlg).forEach((b) => b.addEventListener('click', () => {
+        const fila = b.parentElement;
+        if (fila.nextElementSibling?.classList.contains('deu-perdida')) { fila.nextElementSibling.remove(); return; }
+        const caja = document.createElement('div');
+        caja.className = 'deu-perdida';
+        caja.append(anillo('perdida_regresar', { venta: b.dataset.regresar, cli: b.dataset.cli }));
+        fila.after(caja); FX.tap();
       }));
     };
+
+    // Doble llave (web/doble-llave.js): dar por perdida o regresar una deuda necesita la firma de los dos administradores.
+    function anillo(accion, x, pendiente = null, validar = null) {
+      const regresar = accion === 'perdida_regresar';
+      return DobleLlave.crear({
+        accion, clave: `venta:${x.venta}`, params: { venta: +x.venta }, pendiente, validar,
+        etiqueta: regresar ? `${x.cli} regresó: vuelve a Deudores` : `${x.cli} no pagará ${money0(+x.falta)}`,
+        resumen: regresar ? `Regresar a Deudores a ${x.cli} (${folio(+x.venta)})` : `Dar por perdida la deuda de ${x.cli} (${folio(+x.venta)}, ${money0(+x.falta)})`,
+        alHecho: async () => {
+          toast(regresar ? `${x.cli} regresó a Deudores` : `${x.cli}: ${money0(+x.falta)} dados por perdidos`);
+          await pintar(); alCambiar?.();
+        },
+      });
+    }
 
     // El cliente no va a pagar: sale de la lista de cobro. No cambia ningún número (lo que debe ya está restado de la
     // utilidad desde que quedó a crédito); solo deja de recordarse. Se puede regresar con «Regresó».
@@ -80,20 +104,17 @@
       const fila = b.closest('.deu-v');
       if (fila.nextElementSibling?.classList.contains('deu-form')) { fila.nextElementSibling.remove(); return; }
       $$('.deu-form', dlg).forEach((f) => f.remove());
-      fila.insertAdjacentHTML('afterend', `<form class="deu-form">
+      if (fila.nextElementSibling?.dataset.slot) { fila.nextElementSibling.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; } // ya hay firma pendiente
+      fila.insertAdjacentHTML('afterend', `<form class="deu-form deu-perdida" onsubmit="return false">
         <label class="field"><span>¿Por qué ${esc(b.dataset.cli)} ya no va a pagar ${money0(+b.dataset.falta)}?</span><input name="m" maxlength="200" placeholder="Ej. se fue y no contesta" required></label>
-        <div class="deu-form-a"><span class="small muted">Sale de la lista y queda como pérdida. Si regresa, la puedes recuperar abajo.</span><button class="btn btn-danger" type="submit">Dar por perdida</button></div></form>`);
+        <span class="small muted">Sale de la lista y queda como pérdida. Es una decisión de los dos: pon tu firma y se hace cuando firme tu compañero.</span></form>`);
       const f = fila.nextElementSibling;
+      // el motivo viaja con la primera firma; el segundo firma lo mismo que propuso el primero
+      f.append(anillo('perdida', { venta: b.dataset.perder, cli: b.dataset.cli, falta: b.dataset.falta }, null, () => {
+        if (f.m.value.trim()) return { motivo: f.m.value.trim() };
+        FX.error(); toast('Escribe por qué ya no va a pagar', true); f.m.focus(); return false;
+      }));
       f.m.focus();
-      f.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        let r = null;
-        await run($('button[type=submit]', f), async () => { r = await API.rpc('dar_por_perdida', { p_venta: +b.dataset.perder, p_motivo: f.m.value }); });
-        if (!r) return;
-        toast(`${b.dataset.cli}: ${money0(+b.dataset.falta)} dados por perdidos`);
-        await pintar();
-        alCambiar?.();
-      });
     }
 
     function formCobro(b) {
