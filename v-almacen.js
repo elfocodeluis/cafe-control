@@ -2,6 +2,8 @@
    ALMACÉN · PRODUCIR Y ENTREGAR · INVENTARIO DE VENDEDORES
    ===================================================================== */
 const EMO_CAT = CAT_ICO;
+// Tipos de ajuste (D-17): la base exige «Tipo · a quién o a dónde». Regalo y Cambio por defecto tienen su botón.
+const AJUSTE_TIPOS = ['Conteo físico', 'Dañado o roto', 'Regresado al proveedor', 'Otro'];
 const nivel = (p) => {
   const ref = p.modo === 'piezas' ? 100 : p.gramos_por_unidad == 1000 ? 10000 : 4 * p.gramos_por_unidad;
   const pct = Math.min(100, (p.stock / ref) * 100);
@@ -35,8 +37,8 @@ VIEWS['almacen'] = async (v) => {
   const pctM = (c, pu) => pu > 0 ? Math.round(((pu - c) / pu) * 100) : 0;
   v.innerHTML = `
     <div class="page-head"><div><h1>Almacén</h1><div class="muted small">${prods.length} productos${bajos.length ? ` · <span style="color:var(--warn)">${bajos.length} con poco stock</span>` : ''}${agotados.length ? ` · <span style="color:var(--err)">${agotados.length} sin stock</span>` : ''}</div></div>
-      <div class="tools"><a class="btn btn-primary" href="#/entregar">☕ Producir y entregar</a></div></div>
-    ${adm ? '<div id="alm-firmas"></div>' : ''}
+      <div class="tools">${adm ? '<button class="btn" data-ctl="regalo">🎁 Regalo</button><button class="btn" data-ctl="cambio">🔄 Cambio por defecto</button><button class="btn" data-ctl="conteo">📋 Conteo</button>' : ''}<a class="btn btn-primary" href="#/entregar">☕ Producir y entregar</a></div></div>
+    ${adm ? '<div id="ctl-aviso"></div><div id="alm-firmas"></div><div id="ctl-malas"></div>' : ''}
     <details class="card fold"><summary><h2 style="display:inline">Movimientos del almacén</h2> <span class="muted small">entradas, producción, merma, devoluciones</span></summary>
       <div style="margin-top:12px">${rangoHTML('hoy')}</div><div id="movs"></div></details>
     ${adm ? `<div class="kpis kpis-g4 alm-kpis">
@@ -122,6 +124,7 @@ VIEWS['almacen'] = async (v) => {
   const prodDe = (id) => alm.productos.find((p) => p.id === +id);
   // doble llave: entradas, ajustes y entregas a uno mismo esperan aquí la segunda firma
   if (adm && window.CajaSalidas) CajaSalidas.firmas($('#alm-firmas', v), () => route(), { acciones: ['almacen'] });
+  if (adm && window.AlmControles) AlmControles.montar(v, alm);
   $$('[data-ent]', v).forEach((b) => b.addEventListener('click', () => {
     const p = prodDe(b.dataset.ent);
     const unidad = p.modo === 'piezas' ? 'Piezas' : p.unidad_compra === 'kg' ? 'Kilos' : `Bolsas (${p.unidad_compra})`;
@@ -173,11 +176,12 @@ VIEWS['almacen'] = async (v) => {
       </div>
       <h3>Se vende en</h3>
       <div class="chips" style="margin-bottom:14px">${p.presentaciones.map((pr) => `<span class="chip chip-static">${esc(pr.nombre)} · ${money0(pr.precio_pieza)}${pr.promo_3x2 ? ' · 3×2' : ''}</span>`).join('')}</div>
-      <h3>Ajustar stock</h3><div class="muted small">Para corregir (conteo físico, producto dañado…). 🔑 Se hace cuando firman los dos administradores.</div>
+      <h3>Ajustar stock</h3><div class="muted small">Para corregir lo que no cuadra. Regalos y cambios van en sus botones de arriba. 🔑 Se hace cuando firman los dos administradores.</div>
       <form id="faj">
         <div class="seg" id="ajsig"><button type="button" class="on" data-s="-1">− Quitar</button><button type="button" data-s="1">+ Agregar</button></div>
         <label class="field"><span>${p.modo === 'piezas' ? 'Piezas' : 'Gramos'}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal"></label>
-        <label class="field"><span>Motivo</span><input name="n" required placeholder="Ej. conteo físico, bolsa rota"></label>
+        <label class="field"><span>Tipo</span><select name="t" required><option value="">Elige…</option>${AJUSTE_TIPOS.map((t) => `<option>${t}</option>`).join('')}</select></label>
+        <label class="field"><span>¿A quién se le dio o a dónde fue?</span><input name="n" required minlength="5" placeholder="Ej. bolsa rota al empacar, se tiró · regresó a KNOW con la entrega del 15"></label>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button><button class="btn btn-primary">Proponer ajuste</button></div>
       </form>`);
     let s = -1;
@@ -186,7 +190,7 @@ VIEWS['almacen'] = async (v) => {
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       await run($('.btn-primary', f), async () => {
-        const r = await API.rpc('ajustar_stock', { p_producto: p.id, p_cantidad: s * +f.c.value, p_nota: f.n.value });
+        const r = await API.rpc('ajustar_stock', { p_producto: p.id, p_cantidad: s * +f.c.value, p_nota: `${f.t.value} · ${f.n.value.trim()}` });
         dlg.close(); if (!r?.pendiente) toast('Ajuste guardado'); route();
       });
     });
