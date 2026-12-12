@@ -127,8 +127,9 @@
 .hm-b.yo.fallo{border-color:rgba(255,92,122,.7);background:rgba(255,92,122,.12)}
 .hm-tomada{font-size:12.5px;color:#ffd9a0;background:rgba(255,181,71,.08);border:1px solid rgba(255,181,71,.25);border-radius:12px;padding:8px 12px}
 .hm-escribir{display:flex;gap:8px;align-items:flex-end}
-.hm-escribir textarea{flex:1;resize:none;min-height:44px;max-height:140px;box-sizing:border-box;padding:11px 14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:14px;line-height:1.35}
-.hm-escribir textarea:focus{outline:2px solid rgba(176,150,255,.6);outline-offset:1px}
+.hm-escribir textarea{flex:1;resize:none;min-height:44px;max-height:140px;box-sizing:border-box;padding:11px 14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(255,255,255,.05);color:#f3efff;caret-color:#f3efff;font:inherit;font-size:14px;line-height:1.35} /* color fijo: glass.css cambia --ink a oscuro dentro de los textarea en modo claro */
+.hm-escribir textarea::placeholder{color:#a79dc9;opacity:1}
+.hm-escribir textarea:focus{background:rgba(255,255,255,.08);outline:2px solid rgba(176,150,255,.6);outline-offset:1px}
 .hm-escribir .hm-btn{flex:none;padding:12px 18px}
 .hm-soltar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .hm-soltar label{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);cursor:pointer}
@@ -198,7 +199,7 @@
 .hm-pop{position:absolute;right:0;top:calc(100% + 10px);padding:16px;display:none;gap:10px;flex-direction:column;z-index:20;min-width:260px}
 .hm-pop.ver{display:flex}
 .hm-pop label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:5px}
-.hm-pop input{padding:9px 10px;border-radius:10px;border:1px solid var(--line-2);background:rgba(0,0,0,.35);color:var(--ink);font:inherit;color-scheme:dark}
+.hm-pop input{padding:9px 10px;border-radius:10px;border:1px solid var(--line-2);background:rgba(0,0,0,.35);color:#f3efff;font:inherit;color-scheme:dark}
 
 /* responsivo */
 @media (max-width:1100px){
