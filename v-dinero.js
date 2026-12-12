@@ -124,7 +124,7 @@ VIEWS['caja'] = async (v, q) => {
       <div class="cj-acc">
         <button type="button" class="cj-a" data-op="deposito" style="--c:#3fe4ff"><span>🏧</span><b>Depósito</b><small>efectivo de un vendedor al banco</small></button>
         <button type="button" class="cj-a" data-op="retiro_admin" style="--c:#8f6bff"><span>🏦</span><b>Préstamo personal</b><small>sale del banco y se devuelve</small></button>
-        <button type="button" class="cj-a cj-a-main" data-op="gasto" style="--c:#ff3fd8"><span>🧾</span><b>Registrar gasto</b><small>Gas · Mercado Libre · Recarga · Insumos</small></button>
+        <button type="button" class="cj-a cj-a-main" data-op="gasto" style="--c:#ff3fd8"><span>🧾</span><b>Registrar gasto</b><small>Gas · Taxi/Uber · Propinas · Mercado Libre · Recarga · Insumos</small></button>
       </div></section>
     <div id="cj-firmas"></div>
     <div id="cj"></div>

@@ -5,14 +5,16 @@
 (function () {
   const BOT = {
     gas: { e: '⛽', t: 'Gas', s: 'por los envíos del día', c: '#ffb547' },
+    taxi: { e: '🚕', t: 'Taxi / Uber', s: 'transporte, no gasolina', c: '#ff8a5c' },
+    propina: { e: '🤝', t: 'Propinas', s: 'encargados de paquetería', c: '#ff7ab8' },
     ml: { e: '🛒', t: 'Mercado Libre', s: 'hasta $3,000 cada 15 días', c: '#ffe14d' },
     recarga: { e: '📱', t: 'Recarga', s: '$100, una al mes', c: '#3fe4ff' },
     insumos: { e: '🧺', t: 'Insumos', s: 'hasta $5,000 por semana', c: '#45ffb0' },
     renta: { e: '🏠', t: 'Renta', s: 'se cobra sola cada lunes', c: '#8f6bff' },
   };
-  const ORDEN = ['gas', 'ml', 'recarga', 'insumos', 'renta'];
+  const ORDEN = ['gas', 'taxi', 'propina', 'ml', 'recarga', 'insumos', 'renta'];
   const ML_CATS = [['bolsas', '🛍️ Bolsas'], ['empaque', '📦 Empaque'], ['insumos', '🧺 Insumos']];
-  const botonDe = (g) => g.boton || (g.categoria === 'gasolina' ? 'gas' : g.categoria === 'recarga' ? 'recarga' : g.categoria === 'renta' ? 'renta'
+  const botonDe = (g) => g.boton || (g.categoria === 'gasolina' ? 'gas' : g.categoria === 'taxis' ? 'taxi' : g.categoria === 'propinas' ? 'propina' : g.categoria === 'recarga' ? 'recarga' : g.categoria === 'renta' ? 'renta'
     : g.beneficiario === 'Mercado Libre' ? 'ml' : 'insumos');
   const corto = (n) => DobleLlave.nombre(n || '');
   const hace = (t) => { const m = Math.round((Date.now() - new Date(t)) / 6e4); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : fecha(t); };
@@ -97,6 +99,9 @@
             <label class="field"><span>¿Qué fue exactamente?</span><input name="que" maxlength="120" placeholder="Ej. café verde de Chiapas" required></label></div>
           <label class="field"><span>Descripción <i class="muted">(opcional)</i></span><textarea name="desc" rows="2" maxlength="200" placeholder="Para qué es, detalles…"></textarea></label>` : ''}
         ${b === 'ml' ? '<label class="field"><span>Detalle de la compra</span><textarea name="det" rows="2" maxlength="200" required placeholder="Ej. 1200 bolsas kraft para medias"></textarea></label>' : ''}
+        ${b === 'taxi' ? '<label class="field"><span>¿Qué viaje fue?</span><input name="det" maxlength="200" required placeholder="Ej. Uber a Polanco, entrega de pedido"></label>' : ''}
+        ${b === 'propina' ? `<label class="field"><span>¿De qué paquetería?</span><input name="ben" maxlength="120" autocomplete="off" required placeholder="Ej. Estafeta, sucursal Centro"></label>
+          <label class="field"><span>Detalle <i class="muted">(opcional)</i></span><input name="det" maxlength="200" placeholder="Ej. 6 envíos del viernes"></label>` : ''}
         <label class="field"><span>Monto</span><input name="m" type="number" min="0.01" step="any" inputmode="decimal" class="input-big" required value="${b === 'recarga' ? +R.recarga.monto : ''}"></label>
         <div class="field"><span>¿De dónde sale?</span><div class="pick-row" id="csorig">
           <button type="button" class="pick on" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
@@ -148,8 +153,8 @@
             p_boton: b, p_cuenta: esEf ? 'caja' : origen, p_monto: monto(),
             p_vendedor: esEf ? origen : origen === 'mixto' ? mixV : null, p_efectivo: origen === 'mixto' ? +f.ef.value : null,
             p_categoria: b === 'ml' ? cat : null,
-            p_concepto: b === 'ml' ? f.det.value : b === 'insumos' ? f.que.value : null,
-            p_beneficiario: b === 'insumos' ? f.ben.value : null,
+            p_concepto: ['ml', 'taxi', 'propina'].includes(b) ? f.det.value : b === 'insumos' ? f.que.value : null,
+            p_beneficiario: b === 'insumos' || b === 'propina' ? f.ben.value : null,
             p_cantidad: b === 'insumos' ? f.cant.value || null : null, p_descripcion: b === 'insumos' ? f.desc.value || null : null,
           };
         },
