@@ -161,10 +161,11 @@ window.pintarListaAcuses = async (v) => {
    Aceptar → queda «por entregar» (con lo que hay que empacar) → «Entregué» hace las entregas (quedan registradas).
    Fase 3 (20261212_0500): última semana pesa doble, fin de semana aparte, el almacén se reparte según quién vende más
    rápido y nunca se propone más de lo que hay; abajo, para cuántos días alcanza el almacén y qué falta producir. */
-window.pintarRecargas = async (box, recargar = () => {}) => {
+window.pintarRecargas = async (box, recargar = () => {}, op = {}) => {
   if (!box) return;
   let sug, pend, alc;
   try { [sug, pend, alc] = await Promise.all([API.rpc('recargas_sugeridas'), API.rpc('recargas_por_entregar'), API.rpc('almacen_alcanza').catch(() => [])]); } catch (e) { return; }
+  if (op.sinSugeridas) sug = [];   // fase 4: las sugeridas se surten desde el panel «Surtir a vendedores»
   const corto = alc.filter((x) => x.dias === null || +x.dias < 7 || x.falta.length);
   if (!sug.length && !pend.length && !corto.length) { box.innerHTML = ''; return; }
   const und = (x, n) => x.modo === 'gramos' ? `${Math.round(n).toLocaleString('es-MX')} g` : `${Math.round(n)} pz`;
@@ -188,9 +189,9 @@ window.pintarRecargas = async (box, recargar = () => {}) => {
         ${s.items.map((i) => `<div class="rec-i"><div><b>${esc(i.desc)}</b><div class="small muted">vende ${i.por_dia}/día · trae ${i.trae}${i.en_camino ? ` (+${i.en_camino} en camino)` : ''} · ${diasTxt(i.dias_le_quedan)}${i.falta > 0 ? ` · <span style="color:var(--err)">necesita ${i.ideal}, el almacén solo alcanza para ${i.sugeridas}</span>` : ''}</div></div>
           <input type="number" min="0" step="1" inputmode="numeric" class="rec-pz" data-pres="${i.presentacion_id}" data-sug="${i.sugeridas}" value="${i.sugeridas}" aria-label="Piezas de ${esc(i.desc)}"></div>`).join('')}
         <div class="inline" style="margin-top:8px"><button type="button" class="btn btn-sm btn-primary" data-racc="${s.vendedor_id}">Aceptar recarga</button></div></div>`).join('')}</div>` : ''}
-    ${corto.length ? `<div class="card rec-card"><div class="card-head"><h2>🏭 El almacén alcanza para</h2><span class="small muted">al ritmo de todos los vendedores</span></div>
+    ${corto.length ? `<details class="card fold rec-card"><summary><h2 style="display:inline">🏭 El almacén alcanza para</h2> <span class="small muted">${corto.filter((x) => x.falta.length).length ? `<span style="color:var(--err)">${corto.filter((x) => x.falta.length).length} por producir o comprar</span>` : 'al ritmo de todos los vendedores'}</span></summary>
       ${corto.map((x) => `<div class="rec-i"><div><b>${esc(x.sku)}</b> · ${x.dias === null ? '—' : +x.dias < 1 ? '<b style="color:var(--err)">menos de 1 día</b>' : `${String(x.dias).replace('.0', '')} día${+x.dias === 1 ? '' : 's'}`}
-        <div class="small muted">hay ${und(x, x.hay)} · se van ${und(x, x.usa_dia)} al día${x.falta.length ? ` · <span style="color:var(--err)">falta producir o comprar: ${x.falta.map((f) => `${f.piezas} × ${esc(f.desc)}`).join(', ')}</span>` : ''}</div></div><span></span></div>`).join('')}</div>` : ''}`;
+        <div class="small muted">hay ${und(x, x.hay)} · se van ${und(x, x.usa_dia)} al día${x.falta.length ? ` · <span style="color:var(--err)">falta producir o comprar: ${x.falta.map((f) => `${f.piezas} × ${esc(f.desc)}`).join(', ')}</span>` : ''}</div></div><span></span></div>`).join('')}</details>` : ''}`;
   $$('[data-racc]', box).forEach((b) => b.addEventListener('click', () => run(b, async () => {
     const card = b.closest('[data-rv]');
     const items = $$('.rec-pz', card).map((x) => ({ presentacion_id: +x.dataset.pres, piezas: Math.max(0, Math.floor(+x.value || 0)), sugeridas: +x.dataset.sug }));
@@ -206,6 +207,54 @@ window.pintarRecargas = async (box, recargar = () => {}) => {
   $$('[data-rcan]', box).forEach((b) => b.addEventListener('click', async () => {
     if (!(await confirmar('Cancelar recarga', 'La recarga se quita de «por entregar». No se mueve nada del almacén.', 'Cancelar recarga', true))) return;
     await run(b, async () => { await API.rpc('recarga_cancelar', { p_id: +b.dataset.rcan }); toast('Recarga cancelada'); window.pintarRecargas(box, recargar); });
+  }));
+};
+
+/* ---------- Fase 4 (20261212_0600): panel «Surtir» en Producir y entregar ----------
+   Una línea por vendedor: para cuántos días le alcanza y cuánto hay por surtir. «Surtir» abre lo sugerido (+ / −) y
+   «Entregar» acepta y entrega en un solo paso (todo o nada). Tocar la línea muestra el detalle por presentación. */
+window.pintarSurtir = async (box, recargar = () => {}) => {
+  if (!box) return;
+  let l;
+  try { l = await API.rpc('surtir_panel'); } catch (e) { box.innerHTML = ''; return; }
+  if (!l.length) { box.innerHTML = ''; return; }
+  const dias = (d) => d === null || d === undefined ? 'sin ventas en 14 días'
+    : +d < 1 ? '<b style="color:var(--err)">se le acaba hoy</b>' : `le alcanza ~${String(d).replace('.0', '')} día${+d === 1 ? '' : 's'}`;
+  const nom = (x) => esc(x.nombre.split(' (')[0]);
+  box.innerHTML = `<div class="card sur-card"><div class="card-head"><h2>🚚 Surtir a vendedores</h2><span class="small muted">para 7 días, según lo que vende cada quien</span></div>
+    ${l.map((x) => `<div class="sur" data-sv="${x.vendedor_id}">
+      <button type="button" class="sur-l" data-sdet="${x.vendedor_id}" aria-expanded="false">
+        <span class="mini-ava">${avatar({ nombre: x.nombre })}</span>
+        <span class="sur-t"><b>${nom(x)}</b><span class="small muted">${dias(x.dias)}${x.por_surtir ? ` · ${x.por_surtir} por surtir (${x.piezas} pz)` : ''}${x.no_alcanza ? ` · <span style="color:var(--err)">${x.no_alcanza} sin almacén</span>` : ''}${x.por_entregar ? ` · ${x.por_entregar} recarga${x.por_entregar === 1 ? '' : 's'} por entregar` : ''}</span></span>
+      </button>
+      ${x.por_surtir ? `<button type="button" class="btn btn-sm btn-primary" data-surtir="${x.vendedor_id}">Surtir</button>` : '<span class="badge">Al día</span>'}
+      <div class="sur-d" hidden>${x.items.length ? x.items.map((i) => `<div class="rec-i"><div><b>${esc(i.desc)}</b>
+        <div class="small muted">vende ${i.por_dia}/día · trae ${i.trae} · ${dias(i.dias)}${i.toca ? ` · necesita ${i.ideal}` : ''}${i.falta ? ` · <span style="color:var(--err)">el almacén alcanza para ${i.sugeridas}</span>` : ''}</div></div>
+        <b>${i.toca && i.sugeridas ? `+${i.sugeridas}` : ''}</b></div>`).join('') : '<div class="small muted">No ha vendido en 14 días.</div>'}</div>
+    </div>`).join('')}</div>`;
+  $$('[data-sdet]', box).forEach((b) => b.addEventListener('click', () => {
+    const d = b.parentElement.querySelector('.sur-d');
+    d.hidden = !d.hidden; b.setAttribute('aria-expanded', String(!d.hidden));
+  }));
+  $$('[data-surtir]', box).forEach((b) => b.addEventListener('click', () => {
+    const x = l.find((y) => y.vendedor_id === b.dataset.surtir);
+    const its = x.items.filter((i) => i.toca && i.sugeridas > 0);
+    modal(`<h2>Surtir a ${nom(x)}</h2><p class="muted small">Lo sugerido para 7 días. Ajusta con + / − y entrega: sale del almacén y entra a su inventario (queda registrado).</p>
+      <form id="sur-f">${its.map((i) => `<div class="rec-i"><div><b>${esc(i.desc)}</b><div class="small muted">trae ${i.trae} · vende ${i.por_dia}/día${i.falta ? ` · <span style="color:var(--err)">necesita ${i.ideal}, alcanza ${i.sugeridas}</span>` : ''}</div></div>
+        <div class="stepper"><button type="button" data-st="-1" aria-label="Menos">−</button><input type="number" min="0" max="${i.sugeridas}" step="1" inputmode="numeric" data-pres="${i.presentacion_id}" data-sug="${i.sugeridas}" value="${i.sugeridas}" aria-label="Piezas de ${esc(i.desc)}"><button type="button" data-st="1" aria-label="Más">+</button></div></div>`).join('')}
+      <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary">Entregar a ${nom(x)}</button></div></form>`);
+    const f = $('#sur-f', dlg);
+    $$('[data-st]', f).forEach((s) => s.addEventListener('click', () => {
+      const inp = s.parentElement.querySelector('input');
+      inp.value = Math.min(+inp.max, Math.max(0, (+inp.value || 0) + +s.dataset.st));
+    }));
+    f.addEventListener('submit', (e) => { e.preventDefault(); run($('.btn-primary', f), async () => {
+      const items = $$('input[data-pres]', f).map((i) => ({ presentacion_id: +i.dataset.pres, piezas: Math.max(0, Math.floor(+i.value || 0)), sugeridas: +i.dataset.sug }))
+        .filter((i) => i.piezas > 0);
+      if (!items.length) throw new Error('No hay piezas por entregar');
+      await API.rpc('surtir', { p_vendedor: x.vendedor_id, p_items: items });
+      dlg.close(); FX.fiesta(90); toast(`Entregado a ${x.nombre.split(' (')[0]}: ${items.reduce((a, i) => a + i.piezas, 0)} pz`); recargar();
+    }); });
   }));
 };
 

@@ -1859,3 +1859,12 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .deu-hist .dll { justify-content: flex-start; padding: 0; border: 0; }
 .deu-hist .dll-txt { display: block; padding: 0; border: 0; }
 .deu-hist .deu-perdida { display: grid; }
+
+/* Fase 4: panel «Surtir a vendedores» (Producir y entregar) */
+.sur-card .sur{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line, rgba(255,255,255,.08))}
+.sur-card .sur:first-of-type{border-top:0}
+.sur-l{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;min-width:0}
+.sur-t{display:grid;gap:2px;min-width:0}
+.sur-d{grid-column:1/-1;display:grid;gap:4px;padding-left:4px}
+#sur-f .rec-i{padding:8px 0}
+#sur-f .stepper input{width:64px}
