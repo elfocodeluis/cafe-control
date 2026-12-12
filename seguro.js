@@ -118,15 +118,41 @@ async function pintarAvisosDeposito(box, alCambiar = () => {}) {
 window.pintarAcuses = async (v) => {
   let l;
   try { l = await API.rpc('entregas_recientes'); } catch (e) { return; }
+  // «Sí me cuadra» solo quita el aviso en este aparato: no confirma nada ante la base (decisión de Luis, 11 dic)
+  const CLAVE = `entregas_vistas_${ME.id}`;
+  const vistas = new Set(store.get(CLAVE, []).map(String));
+  l = l.filter((x) => !vistas.has(String(x.id)));
   if (!l.length || !v.isConnected) return;
   const box = document.createElement('div');
   box.className = 'card acuse-card';
   box.innerHTML = `<div class="acuse-h"><b>📦 Te entregaron</b>
-      <span class="small muted">Ya está en tu inventario. Si algo no cuadra, avísale hoy a quien te lo entregó.</span></div>
+      <span class="small muted">Ya está en tu inventario. Revísalo: si cuadra, quita el aviso; si no, avísale hoy a quien te lo entregó.</span></div>
     ${l.map((x) => `<div class="pp"><span class="mini-ava mini-of">📦</span>
       <div><b>${esc(x.detalle)}</b><div class="small muted">Te entregó ${esc(x.entrego || '—')} · ${fecha(x.fecha)}</div></div>
-      <b class="pp-m">${x.piezas} pz</b><span></span></div>`).join('')}`;
+      <b class="pp-m">${x.piezas} pz</b><div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-sicuadra="${x.id}">✓ Sí me cuadra</button><button type="button" class="btn btn-sm" data-nocuadra="${x.id}">⚠️ Algo no cuadra</button></div></div>`).join('')}`;
   v.prepend(box);
+  $$('[data-sicuadra]', box).forEach((b) => b.addEventListener('click', () => {
+    store.set(CLAVE, [...new Set([...store.get(CLAVE, []).map(String), b.dataset.sicuadra])].slice(-200));
+    b.closest('.pp').remove();
+    if (!$('.pp', box)) box.remove();
+    toast('Listo, se quitó el aviso');
+  }));
+  // Vicente, 12 dic 2026: el aviso sale por el chat del equipo, dirigido a quien entregó. No mueve inventario.
+  $$('[data-nocuadra]', box).forEach((b) => b.addEventListener('click', async () => {
+    const x = l.find((e) => String(e.id) === b.dataset.nocuadra);
+    const yo = String(ME.nombre || '').split(' (')[0];
+    // las recargas automáticas (y lo que uno mismo se entregó) las revisa Luis
+    const para = !x.entrego || x.entrego === 'Recarga automática' || x.entrego === yo ? 'Luis' : x.entrego;
+    const m = await pedirTexto(`Avisar a ${para}`, `${x.detalle} · ${x.piezas} pz · ${fecha(x.fecha)}\nEl aviso va dirigido a ${para} en el chat del equipo, donde lo ven todos. Tu inventario no cambia.`,
+      '¿Qué no cuadra? (por ejemplo: me llegó 1 pieza menos)', 'Mandar aviso');
+    if (!m) return;
+    let listo = false;
+    await run(b, async () => {
+      await API.rpc('chat_enviar', { p_texto: `⚠️ @${para}: no me cuadra la entrega #${x.id} (${x.detalle}, ${fecha(x.fecha)}): ${m}`.slice(0, 1000) });
+      listo = true; toast(`Aviso enviado a ${para} por el chat`);
+    });
+    if (listo) b.parentElement.innerHTML = '<span class="small muted">✓ Aviso enviado</span>';
+  }));
 };
 
 /* En Almacén: entregas viejas que no coincidieron (Luis las cierra con «Resolver»). Las nuevas ya no se confirman. */

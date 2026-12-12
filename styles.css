@@ -1829,7 +1829,7 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .dll-pista { fill: none; stroke: rgba(255,255,255,.07); stroke-width: 6; }
 .dll-arco { fill: none; stroke: var(--c); stroke-width: 6; stroke-linecap: round; opacity: .18; transition: opacity .45s ease, filter .45s ease; }
 .dll-arco.on { opacity: 1; filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 0 12px var(--c)); }
-.dll-ini { position: relative; display: flex; align-items: center; font: 600 17px/1 'Fraunces', Georgia, serif; color: rgba(255,255,255,.28); }
+.dll-ini { position: relative; display: flex; align-items: center; font: 600 17px/1 'Fraunces', Georgia, serif; color: rgba(255,255,255,.62); }
 .dll-ini b { font-weight: 600; transition: color .4s ease, text-shadow .4s ease; }
 .dll-ini b.on { color: #fff; text-shadow: 0 0 10px var(--c), 0 0 18px var(--c); }
 .dll-ini i { width: 1.5px; height: 18px; margin: 0 5px; background: rgba(255,255,255,.22); transform: rotate(22deg); }

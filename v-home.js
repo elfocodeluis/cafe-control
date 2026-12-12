@@ -851,6 +851,23 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
       finally { root.style.removeProperty('opacity'); }
     }
     pintar(d0, r0);
+    // McLovin (lo pidió él, 12 dic 2026): sus decisiones de doble llave, siempre arriba en Home; sin pendientes no sale nada.
+    if (/^mcloving?$/i.test(ME?.usuario || '') && window.CajaSalidas && window.DobleLlave) {
+      const caja = document.createElement('div');
+      caja.dataset.firmas = '';
+      v.prepend(caja);
+      let vistas = null;
+      const firmas = async () => {
+        if (vistas !== null && !vivo()) return;   // ya salió de Home
+        try {
+          const k = (await DobleLlave.lista()).lista.filter((x) => x.estado === 'pendiente').map((x) => x.id).join();
+          if (k !== vistas) { vistas = k; await CajaSalidas.firmas(caja, () => { recargar(caja); clearTimeout(firmasT); firmasT = setTimeout(() => { vistas = '?'; firmas(); }, 1600); }); }   // solo se repinta si cambió algo (la lista se guarda 1.5 s)
+        } catch { vistas ??= ''; /* se reintenta en la siguiente vuelta */ }
+        clearTimeout(firmasT); firmasT = setTimeout(firmas, 30000);
+      };
+      let firmasT = null;
+      firmas();
+    }
     // Tarjeta «Por cobrar»: abre el panel de Deudores; al cobrar o dar por perdida, se recargan los números.
     root.addEventListener('hm-deudores', (e) => window.Deudores?.abrir(() => recargar(e.target)));
     // venta cerrada en vivo (ver sondeo): recarga números y crecimiento, juntando varias seguidas en una sola recarga
