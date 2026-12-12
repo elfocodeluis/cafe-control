@@ -1,0 +1,21 @@
+/* Bitácora de entregas: filtros y totales por persona */
+.be-rango { margin-bottom: 12px; }
+.be-filtros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: end; margin-bottom: 16px; }
+.be-filtros select { width: 100%; }
+.be-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; align-items: start; }
+.be-card { border: 1px solid var(--border); border-radius: 16px; padding: 14px; background: var(--surface); }
+.be-total { border-color: var(--brand); }
+.be-h { display: flex; align-items: center; gap: 8px; }
+.be-n { margin-left: auto; white-space: nowrap; }
+.be-n b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.be-tipos { display: flex; flex-wrap: wrap; gap: 6px; }
+.be-card > .be-tipos { margin-top: 10px; }
+.be-tipo { padding: 3px 9px; border-radius: 999px; background: var(--brand-soft); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.be-det { margin-top: 10px; font-size: 13px; }
+.be-det summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.be-prod { display: grid; gap: 4px; padding: 7px 0; border-top: 1px solid var(--border); }
+.be-nota { margin-bottom: 12px; }
+@media (max-width: 640px) {
+  .be-filtros { grid-template-columns: 1fr 1fr; }
+  .be-cards { grid-template-columns: 1fr; }
+}
