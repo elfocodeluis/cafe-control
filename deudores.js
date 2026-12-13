@@ -126,11 +126,25 @@
       fila.insertAdjacentHTML('afterend', `<form class="deu-form">
         <label class="field"><span>¿Cuánto pagó ${esc(b.dataset.cli)}?</span><input name="m" type="number" min="1" max="${falta}" step="any" inputmode="decimal" value="${falta}" required></label>
         <div class="field"><span>¿Cómo pagó?</span><div class="seg seg-sm" data-cta><button type="button" data-c="banco" class="on">🏦 Transferencia</button><button type="button" data-c="caja">💵 Efectivo</button></div></div>
+        <div class="deu-dep" data-dep hidden></div>
         <div class="deu-form-a"><span class="small muted" data-resto></span><button class="btn btn-primary" type="submit">Ya lo cobré</button></div></form>`);
       const f = fila.nextElementSibling;
       const resto = () => { const m = +f.m.value || 0; $('[data-resto]', f).textContent = m >= falta ? 'Queda pagada' : m > 0 ? `Seguirá debiendo ${money0(falta - m)}` : ''; };
-      resto(); f.m.addEventListener('input', resto); f.m.focus(); f.m.select();
-      $$('[data-cta] [data-c]', f).forEach((x) => x.addEventListener('click', () => { cta = x.dataset.c; $$('[data-cta] [data-c]', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); }));
+      // Si pagó por transferencia y en el banco hay un depósito sin venta del mismo monto, se ofrece:
+      // «Hay un depósito de $2,350 · 12 dic · Pedro… ¿es este?». Si se elige, el cobro queda ligado a ese depósito.
+      const deps = API.rpc('depositos_lista', { p_estado: 'sin_venta' }).catch(() => []);
+      let elegido = null;
+      const sugerir = async () => {
+        const m = +f.m.value || 0, lista = (await deps) || [], slot = $('[data-dep]', f);
+        const igual = cta === 'banco' && m > 0 ? lista.filter((d) => Math.abs(+d.monto - m) < 0.005) : [];
+        if (!igual.some((d) => d.id === elegido)) elegido = null;
+        slot.innerHTML = igual.map((d) => `<button type="button" class="deu-dep-b${d.id === elegido ? ' on' : ''}" data-dep-id="${d.id}">
+          ${d.id === elegido ? '✅ Es este depósito:' : '🏦 Hay un depósito de'} <b>${money0(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · ${esc(d.remitente)}` : ''}${d.id === elegido ? '' : ' · <u>¿es este?</u>'}</button>`).join('');
+        slot.hidden = !igual.length;
+        $$('[data-dep-id]', slot).forEach((x) => x.addEventListener('click', () => { elegido = elegido === +x.dataset.depId ? null : +x.dataset.depId; FX.tap(); sugerir(); }));
+      };
+      resto(); sugerir(); f.m.addEventListener('input', () => { resto(); sugerir(); }); f.m.focus(); f.m.select();
+      $$('[data-cta] [data-c]', f).forEach((x) => x.addEventListener('click', () => { cta = x.dataset.c; $$('[data-cta] [data-c]', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); sugerir(); }));
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
         const monto = +f.m.value;
@@ -138,11 +152,14 @@
         if (monto > falta + 0.005) return toast(`Solo debe ${money0(falta)}`, true);
         let r = null;
         await run($('button[type=submit]', f), async () => {
-          r = await API.rpc('cobrar_credito', { p_venta: +b.dataset.cobrar, p_monto: monto, p_cuenta: cta });
+          r = elegido && cta === 'banco'
+            ? await API.rpc('cobrar_credito_deposito', { p_venta: +b.dataset.cobrar, p_deposito: elegido })
+            : await API.rpc('cobrar_credito', { p_venta: +b.dataset.cobrar, p_monto: monto, p_cuenta: cta });
         });
         if (!r) return;
         FX.exito();
-        toast(+r.por_cobrar > 0 ? `Cobrado ${money0(monto)} · aún debe ${money0(r.por_cobrar)}` : `Cobrado ${money0(monto)} · ¡${b.dataset.cli} ya no debe nada!`);
+        const conDep = elegido && cta === 'banco' ? ' · depósito ligado' : '';
+        toast(+r.por_cobrar > 0 ? `Cobrado ${money0(monto)}${conDep} · aún debe ${money0(r.por_cobrar)}` : `Cobrado ${money0(monto)}${conDep} · ¡${b.dataset.cli} ya no debe nada!`);
         await pintar();
         alCambiar?.();
       });
