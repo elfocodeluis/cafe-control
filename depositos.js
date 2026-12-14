@@ -81,6 +81,9 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   const total = lista.reduce((s, d) => s + +d.monto, 0);
   const refrescar = () => { pintarDepositos(box, alCambiar); alCambiar(); };
   const lectores = (await API.rpc('lector_banco_estado').catch(() => null)) || [];
+  // cliente y teléfono que tomó el bot para ese depósito (migración 20261213_2200); sin la función, no se muestra
+  const bot = (await API.rpc('depositos_del_bot').catch(() => null)) || {};
+  const telA = (t) => { const n = String(t || '').replace(/\D/g, '').slice(-10); return n.length === 10 ? `<a href="tel:${n}">📞 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}</a>` : ''; };
   const lec = lectores.filter((l) => l.activo).pop();
   box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
       <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
@@ -95,6 +98,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
       const cands = d.candidatos || [];
       return `<div class="dep-item" data-dep="${d.id}">
         <div class="dep-cab"><b>${money(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · <b>${esc(d.remitente)}</b>` : ''}${d.referencia ? ` <span class="muted small">(${esc(d.referencia)})</span>` : ''}
+          ${bot[d.id] ? `<span class="small dep-bot">🤖 ${esc(bot[d.id].cliente || 'cliente del bot')}${bot[d.id].telefono ? ` · ${telA(bot[d.id].telefono)}` : ''}${bot[d.id].municipio ? ` · ${esc(bot[d.id].municipio)}` : ''}</span>` : ''}
           <span class="inline" style="margin-left:auto;gap:6px">
             <button type="button" class="btn btn-sm btn-ghost" data-ingreso="${d.id}" title="No es de ninguna venta: entra al banco como dinero del negocio">💼 Dinero del negocio</button>
             <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error, dos veces o fue una prueba: no mueve dinero">✕ Descartar</button></span></div>
@@ -104,8 +108,8 @@ async function pintarDepositos(box, alCambiar = () => {}) {
             const etiqueta = c.verificada ? '<span class="badge b-info">ya verificada</span>'
               : dif === 0 ? '<span class="badge b-ok">monto exacto</span>'
               : `<span class="badge b-warn">${dif > 0 ? `llegó ${money0(dif)} de más` : `faltan ${money0(-dif)}`}</span>`;
-            return `<button type="button" class="dep-cand" data-ligar="${c.venta_id}" data-dep="${d.id}" data-dif="${dif}" data-ver="${c.verificada ? 1 : 0}" ${dif < 0 && !c.verificada ? 'disabled title="Llegó menos: corrige la venta con 💱 Cambiar pago o pregúntale al vendedor"' : ''}>
-              <b>${folio(c.venta_id)}</b> ${esc(c.cliente)} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
+            return `<button type="button" class="dep-cand" data-ligar="${c.venta_id}" data-cli="${esc(c.cliente || 'Sin nombre')}" data-dep="${d.id}" data-dif="${dif}" data-ver="${c.verificada ? 1 : 0}" ${dif < 0 && !c.verificada ? 'disabled title="Llegó menos: corrige la venta con 💱 Cambiar pago o pregúntale al vendedor"' : ''}>
+              <b>${esc(c.cliente || 'Sin nombre')}</b>${c.telefono ? ` · ${telA(c.telefono).replace(/<[^>]+>/g, '')}` : ''} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
               ${etiqueta}${+c.nombre ? ' <span class="badge b-ok">mismo nombre</span>' : ''}</button>`;
           }).join('')}</div>`
         : '<div class="small muted" style="margin-top:4px">Ninguna venta coincide (mismo monto ±$100 en 2 días). Si es de un vendedor que no ha registrado, que la registre con la hora del depósito y vuelve aquí.</div>'}
@@ -135,9 +139,9 @@ async function pintarDepositos(box, alCambiar = () => {}) {
     const dif = +b.dataset.dif, yaVer = b.dataset.ver === '1';
     let destino = null;
     if (dif > 0 && !yaVer) { destino = await elegirDestino(dif); if (!destino) return; }
-    else if (!(await confirmar('Ligar depósito', `¿Este depósito es de la venta ${folio(b.dataset.ligar)}?${yaVer ? '\n(La venta ya estaba verificada: solo se liga, no mueve el banco.)' : '\nSe verifica y entra al banco con la hora del depósito.'}`, 'Sí, es esta'))) return;
+    else if (!(await confirmar('Ligar depósito', `¿Este depósito es de la venta de ${b.dataset.cli}?${yaVer ? '\n(La venta ya estaba verificada: solo se liga, no mueve el banco.)' : '\nSe verifica y entra al banco con la hora del depósito.'}`, 'Sí, es esta'))) return;
     await API.rpc('ligar_deposito', { p_deposito: +b.dataset.dep, p_venta: +b.dataset.ligar, p_destino: destino });
-    FX.exito(); toast(`Depósito ligado a ${folio(b.dataset.ligar)}`);
+    FX.exito(); toast(`Depósito ligado a la venta de ${b.dataset.cli}`);
     refrescar();
   })));
   $$('[data-ingreso]', box).forEach((b) => b.addEventListener('click', async () => {
