@@ -19,16 +19,19 @@
     const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
     if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
     const id = yo.vendedor_id;
-    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, ent, movs] = await Promise.all([
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, entMas, movs] = await Promise.all([
       API.rpc('resumen', p), API.rpc('creditos_periodo', p),
       API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
       API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
-      API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', p),
+      API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', { ...p, p_hasta: new Date(+new Date(r.hasta) + 30 * 864e5).toISOString() }),
       API.rpc('movimientos_lista', p),
     ]);
+    // se piden 30 días de más: una venta con fecha de un día pudo registrarse (y surtirse) después
+    const ent = entMas.filter((e) => new Date(e.fecha) < new Date(r.hasta));
     const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
     return {
-      yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, ent, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
+      yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, entMas, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), origen: origenVentas(entMas.filter((e) => e.vendedor_id === id), ventas),
+      ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
@@ -44,13 +47,62 @@
 
   // Lo que le entregaron del almacén: día, quién y si fue para cubrir una venta. La venta solo se dice cuando la app la
   // dejó registrada: la recarga automática la trae en su nota; la salida a un revendedor se guarda en el mismo instante que su venta.
+  const ventaDe = (e, ventas) => {
+    const num = +((e.nota || '').match(/venta\s*#\s*(\d+)/i)?.[1] || 0);
+    const venta = num ? ventas.find((x) => +x.id === num) : e.directa ? ventas.find((x) => +new Date(x.fecha) === +new Date(e.fecha)) : null;
+    return { venta, folioV: num || venta?.id || 0 };
+  };
+  const pieza = (e, i) => i.presentacion === 'Pieza' ? e.sku : `${e.sku} ${i.presentacion}`;   // igual que _desc en la base
+
+  // De dónde salió cada venta: lo que el almacén entregó para ESA venta; el resto ya lo traía en su inventario.
+  function origenVentas(ents, ventas) {
+    const surtido = new Map(), sueltas = new Set(), mano = [];
+    ents.forEach((e) => {
+      const { folioV } = ventaDe(e, ventas);
+      if (!folioV) { if (e.directa) e.items.forEach((i) => sueltas.add(`${diaMX(e.fecha)}|${pieza(e, i)}`)); else e.items.forEach((i) => mano.push({ t: +new Date(e.fecha), k: pieza(e, i), pz: +i.piezas })); return; }
+      const m = surtido.get(+folioV) || new Map();
+      e.items.forEach((i) => m.set(pieza(e, i), (m.get(pieza(e, i)) || 0) + +i.piezas));
+      surtido.set(+folioV, m);
+    });
+    return new Map(ventas.map((v) => {
+      const porProd = new Map();
+      (v.items || []).forEach((i) => { const k = i.descripcion.split(' · ')[0]; porProd.set(k, (porProd.get(k) || 0) + +i.piezas); });
+      return [v.id, [...porProd].map(([k, pz]) => {
+        const alm = Math.min(pz, surtido.get(+v.id)?.get(k) || 0), t = +new Date(v.fecha);
+        // salida directa a un revendedor ese día que no se pudo ligar a su venta: no se adivina
+        const duda = v.canal === 'revendedor' && !alm && sueltas.has(`${diaMX(v.fecha)}|${k}`);
+        const antes = alm < pz && !duda ? mano.filter((m) => m.k === k && m.t <= t && t - m.t <= 2 * 36e5).sort((a, b) => b.t - a.t)[0] : null;
+        return { k, pz, alm, inv: duda ? 0 : pz - alm, duda, antes: antes && { pz: antes.pz, min: Math.round((t - antes.t) / 6e4) } };
+      })];
+    }));
+  }
+
+  function ventasHTML(ventas, origen, per) {
+    if (!ventas.length) return vacio(`Sin ventas · ${per}`);
+    const tipos = (v) => { const o = origen.get(v.id) || []; return [o.some((x) => x.inv) && 'inv', o.some((x) => x.alm) && 'alm', o.some((x) => x.duda) && 'duda'].filter(Boolean); };
+    const n = (k) => ventas.filter((v) => tipos(v).includes(k)).length;
+    const de = (x) => x.duda ? '<span class="badge b-warn">⚠️ No sé de dónde salió</span>'
+      : x.alm && x.inv ? `<span class="badge b-brand">📦 ${fnum(x.alm)} del almacén</span> <span class="badge">🎒 ${fnum(x.inv)} que ya traía</span>`
+        : x.alm ? '<span class="badge b-brand">📦 Salió del almacén para esta venta</span>' : '<span class="badge">🎒 Ya lo traía</span>';
+    const min = (m) => m < 1 ? 'justo antes' : m < 60 ? `${m} min antes` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''} antes`;
+    const orig = (v) => { const o = origen.get(v.id) || []; return o.map((x) => `<div class="crib-o">${o.length > 1 ? `<small>${fnum(x.pz)} pz · ${esc(x.k)}</small>` : ''}${de(x)}${x.antes ? `<small>Del almacén habían entrado ${fnum(x.antes.pz)} de ese producto a mi inventario ${min(x.antes.min)}</small>` : ''}</div>`).join(''); };
+    const dias = ventas.reduce((m, v) => { const d = diaMX(v.fecha); return m.set(d, [...(m.get(d) || []), v]); }, new Map());
+    return `<div class="seg crib-seg" role="group" aria-label="De dónde salió el producto">
+        <button type="button" class="on" data-alm="" aria-pressed="true">Todas <small>${fnum(ventas.length)}</small></button>
+        <button type="button" data-alm="inv" aria-pressed="false">Ya lo traía <small>${fnum(n('inv'))}</small></button>
+        <button type="button" data-alm="alm" aria-pressed="false">Del almacén <small>${fnum(n('alm'))}</small></button></div>
+      ${[...dias].map(([dia, vs], i) => `<details class="crib-v" data-dia ${i ? '' : 'open'}><summary><b>${esc(fechaDia(`${dia}T18:00:00Z`))}</b><span data-cuantas>${uno(vs.length, 'venta', 'ventas')} · ${money0(suma(vs, (x) => x.total))}</span></summary>
+        <ul class="crib-l">${vs.map((x) => `<li data-tipo="${tipos(x).join(' ')}" data-total="${+x.total}"><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${hora(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small>
+          ${orig(x)}<span class="crib-tags">${x.canal === 'revendedor' ? '<span class="badge b-brand">🏪 Revendedor</span>' : '<span class="badge">👤 Cliente</span>'} ${pagoBadges(x, true)}</span></span><b>${money0(x.total)}</b></li>`).join('')}</ul></details>`).join('')}
+      <div class="empty hidden" data-nada>Ninguna venta de este tipo · ${per}</div>
+      <p class="crib-n">«Del almacén» es lo que salió para completar esa venta. «Ya lo traía» es lo que se descontó de mi inventario. Una venta con las dos cosas sale en los dos filtros.</p>`;
+  }
+
   function deAlmacen(ents, ventas, id) {
     const bloques = new Map();
     ents.forEach((e) => {
       const n = e.nota || '', auto = /^Recarga automática/.test(n);
-      const num = +(n.match(/venta\s*#\s*(\d+)/i)?.[1] || 0);
-      const venta = num ? ventas.find((x) => +x.id === num) : e.directa ? ventas.find((x) => +new Date(x.fecha) === +new Date(e.fecha)) : null;
-      const folioV = num || venta?.id || 0, dia = diaMX(e.fecha), nota = auto || e.directa ? '' : n;
+      const { venta, folioV } = ventaDe(e, ventas), dia = diaMX(e.fecha), nota = auto || e.directa ? '' : n;
       const k = [dia, e.entrego_id, auto, e.directa, folioV || (e.directa ? `e${e.id}` : ''), nota].join('|');
       const b = bloques.get(k) || { dia, fecha: e.fecha, auto, nota, directa: e.directa, venta, folioV, para: !!(folioV || e.directa),
         mio: e.entrego_id === id, entrego: String(e.entrego || '').split(' (')[0], items: new Map() };
@@ -158,9 +210,7 @@
       ${sec('entregas', '🛵 Mis entregas', `<span class="muted small">${per}</span>`, `
         <div class="crib-3"><div><b>${fnum(env.length)}</b><small>locales</small></div><div><b>${fnum(paq.length)}</b><small>por paquetería</small></div><div><b>${fnum(mano)}</b><small>en mano</small></div></div>
         ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}`)}
-      ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventas.length
-        ? `<ul class="crib-l">${ventas.slice(0, 8).map((x) => `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${fecha(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small><span class="crib-tags">${x.canal === 'revendedor' ? '<span class="badge b-brand">🏪 Revendedor</span>' : '<span class="badge">👤 Cliente</span>'} ${pagoBadges(x, true)}</span></span><b>${money0(x.total)}</b></li>`).join('')}</ul>
-          ${ventas.length > 8 ? `<p class="crib-n">Aquí salen las últimas 8 de ${ventas.length}.</p>` : ''}` : vacio(`Sin ventas · ${per}`))}
+      ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventasHTML(ventas, d.origen, per))}
       </div>`;
   }
 
@@ -185,8 +235,14 @@
         $$('[data-alm]', cuerpo).forEach((b) => b.addEventListener('click', () => {
           const t = b.dataset.alm, s = b.closest('[data-sec]');
           $$('[data-alm]', s).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
-          $$('[data-tipo]', s).forEach((x) => x.classList.toggle('hidden', !!t && x.dataset.tipo !== t));
+          $$('[data-tipo]', s).forEach((x) => x.classList.toggle('hidden', !!t && !x.dataset.tipo.split(' ').includes(t)));
           $$('[data-dia]', s).forEach((x) => x.classList.toggle('hidden', !$('[data-tipo]:not(.hidden)', x)));
+          $$('details[data-dia]', s).forEach((x) => {
+            const l = $$('[data-tipo]:not(.hidden)', x);
+            $('[data-cuantas]', x).textContent = `${uno(l.length, 'venta', 'ventas')} · ${money0(suma(l, (y) => y.dataset.total))}`;
+          });
+          const dias = $$('details[data-dia]:not(.hidden)', s);
+          if (dias.length && !dias.some((x) => x.open)) dias[0].open = true;
           $('[data-nada]', s).classList.toggle('hidden', !!$('[data-tipo]:not(.hidden)', s));
           FX.tap();
         }));

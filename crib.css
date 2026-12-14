@@ -25,7 +25,19 @@
 .crib-l li:first-child { border-top: 0; }
 .crib-l li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .crib-l li > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-[data-sec="ventas"] .crib-l { max-height: none; }   /* son 8: se ven todas sin recortar */
+[data-sec="ventas"] .crib-l { max-height: none; }   /* sin recortar: cada día se abre y se cierra */
+.crib-v { border-top: 1px solid var(--border); }
+.crib-seg + .crib-v { border-top: 0; }
+.crib-v summary { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; min-height: 44px; cursor: pointer; font-size: 14px; list-style: none; }
+.crib-v summary::-webkit-details-marker { display: none; }
+.crib-v summary::before { content: '›'; width: 10px; font-size: 18px; color: var(--muted); transition: transform .2s; }
+.crib-v[open] summary::before { transform: rotate(90deg); }
+.crib-v summary b::first-letter { text-transform: uppercase; }
+.crib-v summary b { display: inline-block; }
+.crib-v summary span { margin-left: auto; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.crib-v .crib-l li { align-items: flex-start; }
+.crib-o { margin-top: 6px; }
+.crib-o .badge { white-space: normal; }
 .crib-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .crib-tags .badge { white-space: normal; }
 .crib-l em { min-width: 64px; font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -34,7 +46,7 @@
 .crib-3 b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
 .crib-3 small { font-size: 12.5px; color: var(--muted); }
 .crib-seg { display: flex; margin-bottom: 4px; }
-.crib-seg button { flex: 1; padding: 6px 8px; line-height: 1.25; white-space: nowrap; }
+.crib-seg button { flex: 1 1 auto; padding: 6px 4px; line-height: 1.25; white-space: nowrap; }
 .crib-seg small { display: block; font-weight: 500; font-variant-numeric: tabular-nums; opacity: .75; }
 .crib-alm { max-height: 460px; overflow-y: auto; }
 .crib-alm h3::first-letter { text-transform: uppercase; }
