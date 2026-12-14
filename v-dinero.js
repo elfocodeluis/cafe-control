@@ -183,6 +183,8 @@ VIEWS['caja'] = async (v, q) => {
     const provAb = [];
     abiertas.forEach((x) => { const k = String(x.proveedor || 'Sin nombre').trim().toUpperCase(); let g = provAb.find((y) => y.k === k); if (!g) provAb.push(g = { k, nombre: x.proveedor || 'Sin nombre', saldo: 0, num: 0 }); g.saldo += +x.saldo; g.num++; });
     provAb.sort((a, b) => b.saldo - a.saldo);
+    const provPag = [];   // ya no se les debe, pero su historial se puede consultar
+    d.deudas.forEach((x) => { const k = String(x.proveedor || 'Sin nombre').trim().toUpperCase(); if (![...provAb, ...provPag].some((y) => y.k === k)) provPag.push({ k, nombre: x.proveedor || 'Sin nombre' }); });
     const nosDeben = admins.filter((a) => +a.prestamo_pendiente > 0);
     const nosDebenTot = nosDeben.reduce((t, a) => t + +a.prestamo_pendiente, 0);
     const totDebe = totPorPagar + totDeuda;
@@ -218,12 +220,13 @@ VIEWS['caja'] = async (v, q) => {
         ${provAb.length ? `<div class="pp-list">${provAb.map((g) => `<div class="pp"><span class="mini-ava mini-of">🤝</span>
             <div><b>${esc(g.nombre)}</b><div class="small muted">${g.num} ${g.num === 1 ? 'compra' : 'compras'} con saldo · consignación o crédito</div></div>
             <b class="pp-m">${money0(g.saldo)}</b>
-            ${ME?.dueno ? '<div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-ir="deudas">Abonar</button></div>' : '<span class="pp-b small muted">lo paga Luis</span>'}</div>`).join('')}</div>`
+            <div class="pp-b"><button type="button" class="btn btn-sm" data-historial-prov="${esc(g.k)}" data-nombre="${esc(g.nombre)}">📜 Historial</button>${ME?.dueno ? '<button type="button" class="btn btn-sm btn-primary" data-ir="deudas">Abonar</button>' : '<span class="small muted">lo paga Luis</span>'}</div></div>`).join('')}</div>`
           : '<div class="small muted">✓ No se le debe a ningún proveedor</div>'}
+        ${provPag.length ? `<div class="hp-pagados small muted">Ya pagados: ${provPag.map((g) => `<button type="button" class="btn btn-sm" data-historial-prov="${esc(g.k)}" data-nombre="${esc(g.nombre)}">📜 ${esc(g.nombre)}</button>`).join('')}</div>` : ''}
         ${nosDeben.length ? `<div class="debe-sec">Nos deben</div><div class="pp-list">${nosDeben.map((a) => `<div class="pp"><span class="mini-ava">${avatar(a)}</span>
             <div><b>Préstamo a ${esc(a.nombre)}</b><div class="small muted">administrador · lo devuelve después</div></div>
             <b class="pp-m">${money0(a.prestamo_pendiente)}</b>
-            <div class="pp-b"><button type="button" class="btn btn-sm" data-devolver="${a.id}">↩️ Devolvió</button></div></div>`).join('')}</div>` : ''}
+            <div class="pp-b"><button type="button" class="btn btn-sm" data-historial-prest="${a.id}" data-nombre="${esc(a.nombre)}">📜 Desglose</button><button type="button" class="btn btn-sm" data-devolver="${a.id}">↩️ Devolvió</button></div></div>`).join('')}</div>` : ''}
       </div>
 
       <div class="card nucleo-sal cj-sal" id="salidas">

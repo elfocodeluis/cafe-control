@@ -1,0 +1,22 @@
+/* Historial de proveedor (Caja y pagos) */
+.hp-res { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 18px; }
+.hp-res > div { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; }
+.hp-res span, .hp-res small { font-size: 12px; color: var(--muted); }
+.hp-res b { font-size: 20px; font-variant-numeric: tabular-nums; }
+[data-hp] h3 { margin: 18px 0 8px; font-size: 15px; }
+.hp-lista { list-style: none; margin: 0; padding: 0; }
+.hp-i { display: flex; gap: 12px; justify-content: space-between; padding: 12px 0 12px 14px; border-left: 3px solid var(--warn); border-bottom: 1px solid var(--border); }
+.hp-pago { border-left-color: var(--ok); }
+.hp-l { min-width: 0; overflow-wrap: anywhere; }
+.hp-m { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hp-m small { display: block; color: var(--muted); font-size: 12px; }
+.hp-det { margin-top: 4px; font-size: 13px; }
+.hp-det summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.hp-parte { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.hp-parte b { white-space: nowrap; }
+.hp-pagados { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+@media (max-width: 640px) {
+  .hp-res { grid-template-columns: 1fr 1fr; }
+  [data-hp] .tbl th, [data-hp] .tbl td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
+}
+.hp-nota { margin: 3px 0; }
