@@ -29,7 +29,9 @@ window.Campanita = (() => {
   .campa-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--border); }
   .campa-item .campa-t span { display: block; margin-top: 2px; }
   .campa-item .campa-que { color: inherit; opacity: .85; font-size: 13px; margin-top: 6px; }
-  .campa-item .btn { flex: none; align-self: center; }
+  .campa-item .btn { flex: none; align-self: flex-start; }
+  .campa-det { margin: 8px 0 0; padding: 0 0 0 16px; font-size: 13px; line-height: 1.5; }
+  .campa-det li { overflow-wrap: anywhere; }
   .campa-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 8px; }
   .campa-h b { font-size: 16px; } .campa-h small { color: var(--muted); }
   .campa-g { padding: 6px 14px 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -64,17 +66,22 @@ window.Campanita = (() => {
     const s = document.createElement('style'); s.id = 'campa-css'; s.textContent = css; document.head.appendChild(s);
   }
 
+  // La rueda del ratón mueve esta caja, nunca la página de atrás (Luis, 13 dic: en su Mac se bajaba todo el Home).
+  function atraparRueda(el) {
+    el.addEventListener('wheel', (e) => {
+      if (el.scrollHeight <= el.clientHeight + 1) { e.preventDefault(); return; }
+      const paso = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * el.clientHeight : e.deltaY;
+      el.scrollTop += paso; e.preventDefault();
+    }, { passive: false });
+  }
+
   function pop() {
     let p = document.querySelector('.campa-pop');
     if (!p) {
       p = document.createElement('div'); p.className = 'campa-pop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Avisos');
       document.body.appendChild(p);
       // La rueda del ratón mueve la lista, nunca la página de atrás (Luis, 13 dic: en su Mac se bajaba todo el Home).
-      p.addEventListener('wheel', (e) => {
-        if (p.scrollHeight <= p.clientHeight + 1) { e.preventDefault(); return; }
-        const paso = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * p.clientHeight : e.deltaY;
-        p.scrollTop += paso; e.preventDefault();
-      }, { passive: false });
+      atraparRueda(p);
       p.addEventListener('click', (e) => {
         if (e.target.closest('[data-todos]')) { verTodos(); return; }
         const b = e.target.closest('[data-ir]'); if (!b) return;
@@ -128,7 +135,7 @@ window.Campanita = (() => {
         <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}</span><span class="campa-ir">›</span></button>`;
     }
     const y = p.scrollTop;   // se repinta cada minuto: no regresar a quien ya iba abajo
-    p.innerHTML = h + `<button type="button" class="campa-todos" data-todos>Ver todos con su explicación ›</button>`;
+    p.innerHTML = h + `<button type="button" class="campa-todos" data-todos>Ver los ${total} uno por uno ›</button>`;
     p.scrollTop = y;
   }
 
@@ -147,16 +154,19 @@ window.Campanita = (() => {
   };
   const que = (a) => QUE[String(a.clave).startsWith('tope:') ? 'tope' : a.clave] || '';
 
-  function verTodos() {
+  async function verTodos() {
     cerrar();
+    // el detalle completo, renglón por renglón (migración 20261213_2350); sin la función, solo el resumen
+    const det = (ME?.rol === 'admin' ? await API.rpc('campanita_detalle').catch(() => null) : null) || {};
     let g = null, h = `<div class="campa-lista"><h2>🔔 Avisos</h2><p>${total} pendiente${total === 1 ? '' : 's'}. Cada uno se quita solo cuando se resuelve.</p>`;
     for (const a of avisos) {
       if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
       h += `<div class="campa-item"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
-        <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}${que(a) ? `<span class="campa-que">${esc(que(a))}</span>` : ''}</span>
+        <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}${que(a) ? `<span class="campa-que">${esc(que(a))}</span>` : ''}${(det[a.clave] || []).length ? `<ul class="campa-det">${det[a.clave].map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</span>
         <button type="button" class="btn small" data-ir="${esc(a.ir || '#/')}">Ir ›</button></div>`;
     }
     const d = modal(h + '</div>', true);
+    const cuerpo = d.querySelector('.modal-body'); if (cuerpo) atraparRueda(cuerpo);
     d.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { d.close(); if (location.hash !== b.dataset.ir) location.hash = b.dataset.ir; }));
   }
 
