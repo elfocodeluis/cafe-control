@@ -69,6 +69,12 @@ window.Campanita = (() => {
     if (!p) {
       p = document.createElement('div'); p.className = 'campa-pop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Avisos');
       document.body.appendChild(p);
+      // La rueda del ratón mueve la lista, nunca la página de atrás (Luis, 13 dic: en su Mac se bajaba todo el Home).
+      p.addEventListener('wheel', (e) => {
+        if (p.scrollHeight <= p.clientHeight + 1) { e.preventDefault(); return; }
+        const paso = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaMode === 2 ? e.deltaY * p.clientHeight : e.deltaY;
+        p.scrollTop += paso; e.preventDefault();
+      }, { passive: false });
       p.addEventListener('click', (e) => {
         if (e.target.closest('[data-todos]')) { verTodos(); return; }
         const b = e.target.closest('[data-ir]'); if (!b) return;
