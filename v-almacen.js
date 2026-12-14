@@ -131,6 +131,10 @@ VIEWS['almacen'] = async (v) => {
     let pago = 'banco';
     modal(`<h2>${EMO_CAT[p.categoria] || ''} Entrada de ${esc(p.sku)}</h2><div class="muted">Mercancía nueva que llega al almacén. Hay ${cant(p.stock, p.modo)}.</div>
       <form id="fent">
+        ${adm ? `<div class="field"><span>🤝 ¿Quién nos lo vendió?</span>
+          <div class="chips" id="fprov"></div>
+          <input name="pv" maxlength="80" placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" autocomplete="off" hidden style="margin-top:8px">
+          <small>Opcional, salvo a consignación. Queda anotado en el movimiento.</small></div>` : ''}
         <div class="row">
           <label class="field"><span>${unidad}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal" class="input-big"></label>
           ${adm ? `<label class="field"><span>Costo total (MXN)</span><input name="t" type="number" step="any" min="0" required inputmode="decimal" class="input-big"><small>Costo actual: ${costoTxt(p)}</small></label>` : ''}
@@ -140,8 +144,7 @@ VIEWS['almacen'] = async (v) => {
             <button type="button" class="tile tile-sm on" data-p="banco"><span class="tile-e">🏦</span><span class="tile-t">Pagado del banco</span><span class="tile-s">sale del banco ahora</span></button>
             <button type="button" class="tile tile-sm" data-p="deuda"><span class="tile-e">🤝</span><span class="tile-t">A consignación</span><span class="tile-s">se debe al proveedor</span></button>
             <button type="button" class="tile tile-sm" data-p=""><span class="tile-e">➖</span><span class="tile-t">No registrar pago</span><span class="tile-s">ya estaba pagado</span></button>
-          </div></div>
-          <label class="field"><span>Proveedor <i class="muted">(opcional)</i></span><input name="pv" placeholder="Ej. Finca Don Pepe"></label>` : ''}
+          </div></div>` : ''}
         <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="n" placeholder="Factura, lote…"></label>
         <div class="muted small alm-llave">🔑 Se hace cuando firman los dos administradores.</div>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Proponer entrada</button></div>
@@ -149,20 +152,37 @@ VIEWS['almacen'] = async (v) => {
     const f = $('#fent', dlg);
     let tocado = false;
     if (adm) {
+      // proveedores conocidos como botones; «Otro» abre el campo para escribir uno nuevo. f.pv siempre trae el elegido
+      let provs = PROVEEDORES_BASE, otro = false;
+      const pintaProv = () => {
+        const sel = f.pv.value.trim().toUpperCase();
+        $('#fprov', dlg).innerHTML = provs.map((n) => `<button type="button" class="chip${!otro && n.toUpperCase() === sel ? ' on' : ''}" data-prov="${esc(n)}">${esc(n)}</button>`).join('')
+          + `<button type="button" class="chip${otro ? ' on' : ''}" data-otro>＋ Otro</button>`;
+        f.pv.hidden = !otro;
+      };
+      $('#fprov', dlg).addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if ('otro' in b.dataset) { otro = !otro; f.pv.value = ''; } else { f.pv.value = !otro && f.pv.value === b.dataset.prov ? '' : b.dataset.prov; otro = false; }
+        pintaProv(); if (otro) f.pv.focus();
+      });
+      pintaProv();
+      proveedoresConocidos().then((l) => { if (f.isConnected) { provs = l; pintaProv(); } });
       f.t.addEventListener('input', () => (tocado = true));
       f.c.addEventListener('input', () => { if (!tocado) f.t.value = f.c.value ? Math.round(f.c.value * p.costo_unidad * 100) / 100 : ''; });
       $$('#fpago .tile', dlg).forEach((x) => x.addEventListener('click', () => { pago = x.dataset.p; $$('#fpago .tile', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     }
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (adm && pago === 'deuda' && !f.pv.value.trim()) { f.pv.focus(); return toast('Escribe el proveedor al que se le debe', true); }
+      if (adm && pago === 'deuda' && !f.pv.value.trim()) { $('#fprov', dlg).scrollIntoView({ block: 'center' }); return toast('Elige el proveedor al que se le debe', true); }
+      const prov = adm ? f.pv.value.trim() : '';
+      const nota = [prov && `Proveedor: ${prov}`, f.n.value.trim()].filter(Boolean).join(' · ');
       await run($('.btn-primary', f), async () => {
-        const r = await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: f.n.value || null,
-          p_pago: adm ? pago || null : null, p_proveedor: adm ? f.pv.value || null : null });
+        const r = await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: nota || null,
+          p_pago: adm ? pago || null : null, p_proveedor: prov || null });
         dlg.close();
         if (r?.pendiente) { route(); return; }   // el aviso «espera la firma de …» ya salió
         FX.exito();
-        toast(adm && pago === 'deuda' ? `Entrada registrada · se debe ${money(f.t.value)} a ${f.pv.value}` : 'Entrada registrada'); route();
+        toast(adm && pago === 'deuda' ? `Entrada registrada · se debe ${money(f.t.value)} a ${prov}` : 'Entrada registrada'); route();
       });
     });
     f.c.focus();
@@ -469,3 +489,15 @@ VIEWS['vendedores'] = async (v, q) => {
   }));
   await load();
 };
+
+/* ---------- proveedores para la entrada de mercancía ---------- */
+const PROVEEDORES_BASE = ['Chinese'];   // salen siempre, aunque todavía no tengan compras
+// los de base + todos a los que se les ha comprado a deuda, sin repetir (McLovin no: lo suyo es la renta)
+async function proveedoresConocidos() {
+  const hoy = new Date().toLocaleDateString('en-CA');
+  const t = await API.rpc('tesoreria', { p_desde: hoy, p_hasta: hoy }).catch(() => null);
+  const m = new Map();
+  [...PROVEEDORES_BASE, ...(t?.deudas || []).map((x) => String(x.proveedor || '').trim())]
+    .forEach((n) => { const k = n.toUpperCase(); if (n && k !== 'PROVEEDOR' && !/MCLOV/.test(k) && !m.has(k)) m.set(k, n); });
+  return [...m.values()];
+}
