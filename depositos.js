@@ -98,18 +98,18 @@ async function pintarDepositos(box, alCambiar = () => {}) {
       const cands = d.candidatos || [];
       return `<div class="dep-item" data-dep="${d.id}">
         <div class="dep-cab"><b>${money(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · <b>${esc(d.remitente)}</b>` : ''}${d.referencia ? ` <span class="muted small">(${esc(d.referencia)})</span>` : ''}
-          ${bot[d.id] ? `<span class="small dep-bot">🤖 ${esc(bot[d.id].cliente || 'cliente del bot')}${bot[d.id].telefono ? ` · ${telA(bot[d.id].telefono)}` : ''}${bot[d.id].municipio ? ` · ${esc(bot[d.id].municipio)}` : ''}</span>` : ''}
           <span class="inline" style="margin-left:auto;gap:6px">
             <button type="button" class="btn btn-sm btn-ghost" data-ingreso="${d.id}" title="No es de ninguna venta: entra al banco como dinero del negocio">💼 Dinero del negocio</button>
             <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error, dos veces o fue una prueba: no mueve dinero">✕ Descartar</button></span></div>
+          ${bot[d.id] ? `<div class="small dep-bot" style="margin-top:4px">🤖 <b>Pedido del bot #${bot[d.id].pedido}</b> · ${esc(bot[d.id].cliente || 'cliente del bot')}${bot[d.id].telefono ? ` · ${telA(bot[d.id].telefono)}` : ''}${bot[d.id].municipio ? ` · ${esc(bot[d.id].municipio)}` : ''}${bot[d.id].venta ? ` · <b>Venta ${folio(bot[d.id].venta)}</b>` : ' · <span class="muted">todavía sin venta en el panel</span>'}</div>` : ''}
         ${cands.length ? `<div class="small muted" style="margin:4px 0 2px">¿De cuál venta es?</div>
           <div class="dep-cands">${cands.map((c) => {
             const dif = Math.round((+d.monto - +c.esperado) * 100) / 100;
             const etiqueta = c.verificada ? '<span class="badge b-info">ya verificada</span>'
               : dif === 0 ? '<span class="badge b-ok">monto exacto</span>'
               : `<span class="badge b-warn">${dif > 0 ? `llegó ${money0(dif)} de más` : `faltan ${money0(-dif)}`}</span>`;
-            return `<button type="button" class="dep-cand" data-ligar="${c.venta_id}" data-cli="${esc(c.cliente || 'Sin nombre')}" data-dep="${d.id}" data-dif="${dif}" data-ver="${c.verificada ? 1 : 0}" ${dif < 0 && !c.verificada ? 'disabled title="Llegó menos: corrige la venta con 💱 Cambiar pago o pregúntale al vendedor"' : ''}>
-              <b>${esc(c.cliente || 'Sin nombre')}</b>${c.telefono ? ` · ${telA(c.telefono).replace(/<[^>]+>/g, '')}` : ''} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
+            return `<button type="button" class="dep-cand" data-ligar="${c.venta_id}" data-cli="${esc(`${folio(c.venta_id)} de ${c.cliente || 'Sin nombre'}`)}" data-dep="${d.id}" data-dif="${dif}" data-ver="${c.verificada ? 1 : 0}" ${dif < 0 && !c.verificada ? 'disabled title="Llegó menos: corrige la venta con 💱 Cambiar pago o pregúntale al vendedor"' : ''}>
+              <b>Venta ${folio(c.venta_id)}</b> · ${esc(c.cliente || 'Sin nombre')}${c.telefono ? ` · ${telA(c.telefono).replace(/<[^>]+>/g, '')}` : ''} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
               ${etiqueta}${+c.nombre ? ' <span class="badge b-ok">mismo nombre</span>' : ''}</button>`;
           }).join('')}</div>`
         : '<div class="small muted" style="margin-top:4px">Ninguna venta coincide (mismo monto ±$100 en 2 días). Si es de un vendedor que no ha registrado, que la registre con la hora del depósito y vuelve aquí.</div>'}

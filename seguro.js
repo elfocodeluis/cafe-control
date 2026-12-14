@@ -296,7 +296,7 @@ window.pintarVigia = async (box) => {
   const fila = (ic, txt, sub) => `<div class="pp" style="margin-top:6px"><span class="mini-ava mini-of">${ic}</span><div>${txt}<div class="small muted">${sub}</div></div></div>`;
   box.innerHTML = `<div class="alert alert-warn" style="margin-bottom:12px"><b>🔎 Vigía: ${n} cosa${n === 1 ? '' : 's'} que no cuadra${n === 1 ? '' : 'n'}</b>
     ${l.sin_deposito.map((x) => fila('🏦', `Venta #${x.venta_id} de <b>${esc(x.vendedor)}</b> · ${money0(x.monto)} por transferencia <b>sin depósito</b>${x.verificada ? ' (marcada verificada)' : ''}`, `${esc(x.cliente || '')} · ${fecha(x.fecha)}`)).join('')}
-    ${l.deposito_sin_venta.map((x) => fila('💸', `Depósito de <b>${money0(x.monto)}</b> sin venta`, `${esc(x.remitente || 'sin nombre')} · ${fecha(x.fecha)}${bot[x.deposito_id] ? ` · 🤖 ${esc(bot[x.deposito_id].cliente || 'cliente del bot')}${bot[x.deposito_id].telefono ? ` ${telA(bot[x.deposito_id].telefono)}` : ''}` : ''} · ¿alguien vendió y no lo registró?`)).join('')}
+    ${l.deposito_sin_venta.map((x) => fila('💸', `Depósito de <b>${money0(x.monto)}</b> sin venta`, `${esc(x.remitente || 'sin nombre')} · ${fecha(x.fecha)}${bot[x.deposito_id] ? ` · 🤖 Pedido del bot #${bot[x.deposito_id].pedido} · ${esc(bot[x.deposito_id].cliente || 'cliente del bot')}${bot[x.deposito_id].telefono ? ` ${telA(bot[x.deposito_id].telefono)}` : ''}${bot[x.deposito_id].venta ? ` · Venta ${folio(bot[x.deposito_id].venta)}` : ''}` : ''} · ¿alguien vendió y no lo registró?`)).join('')}
     ${l.sin_envio.map((x) => fila('🚚', `Paquete de la venta #${x.venta_id} (<b>${esc(x.vendedor)}</b>) sin marcar enviado`, `${esc(x.cliente || '')} · ${fecha(x.fecha)}`)).join('')}</div>`;
 };
 
