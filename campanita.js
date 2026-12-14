@@ -11,10 +11,15 @@ window.Campanita = (() => {
   const css = `
   .campa-btn { position: relative; }
   .campa-btn .chat-badge { position: absolute; top: -4px; right: -6px; min-width: 17px; height: 17px; font-size: 10px; }
-  .campa-pop { position: fixed; z-index: 60; width: min(380px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: auto; overscroll-behavior: contain;
+  .campa-pop { position: fixed; z-index: 60; width: min(380px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: hidden auto; overscroll-behavior: contain;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r, 16px); box-shadow: 0 16px 40px #0003;
     -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); }
   .campa-pop[hidden] { display: none; }
+  /* Barra siempre a la vista para deslizar (Vicente, 13 dic): la Mac la esconde y parecía que no había más avisos. */
+  .campa-pop::-webkit-scrollbar { width: 12px; }
+  .campa-pop::-webkit-scrollbar-track { background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 12px; margin: 10px 0; }
+  .campa-pop::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 50%, transparent); border-radius: 12px; border: 3px solid transparent; background-clip: padding-box; min-height: 44px; }
+  .campa-pop::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 70%, transparent); }
   .campa-todos { position: sticky; bottom: 0; display: block; width: 100%; padding: 11px 14px; border: 0; border-top: 1px solid var(--border);
     background: var(--surface-2); color: var(--accent, inherit); font: inherit; font-weight: 600; cursor: pointer; }
   .campa-todos:hover, .campa-todos:focus-visible { filter: brightness(1.15); outline: none; }
@@ -116,7 +121,9 @@ window.Campanita = (() => {
       h += `<button type="button" class="campa-a" data-ir="${esc(a.ir || '#/')}"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
         <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}</span><span class="campa-ir">›</span></button>`;
     }
+    const y = p.scrollTop;   // se repinta cada minuto: no regresar a quien ya iba abajo
     p.innerHTML = h + `<button type="button" class="campa-todos" data-todos>Ver todos con su explicación ›</button>`;
+    p.scrollTop = y;
   }
 
   // Qué significa cada aviso y qué hacer para que se quite.
@@ -149,12 +156,15 @@ window.Campanita = (() => {
 
   function colocar(btn) {
     const p = pop(), r = btn.getBoundingClientRect(), w = p.offsetWidth || 380;
-    const top = Math.round(r.bottom + 8);
-    p.style.top = top + 'px';
-    p.style.maxHeight = Math.max(220, Math.min(560, window.innerHeight - top - 12)) + 'px';   // que nunca se salga de la pantalla
+    // que el final de la lista nunca quede debajo del borde de la pantalla (ni de la barra de abajo del celular)
+    const barra = document.querySelector('.tabbar')?.getBoundingClientRect();
+    const fondo = (barra && barra.height && barra.top > window.innerHeight / 2 ? barra.top : window.innerHeight) - 10;
+    const arriba = Math.max(10, Math.min(r.bottom + 8, fondo - 320));
+    p.style.top = Math.round(arriba) + 'px';
+    p.style.maxHeight = Math.round(Math.min(560, fondo - arriba)) + 'px';
     p.style.left = Math.round(Math.min(Math.max(10, r.right - w), window.innerWidth - w - 10)) + 'px';
   }
-  function abrir(btn) { abierta = true; const p = pop(); p.hidden = false; pintarPanel(); colocar(btn); p.querySelector('button')?.focus(); cargar(); }
+  function abrir(btn) { abierta = true; const p = pop(); p.hidden = false; pintarPanel(); p.scrollTop = 0; colocar(btn); p.querySelector('button')?.focus(); cargar(); }
   function cerrar() { abierta = false; pop().hidden = true; }
 
   async function cargar() {
