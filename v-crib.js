@@ -19,15 +19,16 @@
     const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
     if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
     const id = yo.vendedor_id;
-    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, ent] = await Promise.all([
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, ent, movs] = await Promise.all([
       API.rpc('resumen', p), API.rpc('creditos_periodo', p),
       API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
       API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
       API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', p),
+      API.rpc('movimientos_lista', p),
     ]);
     const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
     return {
-      yo, id, almacen: deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
+      yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, ent, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
@@ -59,27 +60,51 @@
     return [...bloques.values()].map((b) => ({ ...b, pz: suma([...b.items.values()], (x) => x) }));
   }
 
+  // Lo que regresó al almacén y los pases directos con otro vendedor. De lo devuelto se busca la siguiente entrega del
+  // almacén (hasta 3 días después) de esa misma pieza a otra persona: es lo que pasó después, no prueba que sean las mismas bolsas.
+  function devueltos(movs, ents, yo) {
+    const corto = (n) => String(n || '').split(' (')[0];
+    return movs.filter((m) => m.vendedor === yo.nombre && (m.tipo === 'devolucion' || m.tipo === 'pase')).map((m) => {
+      const n = +(m.piezas ?? m.cantidad) || 0, t0 = +new Date(m.fecha), base = { dia: diaMX(m.fecha), fecha: m.fecha,
+        entrego: corto(m.usuario), mio: m.usuario === yo.nombre, pz: Math.abs(n), items: new Map([[m.descripcion, Math.abs(n)]]) };
+      if (m.tipo === 'pase') {
+        const [, de, a] = String(m.nota || '').match(/^Pase de (.+?) a (.+?)(?: ·|$)/) || [];
+        return { ...base, pase: true, sale: n < 0, con: n < 0 ? a : de, nota: String(m.nota || '').replace(/^Pase de .+?(?: · |$)/, '') };
+      }
+      const luego = ents.filter((e) => e.vendedor_id !== yo.vendedor_id && !e.directa && +new Date(e.fecha) > t0 && +new Date(e.fecha) - t0 < 3 * 864e5)
+        .flatMap((e) => e.items.filter((i) => [`${e.sku} ${i.presentacion}`, e.sku].includes(m.descripcion)).map((i) => ({ fecha: e.fecha, a: corto(e.vendedor), pz: i.piezas })))
+        .sort((x, y) => new Date(x.fecha) - new Date(y.fecha))[0];
+      return { ...base, dev: true, sale: true, nota: m.nota || '', luego };
+    });
+  }
+
   function almacenHTML(l, per) {
-    if (!l.length) return vacio(`No te entregaron producto · ${per}`);
-    const pv = suma(l.filter((b) => b.para), (b) => b.pz), pi = suma(l.filter((b) => !b.para), (b) => b.pz);
-    const quien = (b) => b.auto ? `Salió solo del almacén al registrar la venta${b.entrego ? ` · la registró <b>${esc(b.entrego)}</b>` : ''}`
+    if (!l.length) return vacio(`Sin movimientos con el almacén · ${per}`);
+    const tipo = (b) => b.sale ? 'dev' : b.para ? 'venta' : 'inv';
+    const tot = (k) => suma(l.filter((b) => tipo(b) === k), (b) => b.pz), pv = tot('venta'), pi = tot('inv'), pd = tot('dev');
+    const quien = (b) => b.dev ? (b.mio ? 'Lo regresó <b>McLovin</b> mismo' : `Lo regresó al almacén <b>${esc(b.entrego || 'sin nombre')}</b>`)
+      : b.pase ? 'Pase directo, sin pasar por el almacén'
+      : b.auto ? `Salió solo del almacén al registrar la venta${b.entrego ? ` · la registró <b>${esc(b.entrego)}</b>` : ''}`
       : b.directa ? `Salió del almacén directo al revendedor${b.entrego ? ` · lo registró <b>${esc(b.entrego)}</b>` : ''}`
         : b.mio ? 'Lo tomó <b>McLovin</b> mismo' : `Entregó <b>${esc(b.entrego || 'sin nombre')}</b>`;
-    const motivo = (b) => b.para
+    const motivo = (b) => b.sale ? `<span class="badge b-warn">${b.dev ? '↩️ Devuelto al almacén' : `➡️ Se lo pasé a ${esc(b.con || 'otro vendedor')}`}</span>`
+      : b.pase ? `<span class="badge">🎒 Me lo pasó ${esc(b.con || 'otro vendedor')}</span>`
+      : b.para
       ? `<span class="badge b-brand">🧾 Para ${b.folioV ? `la venta ${folio(b.folioV)}` : 'una venta a revendedor'}</span>${b.venta ? ` ${esc(b.venta.cliente || 'Sin nombre')}${b.venta.anulada ? ' · <b>venta cancelada</b>' : ''}` : ''}`
       : '<span class="badge">🎒 Se sumó a lo que traigo</span>';
     const dias = l.reduce((m, b) => m.set(b.dia, [...(m.get(b.dia) || []), b]), new Map());
     return `<div class="seg crib-seg" role="group" aria-label="Qué entregas ver">
-        <button type="button" class="on" data-alm="" aria-pressed="true">Todo <small>${fnum(pv + pi)} pz</small></button>
-        <button type="button" data-alm="venta" aria-pressed="false">Para ventas <small>${fnum(pv)}</small></button>
-        <button type="button" data-alm="inv" aria-pressed="false">Inventario <small>${fnum(pi)}</small></button></div>
+        <button type="button" class="on" data-alm="" aria-pressed="true">Todo <small>+${fnum(pv + pi)}${pd ? ` −${fnum(pd)}` : ''} pz</small></button>
+        <button type="button" data-alm="venta" aria-pressed="false">Ventas <small>${fnum(pv)}</small></button>
+        <button type="button" data-alm="inv" aria-pressed="false">Inventario <small>${fnum(pi)}</small></button>
+        <button type="button" data-alm="dev" aria-pressed="false">Devolví <small>${fnum(pd)}</small></button></div>
       <div class="crib-alm" tabindex="0" role="region" aria-label="Entregas del almacén">${[...dias].map(([dia, bs]) => `<div data-dia><h3>${esc(fechaDia(`${dia}T18:00:00Z`))}</h3>
-        ${bs.map((b) => `<div class="crib-e" data-tipo="${b.para ? 'venta' : 'inv'}">
-          <div class="crib-ep">${[...b.items].map(([t, n]) => `<span><b>${fnum(n)}</b> × ${esc(t)}</span>`).join('')}</div>
+        ${bs.map((b) => `<div class="crib-e" data-tipo="${tipo(b)}">
+          <div class="crib-ep">${[...b.items].map(([t, n]) => `<span><b>${b.sale ? '−' : ''}${fnum(n)}</b> × ${esc(t)}</span>`).join('')}</div>
           <small>${quien(b)} · ${hora(b.fecha)}</small>
-          <div class="crib-em">${motivo(b)}</div>${b.nota ? `<small>📝 ${esc(b.nota)}</small>` : ''}</div>`).join('')}</div>`).join('')}
+          <div class="crib-em">${motivo(b)}</div>${b.luego ? `<small>Después, el almacén entregó <b>${fnum(b.luego.pz)}</b> de ese producto a <b>${esc(b.luego.a)}</b> · ${fecha(b.luego.fecha)}</small>` : ''}${b.nota ? `<small>📝 ${esc(b.nota)}</small>` : ''}</div>`).join('')}</div>`).join('')}
         <div class="empty hidden" data-nada>Nada de este tipo · ${per}</div></div>
-      <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás se sumó a lo que traes: si era para un cliente, solo se sabe si quien entregó lo anotó.</p>`;
+      <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás se sumó a lo que traes: si era para un cliente, solo se sabe si quien entregó lo anotó. En lo devuelto, la entrega que sigue es del mismo producto; la app no distingue bolsa por bolsa.</p>`;
   }
 
   function cuerpoHTML(d, r) {
@@ -127,7 +152,7 @@
           ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
       ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
         ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}
-      ${sec('almacen', '📦 Lo que me entregaron del almacén', `<span class="muted small">${per}</span>`, almacenHTML(d.almacen, per))}
+      ${sec('almacen', '📦 Lo que me entregaron y devolví', `<span class="muted small">${per}</span>`, almacenHTML(d.almacen, per))}
       ${sec('vendido','☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
         ? `<ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul>` : vacio(`Sin ventas · ${per}`))}
       ${sec('entregas', '🛵 Mis entregas', `<span class="muted small">${per}</span>`, `
