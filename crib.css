@@ -25,6 +25,9 @@
 .crib-l li:first-child { border-top: 0; }
 .crib-l li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .crib-l li > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-sec="ventas"] .crib-l { max-height: none; }   /* son 8: se ven todas sin recortar */
+.crib-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.crib-tags .badge { white-space: normal; }
 .crib-l em { min-width: 64px; font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .crib-b li { background: linear-gradient(var(--brand), var(--brand)) left bottom / var(--w) 2px no-repeat; }
 .crib-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; text-align: center; }

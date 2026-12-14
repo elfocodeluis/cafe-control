@@ -94,7 +94,7 @@
         <h3>Producto que me entregaron <small>lo último</small></h3>
         ${d.dash.recargas.length ? `<ul class="crib-l">${d.dash.recargas.slice(0, 5).map((x) => `<li><span>${esc(x.detalle || x.sku)}<small>${fecha(x.fecha)}</small></span><b>${fnum(x.piezas)} pz</b></li>`).join('')}</ul>` : vacio('Todavía nada')}`)}
       ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventas.length
-        ? `<ul class="crib-l">${ventas.slice(0, 8).map((x) => `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${fecha(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small></span><b>${money0(x.total)}</b></li>`).join('')}</ul>
+        ? `<ul class="crib-l">${ventas.slice(0, 8).map((x) => `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${fecha(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small><span class="crib-tags">${x.canal === 'revendedor' ? '<span class="badge b-brand">🏪 Revendedor</span>' : '<span class="badge">👤 Cliente</span>'} ${pagoBadges(x, true)}</span></span><b>${money0(x.total)}</b></li>`).join('')}</ul>
           ${ventas.length > 8 ? `<p class="crib-n">Aquí salen las últimas 8 de ${ventas.length}.</p>` : ''}` : vacio(`Sin ventas · ${per}`))}
       </div>`;
   }
