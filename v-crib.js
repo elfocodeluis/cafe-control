@@ -67,7 +67,7 @@
         : b.mio ? 'Lo tomó <b>McLovin</b> mismo' : `Entregó <b>${esc(b.entrego || 'sin nombre')}</b>`;
     const motivo = (b) => b.para
       ? `<span class="badge b-brand">🧾 Para ${b.folioV ? `la venta ${folio(b.folioV)}` : 'una venta a revendedor'}</span>${b.venta ? ` ${esc(b.venta.cliente || 'Sin nombre')}${b.venta.anulada ? ' · <b>venta cancelada</b>' : ''}` : ''}`
-      : '<span class="badge">🎒 Para inventario</span>';
+      : '<span class="badge">🎒 Se sumó a lo que traigo</span>';
     const dias = l.reduce((m, b) => m.set(b.dia, [...(m.get(b.dia) || []), b]), new Map());
     return `<div class="seg crib-seg" role="group" aria-label="Qué entregas ver">
         <button type="button" class="on" data-alm="" aria-pressed="true">Todo <small>${fnum(pv + pi)} pz</small></button>
@@ -79,7 +79,7 @@
           <small>${quien(b)} · ${hora(b.fecha)}</small>
           <div class="crib-em">${motivo(b)}</div>${b.nota ? `<small>📝 ${esc(b.nota)}</small>` : ''}</div>`).join('')}</div>`).join('')}
         <div class="empty hidden" data-nada>Nada de este tipo · ${per}</div></div>
-      <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás entró al inventario: si era para un cliente, solo se sabe si quien entregó lo anotó.</p>`;
+      <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás se sumó a lo que traes: si era para un cliente, solo se sabe si quien entregó lo anotó.</p>`;
   }
 
   function cuerpoHTML(d, r) {
