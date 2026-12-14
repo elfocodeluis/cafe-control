@@ -160,7 +160,7 @@
   }
 
   function cuerpoHTML(d, r) {
-    const { yo, ventas } = d, per = esc(r.etiqueta.toLowerCase());
+    const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
     const t = totalesVentas(ventas), parte = d.neta * SOCIO;
     const comDeben = Math.max(0, +yo.comision_pendiente || 0), bolsa = suma(d.bolsa, (g) => g.monto), trae = Math.max(0, +yo.en_poder || 0);
     const deben = d.prov.saldo + comDeben + bolsa, debo = d.prestamo + trae;
@@ -219,7 +219,7 @@
     v.innerHTML = `<div class="crib">
       <div class="page-head crib-h"><span class="crib-ava">${avatar({ usuario: 'mclovin', nombre: 'McLovin' })}</span>
         <div><h1>McLovin Crib</h1><div class="muted small">${ES_MC(ME) ? 'Todo lo tuyo' : 'Todo lo de McLovin'} en un solo lugar</div></div>
-        <div class="crib-r">${rangoHTML('mes', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Todo']] })}</div></div>
+        <div class="crib-r">${rangoHTML('todo', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Todo']] })}</div></div>
       <div data-firmas></div><div data-cuerpo></div></div>`;
     const raiz = $('.crib', v), caja = $('[data-firmas]', v), cuerpo = $('[data-cuerpo]', v), rango = $('.crib-r', v);
     let n = 0, r = leerRango(rango);
