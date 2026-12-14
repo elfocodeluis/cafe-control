@@ -30,6 +30,8 @@
 .crib-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; text-align: center; }
 .crib-3 b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
 .crib-3 small { font-size: 12.5px; color: var(--muted); }
+/* 7 tarjetas: la primera ocupa dos lugares para que no quede un hueco */
+.crib-k .kpi:first-child { grid-column: span 2; }
 @media (max-width: 900px) { .crib-g { columns: 1; } }
 @media (max-width: 560px) {
   .crib-k { grid-template-columns: repeat(2, minmax(0, 1fr)); }

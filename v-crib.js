@@ -31,6 +31,7 @@
       neta: utilidadNeta(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
+      retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
       creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
     };
@@ -49,20 +50,28 @@
     const tipo = (k) => ventas.filter((x) => x.tipo === k);
     const env = tipo('local'), paq = tipo('paqueteria'), mano = ventas.length - env.length - paq.length;
     const dep = suma(d.dash.depositos, (x) => x.monto), maxP = Math.max(1, ...t.lista.map((x) => x.piezas));
+    const espera = suma(ventas.filter((x) => !x.verificada), (x) => +x.comision - retenido(x));
     const cred = suma(d.creditos, (x) => x.por_cobrar);
-    return `<div class="kpis kpis-g3 crib-k">
-        ${kpi('Mi utilidad', cuenta(parte + t.comision), `${per} · 20 % ${money0(parte)} + comisiones ${money0(t.comision)}`, { cls: 'hl', click: 'utilidad' })}
+    return `<div class="kpis kpis-g4 crib-k">
+        ${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
+        ${kpi('Mis comisiones', cuenta(t.comision), `ganadas ${per} · ${comDeben ? `por pagarme hoy ${money0(comDeben)}` : 'hoy no me deben ninguna ✓'}`, { click: 'comisiones' })}
         ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, { click: 'ventas' })}
         ${kpi('Mi inventario', cuenta(pz, 'n') + ' pz', `hoy · vale ${money0(valor)} al público`, { click: 'inventario' })}
-        ${kpi('Me deben', cuenta(deben), 'hoy · la empresa a mí', { click: 'deben' })}
+        ${kpi('Me deben', cuenta(deben), 'hoy · sin contar mis utilidades', { click: 'deben' })}
         ${kpi('Mis préstamos', cuenta(d.prestamo), d.prestamo ? 'hoy · lo que falta devolver' : 'hoy · no debes préstamos', { cls: d.prestamo ? 'warn' : '', click: 'debo' })}
         ${kpi('Debo en total', cuenta(debo), `hoy · préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}
       </div>
       <div class="crib-g">
-      ${sec('utilidad', '💰 Mi utilidad', `<span class="muted small">${per}</span>`, `
-        ${fila('Mi 20 % de la utilidad', `la utilidad de la empresa fue de ${money0(d.neta)}`, parte)}
-        ${fila('Mis comisiones', `de ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
-        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes.</p>`)}
+      ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
+        ${fila('Utilidad de la empresa', per, d.neta)}
+        ${fila('Mi 20 %', 'todavía no me la pagan', parte)}
+        ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
+        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. La app no registra pagos de utilidad, por eso aquí sale completa.</p>`)}
+      ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
+        ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
+        ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}
+        ${fila('Por pagarme hoy', comDeben ? 'de transferencias ya verificadas · también está en «Me deben»' : 'todo pagado ✓', comDeben)}
+        <p class="crib-n">En las ventas en efectivo tomas tu comisión al cobrar.</p>`)}
       ${sec('deben', '🤝 Me deben', `<b class="crib-t">${money0(deben)}</b>`, `
         ${fila('Cuenta de proveedor McLovin', d.prov.n ? `${uno(d.prov.n, 'compra', 'compras')} con saldo` : 'sin saldo', d.prov.saldo, d.prov.n ? '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>' : '')}
         ${fila('Comisiones por pagarme', 'de transferencias ya verificadas', comDeben)}
