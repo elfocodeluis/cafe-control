@@ -254,6 +254,34 @@ VIEWS['ventas'] = async (v, q) => {
   /* ---------- pedidos del bot que ya tomó el vendedor en el grupo (Nivel 2) ----------
      «Yo voy» → asignado · «Entregado y cobrado» / «Enviado» → venta RECOMENDADA: se confirma aquí con un toque
      (public.pedidos_bot_mios y public.pedido_bot_confirmar; la venta la arma la base con los productos del pedido). */
+  // «❌ Cancelar» (Vicente, 14 dic; Luis: con doble firma): solo efectivo, con motivo, lo propone un administrador y
+  // el otro firma (Caja y pagos → Esperando firma). Con transferencia no sale: el dinero ya entró.
+  const puedeCancelar = (p) => p.metodo === 'efectivo' && !p.deposito_verificado && ME?.rol === 'admin';
+  const MOTIVOS_CANCELAR = ['El cliente ya no lo quiso', 'El cliente no contestó o no estaba', 'Número o dirección equivocados', 'No hay producto'];
+  function cancelarBot(p) {
+    const d = modal(`<h2>❌ Cancelar el pedido #${p.id}</h2>
+      <p>${esc(p.cliente || 'sin nombre')} · ${money0(p.total)} · 💵 Efectivo</p>
+      ${p.estado === 'asignado' ? '' : '<p><b>Ojo: está marcado como entregado y cobrado.</b> Cancélalo solo si no se entregó y no recibiste el dinero.</p>'}
+      <p class="muted small">No se registra ninguna venta ni se mueve el inventario. Se cancela cuando firme el otro administrador.</p>
+      <label for="bcm">¿Por qué se cancela?</label>
+      <select id="bcm"><option value="">Elige un motivo…</option>${MOTIVOS_CANCELAR.map((m) => `<option>${m}</option>`).join('')}<option value="otro">Otro…</option></select>
+      <input id="bco" class="hidden" maxlength="200" placeholder="Escribe el motivo" aria-label="Escribe el motivo" style="margin-top:8px">
+      <div class="modal-actions" style="margin-top:18px"><button type="button" class="btn" data-no>Regresar</button>
+        <button type="button" class="btn btn-danger" data-si>Pedir cancelación</button></div>`);
+    const sel = $('#bcm', d), otro = $('#bco', d), si = $('[data-si]', d);
+    sel.addEventListener('change', () => { otro.classList.toggle('hidden', sel.value !== 'otro'); if (sel.value === 'otro') otro.focus(); });
+    $('[data-no]', d).addEventListener('click', () => d.close());
+    si.addEventListener('click', async () => {
+      const motivo = (sel.value === 'otro' ? otro.value : sel.value).trim();
+      if (motivo.length < 4) return toast('Elige o escribe por qué se cancela', true);
+      await run(si, async () => {
+        const r = await API.rpc('pedido_bot_cancelar', { p_pedido: p.id, p_motivo: motivo });
+        d.close(); toast(r?.pendiente ? `🔑 Pedido #${p.id}: ${r.mensaje}` : `Pedido #${p.id} cancelado`);
+        await cargarTodo();
+      });
+    });
+  }
+
   async function pintarBotMios(yo) {
     const box = $('#bot-mios', v);
     if (!box) return;
@@ -273,7 +301,8 @@ VIEWS['ventas'] = async (v, q) => {
           ? `<button type="button" class="btn btn-sm btn-primary" data-bconf="${p.id}">Confirmar venta</button>`
           : `<span class="small muted">${p.estado === 'asignado'
             ? `Cuando lo ${p.tipo === 'municipio' ? 'envíes, vota «📦 Enviado»' : 'entregues, vota «✅ Entregado y cobrado»'} en el grupo`
-            : esc(p.falta || '')}</span>`}</div></div>`).join('')}</div>`;
+            : esc(p.falta || '')}</span>`}${puedeCancelar(p) ? ` <button type="button" class="btn btn-sm" data-bcanc="${p.id}">❌ Cancelar</button>` : ''}</div></div>`).join('')}</div>`;
+    $$('[data-bcanc]', box).forEach((b) => b.addEventListener('click', () => cancelarBot(lista.find((x) => x.id === +b.dataset.bcanc))));
     $$('[data-bconf]', box).forEach((b) => b.addEventListener('click', async () => {
       const p = lista.find((x) => x.id === +b.dataset.bconf);
       if (!(await confirmar(`¿Registrar la venta del pedido #${p.id}?`,

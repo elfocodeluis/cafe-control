@@ -106,7 +106,7 @@ VIEWS['almacen'] = async (v) => {
         ${alm.vendedores.map((x) => { const c = f.por[x.id]; return `<td class="num">${c ? `<b>${cant(c.t, f.modo)}</b><div class="small muted">${c.det.join(' · ')}</div>` : '<span class="muted">—</span>'}</td>`; }).join('')}
         <td class="num"><b>${cant(f.total, f.modo)}</b></td></tr>`).join('')}</tbody></table></div></div>`;
   })();
-  const TIPOS = { entrada: ['Entrada', 'b-ok'], ajuste: ['Ajuste', 'b-warn'], retiro: ['A producción', 'b-info'], merma: ['Merma', 'b-err'], devolucion: ['Devolución', 'b-brand'], entrega_empacado: ['Entrega empacado', 'b-info'] };
+  const TIPOS = { entrada: ['Entrada', 'b-ok'], ajuste: ['Ajuste', 'b-warn'], retiro: ['A producción', 'b-info'], merma: ['Merma', 'b-err'], devolucion: ['Devolución', 'b-brand'], entrega_empacado: ['Entrega empacado', 'b-info'], pase: ['Pase entre vendedores', 'b-warn'] };
   let movN = 0;
   const loadMovs = async (r) => {
     const yo = ++movN;

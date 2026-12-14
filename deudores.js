@@ -32,15 +32,27 @@
     $('[data-rec-abrir]', el).onclick = () => abrir(() => recordatorio(el));
   }
 
+  // Crédito con doble firma: quién lo autorizó (lo registró) y quién firmó, a quién le falta o quién no lo aprobó.
+  // Los créditos de antes del 13 dic no tienen firma y no muestran nada.
+  function firmaTxt(f) {
+    if (!f) return '';
+    const quien = esc(f.autorizo || 'El bot');
+    if (f.estado === 'ejecutado') return `<small class="deu-firma ok">🔑 Autorizó ${quien} · firmó ${esc(f.firmaron.join(' y '))}</small>`;
+    if (f.estado === 'pendiente') return `<small class="deu-firma esp">🔑 Autorizó ${quien} · esperando firma de ${esc(f.faltan.join(' y '))}</small>`;
+    if (f.rechazo) return `<small class="deu-firma no">✕ ${esc(f.rechazo)} no aprobó este crédito${f.motivo ? `: «${esc(f.motivo)}»` : ''} · autorizó ${quien}</small>`;
+    return '';
+  }
+
   // panel: cada cliente con sus ventas pendientes y un botón para cobrar
   async function abrir(alCambiar) {
     modal('<h2>💳 Deudores</h2><div class="muted small">Cargando…</div>', true);
     const pintar = async () => {
-      const [d, plz, dl] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => []),
-        window.DobleLlave ? DobleLlave.lista('perdida').catch(() => null) : null]);
+      const [d, plz, dl, cf] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => []),
+        window.DobleLlave ? DobleLlave.lista().catch(() => null) : null,
+        API.rpc('creditos_firma').catch(() => ({}))]);   // créditos con doble firma (migración 20261213_2100)
       if (!d || !dlg.open) return;
       // decisiones de doble llave esperando la firma del otro: 'perdida:venta:123' → la firma pendiente
-      const pend = Object.fromEntries((dl?.lista || []).filter((x) => x.estado === 'pendiente').map((x) => [`${x.accion}:${x.clave}`, x]));
+      const pend = Object.fromEntries((dl?.lista || []).filter((x) => x.estado === 'pendiente' && ['perdida', 'perdida_regresar', 'credito'].includes(x.accion)).map((x) => [`${x.accion}:${x.clave}`, x]));
       const meToca = Object.values(pend).filter((x) => !x.admins.find((a) => a.id === ME?.id)?.firmo);
       const venc = Object.fromEntries((plz || []).map((x) => [x.venta_id, x]));
       const cuerpo = d.clientes.length ? d.clientes.map((c) => `
@@ -53,10 +65,11 @@
               <small>${esc(x.productos || '')}</small>
               ${x.nota ? `<small class="muted">📝 ${esc(x.nota)}</small>` : ''}
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
-              ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}</div>
+              ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}
+              ${firmaTxt(cf?.[x.id])}</div>
             <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
               <button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: necesita la firma de los dos administradores">${pend['perdida:venta:' + x.id] ? '🔑 No pagará' : 'No pagará'}</button></div>
-          </div>${pend['perdida:venta:' + x.id] ? `<div class="deu-perdida" data-slot="perdida" data-venta="${x.id}" data-cli="${esc(c.cliente)}" data-falta="${x.por_cobrar}"></div>` : ''}`).join('')}
+          </div>${pend['credito:credito:' + x.id] && cf?.[x.id]?.me_toca ? `<div class="deu-perdida" data-firma-credito="${x.id}"></div>` : ''}${pend['perdida:venta:' + x.id] ? `<div class="deu-perdida" data-slot="perdida" data-venta="${x.id}" data-cli="${esc(c.cliente)}" data-falta="${x.por_cobrar}"></div>` : ''}`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
       const perdidos = (d.perdidos || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>Dados por perdidos (${d.perdidos.length}) · ${money0(d.perdidos.reduce((s, x) => s + +x.debe, 0))}</summary>
         <div class="deu-hist">${d.perdidos.map((x) => `<div><span>${fecha(x.fecha)} · ${esc(x.cliente)} ${folio(x.id)}${x.quien ? ` · ${esc(x.quien)}` : ''}</span><b>${money0(x.debe)}</b>
@@ -71,6 +84,11 @@
         ${cuerpo}${perdidos}${cobrados}`;
       if (Object.keys(pend).some((k) => k.startsWith('perdida_regresar:'))) $('details.ajuste', dlg)?.setAttribute('open', '');
       $$('[data-slot]', dlg).forEach((slot) => slot.append(anillo(slot.dataset.slot, slot.dataset, pend[`${slot.dataset.slot}:venta:${slot.dataset.venta}`])));
+      $$('[data-firma-credito]', dlg).forEach((slot) => {
+        const p = pend['credito:credito:' + slot.dataset.firmaCredito];
+        slot.append(DobleLlave.crear({ accion: 'credito', clave: p.clave, params: p.params, resumen: p.resumen, pendiente: p,
+          etiqueta: 'Firmar este crédito', alHecho: async () => { toast('Crédito firmado'); await pintar(); alCambiar?.(); } }));
+      });
       $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => dlg.close()));
       $$('[data-cobrar]', dlg).forEach((b) => b.addEventListener('click', () => formCobro(b)));
       $$('[data-perder]', dlg).forEach((b) => b.addEventListener('click', () => formPerdida(b)));

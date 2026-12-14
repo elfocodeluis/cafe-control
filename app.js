@@ -1165,7 +1165,7 @@ function tablaInventario(inv, { admin = false, devolver = false } = {}) {
     ${inv.map((i) => `<tr><td><b>${esc(i.descripcion)}</b>${i.promo_3x2 ? ' <span class="badge b-brand">3x2 fin de semana</span>' : ''}</td>
       <td class="num">${fnum(i.piezas)}</td><td class="num">${money(i.precio_pieza)}</td><td class="num">${money(i.valor_publico)}</td>
       ${admin ? `<td class="num">${money(i.costo)}</td>` : ''}
-      ${devolver ? `<td class="actions"><button class="btn btn-sm" data-dev="${i.presentacion_id}" data-max="${i.piezas}" data-d="${esc(i.descripcion)}">Regresar al almacén</button></td>` : ''}</tr>`).join('')}
+      ${devolver ? `<td class="actions"><button class="btn btn-sm" data-dev="${i.presentacion_id}" data-max="${i.piezas}" data-d="${esc(i.descripcion)}">Regresar al almacén</button> <button class="btn btn-sm" data-pase="${i.presentacion_id}" data-max="${i.piezas}" data-d="${esc(i.descripcion)}">Pasar a otro vendedor</button></td>` : ''}</tr>`).join('')}
     </tbody><tfoot><tr><td>Total</td><td class="num">${fnum(tp)}</td><td></td><td class="num">${money(tv)}</td>${admin ? `<td class="num">${money(tc)}</td>` : ''}${devolver ? '<td></td>' : ''}</tr></tfoot></table></div>`;
 }
 
@@ -1178,8 +1178,27 @@ function bindDevolver(root, vendId, nombre, recargar) {
     $('#fdev', dlg).addEventListener('submit', async (e) => {
       e.preventDefault();
       await run($('.btn-primary', dlg), async () => {
-        await API.rpc('devolver', { p_vendedor: vendId, p_presentacion: +b.dataset.dev, p_piezas: +e.target.c.value, p_nota: e.target.n.value || null });
-        dlg.close(); toast('Piezas regresadas al almacén'); recargar();
+        const r = await API.rpc('devolver', { p_vendedor: vendId, p_presentacion: +b.dataset.dev, p_piezas: +e.target.c.value, p_nota: e.target.n.value || null });
+        dlg.close(); toast(r?.pendiente ? `🔑 ${r.mensaje}` : 'Piezas regresadas al almacén'); recargar();
+      });
+    });
+  }));
+  // Pasar piezas a otro vendedor sin pasar por el almacén (13 dic): siempre espera la firma de los dos administradores.
+  $$('[data-pase]', root).forEach((b) => b.addEventListener('click', async () => {
+    let otros = [];
+    try { otros = ((await API.rpc('almacen'))?.vendedores || []).filter((x) => x.id !== vendId); } catch { /* sin lista */ }
+    if (!otros.length) { toast('No hay a quién pasarle piezas'); return; }
+    modal(`<h2>Pasar a otro vendedor</h2><div class="muted">${esc(b.dataset.d)} · ${esc(nombre)} tiene ${b.dataset.max} pz</div>
+      <form id="fpase"><label class="field"><span>¿A quién?</span><select name="a" required>${otros.map((x) => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('')}</select></label>
+      <label class="field"><span>Piezas</span><input name="c" type="number" min="1" max="${b.dataset.max}" step="1" value="1" required></label>
+      <label class="field"><span>Motivo</span><input name="n" placeholder="Ej. para cerrar el pedido #56" required></label>
+      <p class="muted small">No se mueve nada hasta que firmen los dos administradores. Queda registrado quién le pasó qué a quién.</p>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Pedir firma</button></div></form>`);
+    $('#fpase', dlg).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await run($('.btn-primary', dlg), async () => {
+        const r = await API.rpc('pasar_inventario', { p_de: vendId, p_a: e.target.a.value, p_presentacion: +b.dataset.pase, p_piezas: +e.target.c.value, p_nota: e.target.n.value || null });
+        dlg.close(); toast(r?.pendiente ? `🔑 ${r.mensaje}` : 'Piezas pasadas'); recargar();
       });
     });
   }));
