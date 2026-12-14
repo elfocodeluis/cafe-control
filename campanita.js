@@ -11,10 +11,20 @@ window.Campanita = (() => {
   const css = `
   .campa-btn { position: relative; }
   .campa-btn .chat-badge { position: absolute; top: -4px; right: -6px; min-width: 17px; height: 17px; font-size: 10px; }
-  .campa-pop { position: fixed; z-index: 60; width: min(380px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: auto;
+  .campa-pop { position: fixed; z-index: 60; width: min(380px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: auto; overscroll-behavior: contain;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r, 16px); box-shadow: 0 16px 40px #0003;
     -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); }
   .campa-pop[hidden] { display: none; }
+  .campa-todos { position: sticky; bottom: 0; display: block; width: 100%; padding: 11px 14px; border: 0; border-top: 1px solid var(--border);
+    background: var(--surface-2); color: var(--accent, inherit); font: inherit; font-weight: 600; cursor: pointer; }
+  .campa-todos:hover, .campa-todos:focus-visible { filter: brightness(1.15); outline: none; }
+  /* «Ver todos»: cada aviso con lo que significa y qué hacer (Luis, 13 dic) */
+  .campa-lista h2 { margin: 0 0 4px; } .campa-lista > p { margin: 0 0 14px; color: var(--muted); }
+  .campa-lista .campa-g { padding: 14px 0 6px; }
+  .campa-item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--border); }
+  .campa-item .campa-t span { display: block; margin-top: 2px; }
+  .campa-item .campa-que { color: inherit; opacity: .85; font-size: 13px; margin-top: 6px; }
+  .campa-item .btn { flex: none; align-self: center; }
   .campa-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 8px; }
   .campa-h b { font-size: 16px; } .campa-h small { color: var(--muted); }
   .campa-g { padding: 6px 14px 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -55,6 +65,7 @@ window.Campanita = (() => {
       p = document.createElement('div'); p.className = 'campa-pop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Avisos');
       document.body.appendChild(p);
       p.addEventListener('click', (e) => {
+        if (e.target.closest('[data-todos]')) { verTodos(); return; }
         const b = e.target.closest('[data-ir]'); if (!b) return;
         cerrar(); if (location.hash !== b.dataset.ir) location.hash = b.dataset.ir;
       });
@@ -105,12 +116,42 @@ window.Campanita = (() => {
       h += `<button type="button" class="campa-a" data-ir="${esc(a.ir || '#/')}"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
         <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}</span><span class="campa-ir">›</span></button>`;
     }
-    p.innerHTML = h;
+    p.innerHTML = h + `<button type="button" class="campa-todos" data-todos>Ver todos con su explicación ›</button>`;
+  }
+
+  // Qué significa cada aviso y qué hacer para que se quite.
+  const QUE = {
+    firmas: 'Movimientos con doble llave que esperan tu firma. No se aplican hasta que firmes (o rechaces).',
+    gastos: 'Gastos que alguien pidió y esperan que un admin los apruebe o los rechace.',
+    depositos: 'Dinero que entró al banco y no está ligado a ninguna venta. Revisa si alguien vendió y no lo registró antes de darlo por bueno.',
+    tope: 'Esta persona trae más efectivo que el tope permitido. Pídele que lo entregue o lo deposite.',
+    atorados: 'Pedidos del bot que se quedaron a medio camino: entregados sin venta, pagados sin depósito o enviados sin marcar.',
+    recargas: 'Producto que pidieron los vendedores y todavía no se les entrega.',
+    stock: 'Productos con pocas piezas en el almacén o con un vendedor. Conviene producir o surtir.',
+    acuses: 'Entregas de producto que no se han confirmado como recibidas, o que no coinciden con lo que se mandó.',
+    creditos: 'Ventas a crédito vencidas o por vencer. Hay que cobrarlas.',
+    mi_dinero: 'Tu dinero pendiente de cuadrar: gastos de tu bolsa y comisiones.',
+  };
+  const que = (a) => QUE[String(a.clave).startsWith('tope:') ? 'tope' : a.clave] || '';
+
+  function verTodos() {
+    cerrar();
+    let g = null, h = `<div class="campa-lista"><h2>🔔 Avisos</h2><p>${total} pendiente${total === 1 ? '' : 's'}. Cada uno se quita solo cuando se resuelve.</p>`;
+    for (const a of avisos) {
+      if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
+      h += `<div class="campa-item"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
+        <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}${que(a) ? `<span class="campa-que">${esc(que(a))}</span>` : ''}</span>
+        <button type="button" class="btn small" data-ir="${esc(a.ir || '#/')}">Ir ›</button></div>`;
+    }
+    const d = modal(h + '</div>', true);
+    d.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { d.close(); if (location.hash !== b.dataset.ir) location.hash = b.dataset.ir; }));
   }
 
   function colocar(btn) {
     const p = pop(), r = btn.getBoundingClientRect(), w = p.offsetWidth || 380;
-    p.style.top = Math.round(r.bottom + 8) + 'px';
+    const top = Math.round(r.bottom + 8);
+    p.style.top = top + 'px';
+    p.style.maxHeight = Math.max(220, Math.min(560, window.innerHeight - top - 12)) + 'px';   // que nunca se salga de la pantalla
     p.style.left = Math.round(Math.min(Math.max(10, r.right - w), window.innerWidth - w - 10)) + 'px';
   }
   function abrir(btn) { abierta = true; const p = pop(); p.hidden = false; pintarPanel(); colocar(btn); p.querySelector('button')?.focus(); cargar(); }
@@ -167,5 +208,5 @@ window.Campanita = (() => {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierta) cerrar(); });
   window.addEventListener('resize', () => { if (abierta) cerrar(); });
 
-  return { montar, cargar, parar };
+  return { montar, cargar, parar, verTodos };
 })();
