@@ -1,0 +1,171 @@
+// Campanita de avisos (tarea 3 de Vicente, 11 dic 2026). Maqueta: diseno/maquetas/campanita-v1.html.
+// Un botón 🔔 junto al chat con el número de cosas pendientes DE VERDAD (public.campanita(), migración
+// 20261211_2345_campanita). Un aviso se quita solo cuando se resuelve; al darle clic te lleva a la pantalla.
+// Se actualiza cada minuto y al cambiar de pantalla. Suena suave solo cuando aparece un aviso rojo nuevo
+// (cobros y pagos) y respeta el botón de sonido de la app.
+// No toca app.js: se monta sola cuando aparece el encabezado (renderShell).
+window.Campanita = (() => {
+  const CADA = 60000;
+  let avisos = [], total = 0, abierta = false, timer = null, rojosVistos = null, cargando = false, sinFuncion = false;
+
+  const css = `
+  .campa-btn { position: relative; }
+  .campa-btn .chat-badge { position: absolute; top: -4px; right: -6px; min-width: 17px; height: 17px; font-size: 10px; }
+  .campa-pop { position: fixed; z-index: 60; width: min(380px, calc(100vw - 20px)); max-height: min(70vh, 560px); overflow: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r, 16px); box-shadow: 0 16px 40px #0003;
+    -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); }
+  .campa-pop[hidden] { display: none; }
+  .campa-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 8px; }
+  .campa-h b { font-size: 16px; } .campa-h small { color: var(--muted); }
+  .campa-g { padding: 6px 14px 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .campa-a { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 10px 14px; border: 0; border-top: 1px solid var(--border);
+    background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+  .campa-a:hover, .campa-a:focus-visible { background: var(--surface-2); outline: none; }
+  .campa-p { flex: none; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; }
+  .campa-rojo { background: var(--err-soft); } .campa-naranja { background: var(--warn-soft); } .campa-azul { background: var(--info-soft); }
+  .campa-t { flex: 1; min-width: 0; } .campa-t b { display: block; font-size: 14px; }
+  .campa-t span { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+  .campa-ir { flex: none; color: var(--muted); align-self: center; }
+  .campa-v { padding: 26px 14px; text-align: center; color: var(--muted); } .campa-v b { display: block; font-size: 28px; margin-bottom: 4px; }
+  /* Tarjeta de Home (Luis, 13 dic): roja y latiendo mientras haya pendientes; verde y quieta cuando todo está al día. */
+  .campa-home { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 16px; padding: 14px 18px; border-radius: var(--r, 16px);
+    border: 1px solid var(--ok); background: var(--ok-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .campa-home-i { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; background: var(--surface); }
+  .campa-home-t { flex: 1; min-width: 0; } .campa-home-t b { display: block; font-size: 17px; }
+  .campa-home-t span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .campa-home-ir { flex: none; font-weight: 600; }
+  .campa-home.hay { border-color: var(--err); background: var(--err-soft); animation: campa-late 1.6s ease-in-out infinite; }
+  .campa-home.hay .campa-home-t b, .campa-home.hay .campa-home-ir { color: var(--err); }
+  .campa-home.hay .campa-home-i { background: var(--err); animation: campa-badajo 1.6s ease-in-out infinite; }
+  @keyframes campa-late { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--err) 45%, transparent); }
+    50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--err) 0%, transparent); } }
+  @keyframes campa-badajo { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 25% { transform: rotate(-12deg); } 40% { transform: rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { .campa-home.hay, .campa-home.hay .campa-home-i { animation: none; } }`;
+  const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛' };
+  const icono = (a) => ICONO[a.clave] || (String(a.clave).startsWith('tope:') ? '💵' : '🔔');
+
+  function estilo() {
+    if (document.getElementById('campa-css')) return;
+    const s = document.createElement('style'); s.id = 'campa-css'; s.textContent = css; document.head.appendChild(s);
+  }
+
+  function pop() {
+    let p = document.querySelector('.campa-pop');
+    if (!p) {
+      p = document.createElement('div'); p.className = 'campa-pop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Avisos');
+      document.body.appendChild(p);
+      p.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-ir]'); if (!b) return;
+        cerrar(); if (location.hash !== b.dataset.ir) location.hash = b.dataset.ir;
+      });
+    }
+    return p;
+  }
+
+  function pintarBotones() {
+    document.querySelectorAll('[data-campa]').forEach((b) => {
+      const n = b.querySelector('.chat-badge');
+      n.textContent = total > 99 ? '99+' : String(total); n.hidden = !total;
+      b.title = total ? `Avisos: ${total} pendientes` : 'Avisos: todo al día';
+      b.setAttribute('aria-label', b.title);
+    });
+  }
+
+  // Tarjeta arriba de Home: la primera pantalla del menú (Bóveda para admin, Mi panel para vendedor).
+  function pintarHome() {
+    document.querySelectorAll('[data-campa-home]').forEach((b) => {
+      b.classList.toggle('hay', total > 0);
+      const resumen = avisos.slice(0, 2).map((a) => a.titulo).join(' · ') + (avisos.length > 2 ? ` · y ${avisos.length - 2} más` : '');
+      b.innerHTML = `<span class="campa-home-i" aria-hidden="true">${total ? '🔔' : '✓'}</span>
+        <span class="campa-home-t"><b>${sinFuncion ? 'Avisos' : total ? `Tienes ${total} pendiente${total === 1 ? '' : 's'}` : 'Todo al día'}</b>
+          <span>${sinFuncion ? 'La campanita todavía no está en la base.' : total ? esc(resumen) : 'No hay nada pendiente.'}</span></span>
+        ${total ? '<span class="campa-home-ir">Ver ›</span>' : ''}`;
+      b.setAttribute('aria-label', total ? `Tienes ${total} pendientes. Ver avisos` : 'Avisos: todo al día');
+    });
+  }
+  function ponerEnHome(v) {
+    if (!v || typeof ME === 'undefined' || !ME || typeof nav !== 'function') return;
+    const inicio = nav()[0]?.[0], ruta = (location.hash.replace(/^#\/?/, '') || '').split('?')[0];
+    if (ruta && ruta !== inicio) return;
+    if (v.querySelector('[data-campa-home]')) return;
+    estilo();
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'campa-home'; b.dataset.campaHome = '';
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (abierta) cerrar(); else abrir(b); });
+    v.prepend(b); pintarHome();
+  }
+
+  function pintarPanel() {
+    const p = pop(); if (p.hidden) return;
+    if (sinFuncion) { p.innerHTML = '<div class="campa-v"><b>🔔</b>La campanita todavía no está en la base.</div>'; return; }
+    if (!avisos.length) { p.innerHTML = '<div class="campa-h"><b>Avisos</b></div><div class="campa-v"><b>✓</b>Todo al día. No hay nada pendiente.</div>'; return; }
+    let g = null, h = `<div class="campa-h"><b>Avisos</b><small>${total} pendiente${total === 1 ? '' : 's'}</small></div>`;
+    for (const a of avisos) {
+      if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
+      h += `<button type="button" class="campa-a" data-ir="${esc(a.ir || '#/')}"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
+        <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}</span><span class="campa-ir">›</span></button>`;
+    }
+    p.innerHTML = h;
+  }
+
+  function colocar(btn) {
+    const p = pop(), r = btn.getBoundingClientRect(), w = p.offsetWidth || 380;
+    p.style.top = Math.round(r.bottom + 8) + 'px';
+    p.style.left = Math.round(Math.min(Math.max(10, r.right - w), window.innerWidth - w - 10)) + 'px';
+  }
+  function abrir(btn) { abierta = true; const p = pop(); p.hidden = false; pintarPanel(); colocar(btn); p.querySelector('button')?.focus(); cargar(); }
+  function cerrar() { abierta = false; pop().hidden = true; }
+
+  async function cargar() {
+    if (cargando || typeof ME === 'undefined' || !ME) return;
+    cargando = true;
+    try {
+      const r = await API.rpc('campanita');
+      avisos = Array.isArray(r?.avisos) ? r.avisos : []; total = Number(r?.total) || 0; sinFuncion = false;
+      const rojos = new Set(avisos.filter((a) => a.nivel === 'rojo').map((a) => a.clave + '|' + a.n));
+      if (rojosVistos && [...rojos].some((k) => !rojosVistos.has(k))) { try { FX.add(); } catch { /* sin sonido */ } }
+      rojosVistos = rojos;
+    } catch (e) {
+      if (/campanita|function|could not find|no existe/i.test(e.message || '')) { sinFuncion = true; avisos = []; total = 0; }
+    } finally { cargando = false; }
+    pintarBotones(); pintarPanel(); pintarHome();
+  }
+
+  function boton() {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'icon-btn campa-btn'; b.dataset.campa = '';
+    b.innerHTML = '🔔<b class="chat-badge" hidden></b>';
+    b.addEventListener('click', (e) => { e.stopPropagation(); if (abierta) cerrar(); else abrir(b); });
+    return b;
+  }
+
+  // Pone la campanita en el encabezado (junto al chat) y en la barra lateral, si todavía no está.
+  function montar() {
+    const top = document.querySelector('header.top .who');
+    const side = document.querySelector('.side-tools');
+    if (!top && !side) return false;
+    estilo();
+    if (top && !top.querySelector('[data-campa]')) top.insertBefore(boton(), top.querySelector('[data-chat-top]') || top.firstChild);
+    if (side && !side.querySelector('[data-campa]')) side.insertBefore(boton(), side.firstChild);
+    pintarBotones();
+    if (!timer) { timer = setInterval(() => { if (!document.hidden) cargar(); }, CADA); }
+    cargar();
+    return true;
+  }
+
+  function parar() { clearInterval(timer); timer = null; avisos = []; total = 0; rojosVistos = null; cerrar(); }
+
+  // El encabezado se arma (y se rehace al entrar/salir) en app.js: aquí solo se observa.
+  new MutationObserver(() => {
+    if (document.querySelector('header.top .who') && !document.querySelector('header.top [data-campa]')) montar();
+    if (!document.querySelector('header.top') && timer) parar();
+  }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('hashchange', () => { if (timer) cargar(); });
+  document.addEventListener('vista-lista', (e) => ponerEnHome(e.target), true);   // app.js la lanza (sin burbuja) al pintar cada pantalla
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && timer) cargar(); });
+  document.addEventListener('click', (e) => { if (abierta && !e.target.closest('.campa-pop, [data-campa], [data-campa-home]')) cerrar(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierta) cerrar(); });
+  window.addEventListener('resize', () => { if (abierta) cerrar(); });
+
+  return { montar, cargar, parar };
+})();
