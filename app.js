@@ -725,7 +725,8 @@ const ico = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" 
 const NAV_ADMIN = [['boveda', 'Bóveda', 'boveda'], ['caja', 'Caja y pagos', 'caja'], ['ventas', 'Ventas', 'ventas'], ['revendedores', 'Revendedores', 'revend'], ['entregar', 'Producir y entregar', 'producir'], ['almacen', 'Almacén', 'almacen'], ['catalogo', 'Precios', 'precios'], ['usuarios', 'Usuarios', 'usuarios'], ['bot', 'Bot', 'bot']];
 const NAV_PROD = [['entregar', 'Producir y entregar', 'producir'], ['almacen', 'Almacén', 'almacen'], ['vendedores', 'Inventario de vendedores', 'inv']];
 const NAV_VEND = [['ventas', 'Vender', 'ventas'], ['inicio', 'Mi panel', 'panel'], ['pedir', 'Pedir producto', 'pedir']];
-const nav = () => ({ admin: NAV_ADMIN, produccion: NAV_PROD }[ME.rol] || NAV_VEND);
+// 4º dato (opcional): quién la ve; sin él, todos los de ese rol
+const nav = () => ({ admin: NAV_ADMIN, produccion: NAV_PROD }[ME.rol] || NAV_VEND).filter((x) => !x[3] || x[3]());
 
 /* ---------- tema: auto / claro / oscuro ---------- */
 const TEMAS = [['auto', '◐', 'Tema automático'], ['light', '☀︎', 'Tema claro'], ['dark', '☾', 'Tema oscuro']];

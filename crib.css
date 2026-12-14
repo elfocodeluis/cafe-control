@@ -1,0 +1,37 @@
+/* McLovin Crib (ver v-crib.js). Todo va con prefijo crib- para no tocar el resto de la app. */
+.crib[aria-busy="true"] [data-cuerpo] { opacity: .6; }
+.crib [data-cuerpo] { transition: opacity .2s; }
+.crib-h { display: flex; align-items: center; justify-content: flex-start; gap: 14px; flex-wrap: wrap; }
+.crib-h h1 { margin: 0; }
+.crib-ava { width: 56px; height: 56px; flex: none; }
+.crib-ava svg { width: 100%; height: 100%; border-radius: 50%; }
+.crib-r { margin-left: auto; }
+.crib-ok { margin-bottom: 16px; font-size: 14px; color: var(--muted); }
+.crib-g { columns: 2; column-gap: 16px; }
+.crib-s { break-inside: avoid; margin: 0 0 16px; }
+.crib-s h3 { margin: 16px 0 4px; font-size: 14px; }
+.crib-s h3 small { font-weight: 500; color: var(--muted); }
+.crib-t { font-size: 18px; font-variant-numeric: tabular-nums; }
+.crib-f { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.card-head + .crib-f { border-top: 0; }
+.crib-f > div { flex: 1; min-width: 0; }
+.crib-f small, .crib-l small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.crib-m { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crib-n { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.crib-d { padding-top: 10px; border-top: 1px solid var(--border); font-size: 14px; }
+.crib-d summary { min-height: 32px; cursor: pointer; }
+.crib-l { margin: 0; padding: 0; list-style: none; max-height: 420px; overflow-y: auto; }
+.crib-l li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.crib-l li:first-child { border-top: 0; }
+.crib-l li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.crib-l li > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.crib-l em { min-width: 64px; font-style: normal; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.crib-b li { background: linear-gradient(var(--brand), var(--brand)) left bottom / var(--w) 2px no-repeat; }
+.crib-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; text-align: center; }
+.crib-3 b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.crib-3 small { font-size: 12.5px; color: var(--muted); }
+@media (max-width: 900px) { .crib-g { columns: 1; } }
+@media (max-width: 560px) {
+  .crib-k { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crib-r { margin-left: 0; width: 100%; }
+}

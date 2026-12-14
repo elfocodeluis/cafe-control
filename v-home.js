@@ -1,5 +1,8 @@
 /* Home del rediseño (ver diseno/secciones/home.md y la maqueta aprobada diseno/maquetas/home-v1.html).
    Solo para administradores. Es la primera pantalla: la vieja «Finanzas» se quitó el 10 dic 2026 (Luis). Fase 1: el visor de Alfred es solo lectura. */
+// Lo que de verdad queda: ventas de producto menos café, comisiones, envíos, gastos, merma y lo que todavía deben.
+// R = resumen, C = creditos_periodo (puede faltar). La usan Home y McLovin Crib para que siempre den lo mismo.
+const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.costo - t.comisiones + (t.envio_cobro - t.envio_costo) - R.gastos - +(R.merma?.costo || 0) + +(C?.ajuste_utilidad || 0); };
 (() => {
   ICON.home = '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>';
   NAV_ADMIN.unshift(['home', 'Home', 'home']);
@@ -107,7 +110,7 @@
     // (creditos_periodo, migración 20261211_1900). Los faltantes que no son venta (ej. auditoría) solo restan a la utilidad.
     const C = d.cred, ajV = +(C?.ajuste_ventas || 0), ajU = +(C?.ajuste_utilidad || 0);
     const ventasCob = +vt.total + ajV;
-    const neta = bruta - vt.comisiones + envNeto - R.gastos - merma + ajU;   // lo que de verdad queda, ya pagado todo y sin lo que deben
+    const neta = utilidadNeta(R, C);   // lo que de verdad queda, ya pagado todo y sin lo que deben
     const pv = (R.por_vendedor || []).slice();
     const enPoder = pv.reduce((s, x) => s + Math.max(0, +x.en_poder || 0), 0);
     const vic = pv.find((x) => /mclov|vicente/i.test((x.usuario || '') + ' ' + (x.nombre || '')));
@@ -854,23 +857,7 @@ void main(){ float r=length(vU); float ang=atan(vU.y,vU.x); float ring=exp(-pow(
       finally { root.style.removeProperty('opacity'); }
     }
     pintar(d0, r0);
-    // McLovin (lo pidió él, 12 dic 2026): sus decisiones de doble llave, siempre arriba en Home; sin pendientes no sale nada.
-    if (/^mcloving?$/i.test(ME?.usuario || '') && window.CajaSalidas && window.DobleLlave) {
-      const caja = document.createElement('div');
-      caja.dataset.firmas = '';
-      v.prepend(caja);
-      let vistas = null;
-      const firmas = async () => {
-        if (vistas !== null && !vivo()) return;   // ya salió de Home
-        try {
-          const k = (await DobleLlave.lista()).lista.filter((x) => x.estado === 'pendiente').map((x) => x.id).join();
-          if (k !== vistas) { vistas = k; await CajaSalidas.firmas(caja, () => { recargar(caja); clearTimeout(firmasT); firmasT = setTimeout(() => { vistas = '?'; firmas(); }, 1600); }); }   // solo se repinta si cambió algo (la lista se guarda 1.5 s)
-        } catch { vistas ??= ''; /* se reintenta en la siguiente vuelta */ }
-        clearTimeout(firmasT); firmasT = setTimeout(firmas, 30000);
-      };
-      let firmasT = null;
-      firmas();
-    }
+    // Las decisiones de doble llave de McLovin que salían aquí arriba pasaron a «McLovin Crib» (v-crib.js, 14 dic 2026).
     // Tarjeta «Por cobrar»: abre el panel de Deudores; al cobrar o dar por perdida, se recargan los números.
     root.addEventListener('hm-deudores', (e) => window.Deudores?.abrir(() => recargar(e.target)));
     // venta cerrada en vivo (ver sondeo): recarga números y crecimiento, juntando varias seguidas en una sola recarga

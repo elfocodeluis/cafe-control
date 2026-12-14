@@ -1,0 +1,133 @@
+/* McLovin Crib (lo pidió Vicente, 14 dic 2026): todo lo suyo en una sola pantalla — sus firmas pendientes, su utilidad,
+   lo que le deben, lo que debe, sus ventas, sus entregas, lo que ha vendido y lo que trae.
+   Solo la ven él y Luis (dueño). No guarda ni cambia nada: usa las mismas consultas de administrador de Home, Caja y
+   Ventas, así que los números son los mismos que allá. Las firmas se firman aquí con la misma doble llave.
+   Interruptor: borra en index.html las líneas de crib.css y v-crib.js (y regresa las firmas a v-home.js). */
+(() => {
+  const ES_MC = (x) => /mclov/i.test(`${x?.usuario || ''} ${x?.nombre || ''}`);
+  const puede = () => ME?.rol === 'admin' && (ME.dueno || ES_MC(ME));
+  ICON.crib = '<path d="M3 18V9l4.5 4L12 5l4.5 8L21 9v9z"/><path d="M3 21h18"/>';
+  NAV_ADMIN.splice(NAV_ADMIN.findIndex(([k]) => k === 'home') + 1, 0, ['crib', 'McLovin Crib', 'crib', puede]);
+
+  const SOCIO = 0.2;   // la parte de Vicente; la misma que enseña Home en «Utilidad socios»
+  const suma = (l, f) => l.reduce((t, x) => t + (+f(x) || 0), 0);
+  const uno = (n, s, p) => `${fnum(n)} ${+n === 1 ? s : p}`;
+
+  async function traer(r) {
+    const p = { p_desde: r.desde, p_hasta: r.hasta };
+    const gente = await API.rpc('ventas_panel', { ...p, p_vendedor: null });
+    const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
+    if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
+    const id = yo.vendedor_id;
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu] = await Promise.all([
+      API.rpc('resumen', p), API.rpc('creditos_periodo', p),
+      API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
+      API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
+      API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'),
+    ]);
+    const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
+    return {
+      yo, id, ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
+      neta: utilidadNeta(res, cred),
+      prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
+      bolsa: gastos.filter((g) => g.persona_id === id),
+      prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
+      creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
+    };
+  }
+
+  const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra}</div>`;
+  const sec = (clave, t, der, cuerpo) => `<section class="card crib-s" data-sec="${clave}"><div class="card-head"><h2>${t}</h2>${der}</div>${cuerpo}</section>`;
+  const vacio = (t) => `<div class="empty">${t}</div>`;
+
+  function cuerpoHTML(d, r) {
+    const { yo, ventas } = d, per = esc(r.etiqueta.toLowerCase());
+    const t = totalesVentas(ventas), parte = d.neta * SOCIO;
+    const comDeben = Math.max(0, +yo.comision_pendiente || 0), bolsa = suma(d.bolsa, (g) => g.monto), trae = Math.max(0, +yo.en_poder || 0);
+    const deben = d.prov.saldo + comDeben + bolsa, debo = d.prestamo + trae;
+    const pz = suma(d.inv, (i) => i.piezas), valor = suma(d.inv, (i) => i.valor_publico);
+    const tipo = (k) => ventas.filter((x) => x.tipo === k);
+    const env = tipo('local'), paq = tipo('paqueteria'), mano = ventas.length - env.length - paq.length;
+    const dep = suma(d.dash.depositos, (x) => x.monto), maxP = Math.max(1, ...t.lista.map((x) => x.piezas));
+    const cred = suma(d.creditos, (x) => x.por_cobrar);
+    return `<div class="kpis kpis-g4 crib-k">
+        ${kpi('Mi utilidad', cuenta(parte + t.comision), `${per} · 20 % ${money0(parte)} + comisiones ${money0(t.comision)}`, 'hl')}
+        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`)}
+        ${kpi('Me deben', cuenta(deben), 'hoy · la empresa a mí', deben ? 'ok' : '')}
+        ${kpi('Debo', cuenta(debo), 'hoy · yo a la empresa', debo ? 'warn' : '')}
+      </div>
+      <div class="crib-g">
+      ${sec('utilidad', '💰 Mi utilidad', `<span class="muted small">${per}</span>`, `
+        ${fila('Mi 20 % de la utilidad', `la utilidad de la empresa fue de ${money0(d.neta)}`, parte)}
+        ${fila('Mis comisiones', `de ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
+        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes.</p>`)}
+      ${sec('deben', '🤝 Me deben', `<b class="crib-t">${money0(deben)}</b>`, `
+        ${fila('Cuenta de proveedor McLovin', d.prov.n ? `${uno(d.prov.n, 'compra', 'compras')} con saldo` : 'sin saldo', d.prov.saldo, d.prov.n ? '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>' : '')}
+        ${fila('Comisiones por pagarme', 'de transferencias ya verificadas', comDeben)}
+        ${fila('Gastos que pagué de mi bolsa', d.bolsa.length ? uno(d.bolsa.length, 'gasto sin reembolsar', 'gastos sin reembolsar') : 'nada pendiente', bolsa)}
+        ${d.creditos.length ? `<details class="crib-d"><summary>Clientes con crédito a mi nombre <b>${money0(cred)}</b></summary>
+          ${d.creditos.map((x) => fila(esc(x.cliente || 'Sin nombre'), `venta ${folio(x.id)} · ${fecha(x.fecha)}`, x.por_cobrar)).join('')}
+          <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que te deben a ti.</p></details>` : ''}`)}
+      ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
+        ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
+        ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae)}
+        ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
+          ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
+      ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
+        ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}
+      ${sec('vendido', '☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
+        ? `<ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul>` : vacio(`Sin ventas · ${per}`))}
+      ${sec('entregas', '🛵 Mis entregas', `<span class="muted small">${per}</span>`, `
+        <div class="crib-3"><div><b>${fnum(env.length)}</b><small>locales</small></div><div><b>${fnum(paq.length)}</b><small>por paquetería</small></div><div><b>${fnum(mano)}</b><small>en mano</small></div></div>
+        ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}
+        <h3>Producto que me entregaron <small>lo último</small></h3>
+        ${d.dash.recargas.length ? `<ul class="crib-l">${d.dash.recargas.slice(0, 5).map((x) => `<li><span>${esc(x.detalle || x.sku)}<small>${fecha(x.fecha)}</small></span><b>${fnum(x.piezas)} pz</b></li>`).join('')}</ul>` : vacio('Todavía nada')}`)}
+      ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventas.length
+        ? `<ul class="crib-l">${ventas.slice(0, 8).map((x) => `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${fecha(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small></span><b>${money0(x.total)}</b></li>`).join('')}</ul>
+          ${ventas.length > 8 ? `<p class="crib-n">Aquí salen las últimas 8 de ${ventas.length}.</p>` : ''}` : vacio(`Sin ventas · ${per}`))}
+      </div>`;
+  }
+
+  VIEWS.crib = async (v) => {
+    if (!puede()) throw new Error('Esta sección es solo para McLovin y Luis');
+    v.innerHTML = `<div class="crib">
+      <div class="page-head crib-h"><span class="crib-ava">${avatar({ usuario: 'mclovin', nombre: 'McLovin' })}</span>
+        <div><h1>McLovin Crib</h1><div class="muted small">${ES_MC(ME) ? 'Todo lo tuyo' : 'Todo lo de McLovin'} en un solo lugar</div></div>
+        <div class="crib-r">${rangoHTML('mes', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes']] })}</div></div>
+      <div data-firmas></div><div data-cuerpo></div></div>`;
+    const raiz = $('.crib', v), caja = $('[data-firmas]', v), cuerpo = $('[data-cuerpo]', v), rango = $('.crib-r', v);
+    let n = 0, r = leerRango(rango);
+    const cargar = async () => {
+      const yo = ++n;
+      raiz.setAttribute('aria-busy', 'true');
+      try {
+        const d = await traer(r);
+        if (yo !== n) return;
+        cuerpo.innerHTML = cuerpoHTML(d, r);
+        animarNumeros(cuerpo);
+        $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
+        $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
+      } catch (e) {
+        if (yo === n) cuerpo.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`;
+      } finally { if (yo === n) raiz.removeAttribute('aria-busy'); }
+    };
+    bindRango(rango, (x) => { r = x; cargar(); });
+
+    // Decisiones de doble llave (antes salían arriba en Home). Solo se repintan si cambió algo, para no cortar una firma.
+    let vistas = null, reloj = null;
+    const firmas = async () => {
+      if (vistas !== null && !raiz.isConnected) return;   // ya salió de la sección
+      try {
+        const k = (await DobleLlave.lista()).lista.filter((x) => x.estado === 'pendiente').map((x) => x.id).join();
+        if (k !== vistas) {
+          vistas = k;
+          await CajaSalidas.firmas(caja, () => { cargar(); clearTimeout(reloj); reloj = setTimeout(() => { vistas = '?'; firmas(); }, 1600); });
+          if (!k) caja.innerHTML = '<div class="crib-ok">🔑 No hay nada esperando firma ✓</div>';
+        }
+      } catch { vistas ??= ''; /* se reintenta en la siguiente vuelta */ }
+      clearTimeout(reloj); reloj = setTimeout(firmas, 30000);
+    };
+    firmas();
+    await cargar();
+  };
+})();
