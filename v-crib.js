@@ -50,11 +50,13 @@
     const env = tipo('local'), paq = tipo('paqueteria'), mano = ventas.length - env.length - paq.length;
     const dep = suma(d.dash.depositos, (x) => x.monto), maxP = Math.max(1, ...t.lista.map((x) => x.piezas));
     const cred = suma(d.creditos, (x) => x.por_cobrar);
-    return `<div class="kpis kpis-g4 crib-k">
-        ${kpi('Mi utilidad', cuenta(parte + t.comision), `${per} · 20 % ${money0(parte)} + comisiones ${money0(t.comision)}`, 'hl')}
-        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`)}
-        ${kpi('Me deben', cuenta(deben), 'hoy · la empresa a mí', deben ? 'ok' : '')}
-        ${kpi('Debo', cuenta(debo), 'hoy · yo a la empresa', debo ? 'warn' : '')}
+    return `<div class="kpis kpis-g3 crib-k">
+        ${kpi('Mi utilidad', cuenta(parte + t.comision), `${per} · 20 % ${money0(parte)} + comisiones ${money0(t.comision)}`, { cls: 'hl', click: 'utilidad' })}
+        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, { click: 'ventas' })}
+        ${kpi('Mi inventario', cuenta(pz, 'n') + ' pz', `hoy · vale ${money0(valor)} al público`, { click: 'inventario' })}
+        ${kpi('Me deben', cuenta(deben), 'hoy · la empresa a mí', { click: 'deben' })}
+        ${kpi('Mis préstamos', cuenta(d.prestamo), d.prestamo ? 'hoy · lo que falta devolver' : 'hoy · no debes préstamos', { cls: d.prestamo ? 'warn' : '', click: 'debo' })}
+        ${kpi('Debo en total', cuenta(debo), `hoy · préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}
       </div>
       <div class="crib-g">
       ${sec('utilidad', '💰 Mi utilidad', `<span class="muted small">${per}</span>`, `
@@ -105,6 +107,7 @@
         if (yo !== n) return;
         cuerpo.innerHTML = cuerpoHTML(d, r);
         animarNumeros(cuerpo);
+        $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => $(`[data-sec="${b.dataset.kpi}"]`, cuerpo)?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'center' })));
         $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
         $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
       } catch (e) {
