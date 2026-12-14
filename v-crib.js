@@ -19,15 +19,15 @@
     const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
     if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
     const id = yo.vendedor_id;
-    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu] = await Promise.all([
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, ent] = await Promise.all([
       API.rpc('resumen', p), API.rpc('creditos_periodo', p),
       API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
       API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
-      API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'),
+      API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', p),
     ]);
     const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
     return {
-      yo, id, ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
+      yo, id, almacen: deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
@@ -40,6 +40,47 @@
   const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra}</div>`;
   const sec = (clave, t, der, cuerpo) => `<section class="card crib-s" data-sec="${clave}"><div class="card-head"><h2>${t}</h2>${der}</div>${cuerpo}</section>`;
   const vacio = (t) => `<div class="empty">${t}</div>`;
+
+  // Lo que le entregaron del almacén: día, quién y si fue para cubrir una venta. La venta solo se dice cuando la app la
+  // dejó registrada: la recarga automática la trae en su nota; la salida a un revendedor se guarda en el mismo instante que su venta.
+  function deAlmacen(ents, ventas, id) {
+    const bloques = new Map();
+    ents.forEach((e) => {
+      const n = e.nota || '', auto = /^Recarga automática/.test(n);
+      const num = +(n.match(/venta\s*#\s*(\d+)/i)?.[1] || 0);
+      const venta = num ? ventas.find((x) => +x.id === num) : e.directa ? ventas.find((x) => +new Date(x.fecha) === +new Date(e.fecha)) : null;
+      const folioV = num || venta?.id || 0, dia = diaMX(e.fecha), nota = auto || e.directa ? '' : n;
+      const k = [dia, e.entrego_id, auto, e.directa, folioV || (e.directa ? `e${e.id}` : ''), nota].join('|');
+      const b = bloques.get(k) || { dia, fecha: e.fecha, auto, nota, directa: e.directa, venta, folioV, para: !!(folioV || e.directa),
+        mio: e.entrego_id === id, entrego: String(e.entrego || '').split(' (')[0], items: new Map() };
+      e.items.forEach((i) => { const t = `${e.sku} ${i.presentacion}`; b.items.set(t, (b.items.get(t) || 0) + +i.piezas); });
+      bloques.set(k, b);
+    });
+    return [...bloques.values()].map((b) => ({ ...b, pz: suma([...b.items.values()], (x) => x) }));
+  }
+
+  function almacenHTML(l, per) {
+    if (!l.length) return vacio(`No te entregaron producto · ${per}`);
+    const pv = suma(l.filter((b) => b.para), (b) => b.pz), pi = suma(l.filter((b) => !b.para), (b) => b.pz);
+    const quien = (b) => b.auto ? `Salió solo del almacén al registrar la venta${b.entrego ? ` · la registró <b>${esc(b.entrego)}</b>` : ''}`
+      : b.directa ? `Salió del almacén directo al revendedor${b.entrego ? ` · lo registró <b>${esc(b.entrego)}</b>` : ''}`
+        : b.mio ? 'Lo tomó <b>McLovin</b> mismo' : `Entregó <b>${esc(b.entrego || 'sin nombre')}</b>`;
+    const motivo = (b) => b.para
+      ? `<span class="badge b-brand">🧾 Para ${b.folioV ? `la venta ${folio(b.folioV)}` : 'una venta a revendedor'}</span>${b.venta ? ` ${esc(b.venta.cliente || 'Sin nombre')}${b.venta.anulada ? ' · <b>venta cancelada</b>' : ''}` : ''}`
+      : '<span class="badge">🎒 Para inventario</span>';
+    const dias = l.reduce((m, b) => m.set(b.dia, [...(m.get(b.dia) || []), b]), new Map());
+    return `<div class="seg crib-seg" role="group" aria-label="Qué entregas ver">
+        <button type="button" class="on" data-alm="" aria-pressed="true">Todo <small>${fnum(pv + pi)} pz</small></button>
+        <button type="button" data-alm="venta" aria-pressed="false">Para ventas <small>${fnum(pv)}</small></button>
+        <button type="button" data-alm="inv" aria-pressed="false">Inventario <small>${fnum(pi)}</small></button></div>
+      <div class="crib-alm" tabindex="0" role="region" aria-label="Entregas del almacén">${[...dias].map(([dia, bs]) => `<div data-dia><h3>${esc(fechaDia(`${dia}T18:00:00Z`))}</h3>
+        ${bs.map((b) => `<div class="crib-e" data-tipo="${b.para ? 'venta' : 'inv'}">
+          <div class="crib-ep">${[...b.items].map(([t, n]) => `<span><b>${fnum(n)}</b> × ${esc(t)}</span>`).join('')}</div>
+          <small>${quien(b)} · ${hora(b.fecha)}</small>
+          <div class="crib-em">${motivo(b)}</div>${b.nota ? `<small>📝 ${esc(b.nota)}</small>` : ''}</div>`).join('')}</div>`).join('')}
+        <div class="empty hidden" data-nada>Nada de este tipo · ${per}</div></div>
+      <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás entró al inventario: si era para un cliente, solo se sabe si quien entregó lo anotó.</p>`;
+  }
 
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = esc(r.etiqueta.toLowerCase());
@@ -86,13 +127,12 @@
           ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
       ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
         ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}
-      ${sec('vendido', '☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
+      ${sec('almacen', '📦 Lo que me entregaron del almacén', `<span class="muted small">${per}</span>`, almacenHTML(d.almacen, per))}
+      ${sec('vendido','☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
         ? `<ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul>` : vacio(`Sin ventas · ${per}`))}
       ${sec('entregas', '🛵 Mis entregas', `<span class="muted small">${per}</span>`, `
         <div class="crib-3"><div><b>${fnum(env.length)}</b><small>locales</small></div><div><b>${fnum(paq.length)}</b><small>por paquetería</small></div><div><b>${fnum(mano)}</b><small>en mano</small></div></div>
-        ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}
-        <h3>Producto que me entregaron <small>lo último</small></h3>
-        ${d.dash.recargas.length ? `<ul class="crib-l">${d.dash.recargas.slice(0, 5).map((x) => `<li><span>${esc(x.detalle || x.sku)}<small>${fecha(x.fecha)}</small></span><b>${fnum(x.piezas)} pz</b></li>`).join('')}</ul>` : vacio('Todavía nada')}`)}
+        ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}`)}
       ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventas.length
         ? `<ul class="crib-l">${ventas.slice(0, 8).map((x) => `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}<small>${fecha(x.fecha)} · ${esc((x.items || []).map((i) => `${i.cantidad} × ${i.descripcion}`).join(', '))}</small><span class="crib-tags">${x.canal === 'revendedor' ? '<span class="badge b-brand">🏪 Revendedor</span>' : '<span class="badge">👤 Cliente</span>'} ${pagoBadges(x, true)}</span></span><b>${money0(x.total)}</b></li>`).join('')}</ul>
           ${ventas.length > 8 ? `<p class="crib-n">Aquí salen las últimas 8 de ${ventas.length}.</p>` : ''}` : vacio(`Sin ventas · ${per}`))}
@@ -117,6 +157,14 @@
         cuerpo.innerHTML = cuerpoHTML(d, r);
         animarNumeros(cuerpo);
         $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => $(`[data-sec="${b.dataset.kpi}"]`, cuerpo)?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'center' })));
+        $$('[data-alm]', cuerpo).forEach((b) => b.addEventListener('click', () => {
+          const t = b.dataset.alm, s = b.closest('[data-sec]');
+          $$('[data-alm]', s).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+          $$('[data-tipo]', s).forEach((x) => x.classList.toggle('hidden', !!t && x.dataset.tipo !== t));
+          $$('[data-dia]', s).forEach((x) => x.classList.toggle('hidden', !$('[data-tipo]:not(.hidden)', x)));
+          $('[data-nada]', s).classList.toggle('hidden', !!$('[data-tipo]:not(.hidden)', s));
+          FX.tap();
+        }));
         $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
         $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
       } catch (e) {

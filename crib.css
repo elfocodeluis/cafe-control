@@ -33,6 +33,15 @@
 .crib-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 6px; text-align: center; }
 .crib-3 b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
 .crib-3 small { font-size: 12.5px; color: var(--muted); }
+.crib-seg { display: flex; margin-bottom: 4px; }
+.crib-seg button { flex: 1; padding: 6px 8px; line-height: 1.25; white-space: nowrap; }
+.crib-seg small { display: block; font-weight: 500; font-variant-numeric: tabular-nums; opacity: .75; }
+.crib-alm { max-height: 460px; overflow-y: auto; }
+.crib-alm h3::first-letter { text-transform: uppercase; }
+.crib-e { padding: 10px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.crib-e > small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.crib-ep { display: flex; flex-wrap: wrap; gap: 2px 14px; font-variant-numeric: tabular-nums; }
+.crib-em { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
 /* 7 tarjetas: la primera ocupa dos lugares para que no quede un hueco */
 .crib-k .kpi:first-child { grid-column: span 2; }
 @media (max-width: 900px) { .crib-g { columns: 1; } }
