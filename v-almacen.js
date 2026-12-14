@@ -137,7 +137,7 @@ VIEWS['almacen'] = async (v) => {
           <small>Opcional, salvo a consignación. Queda anotado en el movimiento.</small></div>` : ''}
         <div class="row">
           <label class="field"><span>${unidad}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal" class="input-big"></label>
-          ${adm ? `<label class="field"><span>Costo total (MXN)</span><input name="t" type="number" step="any" min="0" required inputmode="decimal" class="input-big"><small>Costo actual: ${costoTxt(p)}</small></label>` : ''}
+          ${adm ? `<label class="field"><span>Costo total (MXN)</span><input name="t" type="number" step="any" min="0" required inputmode="decimal" class="input-big"><small id="fcosto">Costo actual: ${costoTxt(p)}</small></label>` : ''}
         </div>
         ${adm ? `<div class="field"><span>¿Cómo se paga?</span>
           <div class="tiles tiles-2" id="fpago">
@@ -159,7 +159,18 @@ VIEWS['almacen'] = async (v) => {
         $('#fprov', dlg).innerHTML = provs.map((n) => `<button type="button" class="chip${!otro && n.toUpperCase() === sel ? ' on' : ''}" data-prov="${esc(n)}">${esc(n)}</button>`).join('')
           + `<button type="button" class="chip${otro ? ' on' : ''}" data-otro>＋ Otro</button>`;
         f.pv.hidden = !otro;
+        ponPrecio();
       };
+      // proveedor con precio fijo: el costo total se calcula con ese precio; con los demás, con el costo actual
+      let fijo = null;
+      const calcula = () => { if (!tocado) f.t.value = f.c.value ? Math.round(f.c.value * (fijo ?? p.costo_unidad) * 100) / 100 : ''; };
+      const ponPrecio = () => {
+        const n = PROVEEDOR_PRECIO[f.pv.value.trim().toUpperCase()] ?? null;
+        if (n === fijo) return;
+        fijo = n; tocado = false; calcula();
+        $('#fcosto', dlg).textContent = fijo == null ? `Costo actual: ${costoTxt(p)}` : `Precio de ${f.pv.value.trim()}: ${money(fijo)} / ${p.modo === 'piezas' ? 'pieza' : p.unidad_compra}`;
+      };
+      f.pv.addEventListener('input', ponPrecio);
       $('#fprov', dlg).addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         if ('otro' in b.dataset) { otro = !otro; f.pv.value = ''; } else { f.pv.value = !otro && f.pv.value === b.dataset.prov ? '' : b.dataset.prov; otro = false; }
@@ -168,7 +179,7 @@ VIEWS['almacen'] = async (v) => {
       pintaProv();
       proveedoresConocidos().then((l) => { if (f.isConnected) { provs = l; pintaProv(); } });
       f.t.addEventListener('input', () => (tocado = true));
-      f.c.addEventListener('input', () => { if (!tocado) f.t.value = f.c.value ? Math.round(f.c.value * p.costo_unidad * 100) / 100 : ''; });
+      f.c.addEventListener('input', calcula);
       $$('#fpago .tile', dlg).forEach((x) => x.addEventListener('click', () => { pago = x.dataset.p; $$('#fpago .tile', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     }
     f.addEventListener('submit', async (e) => {
@@ -492,6 +503,7 @@ VIEWS['vendedores'] = async (v, q) => {
 
 /* ---------- proveedores para la entrada de mercancía ---------- */
 const PROVEEDORES_BASE = ['Chinese'];   // salen siempre, aunque todavía no tengan compras
+const PROVEEDOR_PRECIO = { CHINESE: 600 };   // precio fijo por unidad de compra (pieza, kilo…), en cualquier producto
 // los de base + todos a los que se les ha comprado a deuda, sin repetir (McLovin no: lo suyo es la renta)
 async function proveedoresConocidos() {
   const hoy = new Date().toLocaleDateString('en-CA');
