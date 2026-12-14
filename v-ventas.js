@@ -185,11 +185,16 @@ VIEWS['ventas'] = async (v, q) => {
         <details class="ajuste"><summary>Agregar nota</summary><input id="nota" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></details>
       </div></div>
       <div class="cobrar">
-        <div class="cob-izq"><div class="cob-lineas" id="vlineas"></div><div class="muted small">Total a cobrar</div><div class="big" id="vtotal">$0</div><div class="small muted" id="vdesg"></div></div>
+        <div class="cob-izq" id="cobizq" role="button" tabindex="0" aria-label="Ver u ocultar el detalle del cobro"><div class="cob-lineas" id="vlineas"></div><div class="muted small cob-tit">Total a cobrar</div><div class="big" id="vtotal">$0</div><div class="small muted" id="vdesg"></div></div>
         <button class="btn btn-primary btn-lg" id="vguardar" type="button">Cobrar</button>
       </div>`;
 
     keep.forEach(([id, val]) => { const el = $('#' + id, box); if (el && val) el.value = val; });
+    // Celular (vender.css): la barra de cobro es una píldora; tocar el total abre o cierra el detalle
+    const cobIzq = $('#cobizq', box);
+    const abrirCob = (e) => { if (e.target.closest('[data-quitar]')) return; cobIzq.closest('.cobrar').classList.toggle('abierta'); FX.tap(); };
+    cobIzq.addEventListener('click', abrirCob);
+    cobIzq.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirCob(e); } });
     if (borrCampos) {
       Object.entries(borrCampos).forEach(([id, val]) => { const el = $('#' + id, box); if (el && val) el.value = val; });
       borrCampos = null;
@@ -627,6 +632,7 @@ VIEWS['ventas'] = async (v, q) => {
     const el = $('#vtotal', v);
     if (!el) return;
     el.textContent = money0(t);
+    el.closest('.cobrar')?.classList.toggle('vacia', !cart.length);   // celular: sin productos no estorba
     el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
     const com = cart.length ? +perfil.comision_venta : 0;
     const paq = costoPaq();
