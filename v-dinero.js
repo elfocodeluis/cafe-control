@@ -123,9 +123,10 @@ VIEWS['caja'] = async (v, q) => {
       <div class="cj-tit"><h1>Caja y pagos</h1><p>Lo que se debe, lo que sale y quién firma. El dinero está en la <a href="#/boveda">🔒 Bóveda</a>.</p></div>
       <div class="cj-acc">
         <button type="button" class="cj-a" data-op="deposito" style="--c:#3fe4ff"><span>🏧</span><b>Depósito</b><small>efectivo de un vendedor al banco</small></button>
-        <button type="button" class="cj-a" data-op="retiro_admin" style="--c:#8f6bff"><span>🏦</span><b>Préstamo personal</b><small>sale del banco y se devuelve</small></button>
+        <button type="button" class="cj-a" data-op="retiro_admin" style="--c:#8f6bff"><span>🏦</span><b>Préstamo personal</b><small>del banco o del efectivo, y se devuelve</small></button>
         <button type="button" class="cj-a cj-a-main" data-op="gasto" style="--c:#ff3fd8"><span>🧾</span><b>Registrar gasto</b><small>Gas · Taxi/Uber · Propinas · Mercado Libre · Recarga · Insumos</small></button>
       </div></section>
+    <div id="cj-luis"></div>
     <div id="cj-firmas"></div>
     <div id="cj"></div>
 `;
@@ -353,6 +354,7 @@ VIEWS['caja'] = async (v, q) => {
     CajaSalidas.tablero($('#cj-tablero', box), { gp, alCambiar: load, abrirGasto: (k) => abrirGasto(k),
       alPagar: (id, o) => formPagarPendientes(id, o, gpCache[id], +(vs.find((x) => x.vendedor_id === id)?.comision_pendiente || 0)) });
     CajaSalidas.firmas($('#cj-firmas', v), load);
+    colaLuis($('#cj-luis', v));
     if (q.ir) {
       const ir = q.ir; q.ir = '';
       if (ir === 'deudas') setTimeout(irDeudas, 50);
@@ -375,6 +377,35 @@ VIEWS['caja'] = async (v, q) => {
   };
   // Cuadrar banco (la misma ventana que usa la Bóveda)
   function formCuadre() { return formCuadreBanco(+d.banco, { alListo: () => { load(); recargarHist(); }, abrirOp: (op) => formDinero(op) }); }
+  // Lo que la base mandó a Luis para aprobar (gastos_por_aprobar): hoy, préstamos que pasan del tope. Esta lista se
+  // perdió al rehacer Caja el 10 dic y la campanita avisaba «1 gasto por aprobar» sin dónde aprobarlo (Luis, 14 dic).
+  async function colaLuis(box) {
+    if (!box) return;
+    let L;
+    try { L = await API.rpc('gastos_por_aprobar_lista'); } catch { box.innerHTML = ''; return; }
+    if (!L?.length) { box.innerHTML = ''; return; }
+    const ico = (g) => g.boton === 'prestamo' ? '🏦' : '🧾';
+    box.innerHTML = `<section class="cs-firmas" aria-label="Esperan la aprobación de Luis">
+      <div class="cs-firmas-h"><h2>⏳ Esperan a Luis</h2><span>${ME?.dueno ? `<b>${L.length}</b> ${L.length === 1 ? 'espera' : 'esperan'} tu aprobación` : 'Luis los aprueba o rechaza'}</span></div>
+      <div class="cs-firmas-l">${L.map((g) => `<article class="cs-fc" data-g="${g.id}">
+        <div class="cs-fc-i"><span class="cs-fc-e">${ico(g)}</span><div><b>${esc(g.concepto || '')} · ${money0(g.monto)}</b>
+          <small>Pidió ${esc(g.solicitante)} · ${fecha(g.creado)} · ${g.cuenta === 'banco' ? 'sale del banco' : 'sale del efectivo'}</small>
+          ${g.motivo_cola ? `<span class="cs-fc-r">⚠ ${esc(g.motivo_cola)}</span>` : ''}</div></div>
+        <div class="cs-fc-a">${ME?.dueno ? `<button type="button" class="btn btn-sm btn-primary" data-gok>✓ Aprobar</button><button type="button" class="btn btn-sm btn-ghost cs-no" data-gno>✕ Rechazar</button>` : ''}</div></article>`).join('')}</div></section>`;
+    L.forEach((g) => {
+      const card = $(`[data-g="${g.id}"]`, box);
+      $('[data-gok]', card)?.addEventListener('click', (e) => run(e.currentTarget, async () => {
+        if (!confirm(`¿Apruebas ${g.concepto} por ${money0(g.monto)}? ${g.cuenta === 'banco' ? 'Sale del banco' : 'Se registra'} ahora.`)) return;
+        await API.rpc('aprobar_gasto', { p_id: g.id }); toast(`Aprobado: ${g.concepto} · ${money0(g.monto)}`); load();
+      }));
+      $('[data-gno]', card)?.addEventListener('click', async () => {
+        const m = await pedirTexto('✕ Rechazar', `${g.concepto} · ${money0(g.monto)}\nNo se mueve nada. ${g.solicitante} verá el motivo.`, 'Motivo', 'Rechazar');
+        if (!m) return;
+        try { await API.rpc('rechazar_gasto', { p_id: g.id, p_motivo: m }); toast('Rechazado: no se movió nada'); load(); } catch (e) { toast(e.message, true); }
+      });
+    });
+  }
+
   // Préstamo personal (Café Seguro): sale del banco y queda como deuda del administrador hasta que lo devuelve.
   // Si no es el dueño y con este préstamo debería más del tope, la base lo manda a Luis para aprobar.
   function formRetiro() {
@@ -383,34 +414,55 @@ VIEWS['caja'] = async (v, q) => {
     if (!lista.length) return toast('Solo un administrador puede pedir un préstamo', true);
     let quien = lista.some((a) => a.id === ME.id) ? ME.id : lista[0].id;
     const debeDe = (id) => +(admins.find((a) => a.id === id)?.prestamo_pendiente || 0);
-    modal(`<h2>🏦 Préstamo personal</h2><div class="muted">Sale del banco y queda como deuda hasta que se devuelve.</div>
+    // 14 dic (Luis): puede salir del banco o del efectivo que trae quien lo toma (prestamo_efectivo)
+    const traeDe = (id) => +((d?.vendedores || []).find((x) => x.vendedor_id === id)?.en_poder || 0);
+    let origen = 'banco';
+    modal(`<h2>🏦 Préstamo personal</h2><div class="muted">Sale del banco o del efectivo que trae, y queda como deuda hasta que se devuelve.</div>
       <form id="fret">
         ${lista.length > 1 ? `<div class="field"><span>¿Quién lo toma?</span><div class="pick-row" id="rq">${lista.map((a) => `<button type="button" class="pick ${a.id === quien ? 'on' : ''}" data-q="${a.id}"><span class="mini-ava">${avatar(a)}</span>${esc(a.nombre)}<small>${+a.prestamo_pendiente ? `debe ${money0(a.prestamo_pendiente)}` : 'no debe'}</small></button>`).join('')}</div></div>` : ''}
+        <div class="field"><span>¿De dónde sale?</span><div class="pick-row" id="rorg">
+          <button type="button" class="pick on" data-o="banco"><span class="mini-ava">🏦</span>Del banco<small id="rob"></small></button>
+          <button type="button" class="pick" data-o="caja"><span class="mini-ava">💵</span>De su efectivo<small id="roc"></small></button></div></div>
         <div class="row"><label class="field"><span>¿Cuánto?</span><input name="m" type="number" min="1" step="any" inputmode="decimal" required placeholder="Ej. 1500"></label>
           <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="c" maxlength="200" placeholder="Ej. lo devuelvo el viernes"></label></div>
         <div class="pp-aviso" id="rtope" hidden></div>
         <div class="small" id="rwarn" style="color:var(--warn)" hidden></div>
-        <div class="small muted">En el banco hay ${money0(d.banco)} según la app.</div>
+        <div class="small muted" id="rinfo"></div>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary" id="rgo">Registrar préstamo</button></div>
       </form>`);
     const f = $('#fret', dlg);
     const pasa = () => !ME?.dueno && debeDe(quien) + (+f.m.value || 0) > TOPE_PRESTAMO + 0.005;
     const pinta = () => {
-      const m = +f.m.value || 0, debe = debeDe(quien);
+      const m = +f.m.value || 0, debe = debeDe(quien), trae = traeDe(quien), ef = origen === 'caja';
+      const nom = admins.find((a) => a.id === quien)?.nombre || '';
+      $('#rob', f).textContent = `hay ${money0(d.banco)}`;
+      $('#roc', f).textContent = `trae ${money0(trae)}`;
       const t = $('#rtope', f);
       t.hidden = !!ME?.dueno;
       if (!ME?.dueno) t.innerHTML = pasa()
-        ? `⏳ Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Se le manda a Luis para aprobar; el dinero no se mueve hasta entonces.`
+        ? (ef ? `Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Del efectivo no se puede pasar del tope: elige <b>Del banco</b> y se le manda a Luis para aprobar.`
+              : `⏳ Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Se le manda a Luis para aprobar; el dinero no se mueve hasta entonces.`)
         : `Debes ${money0(debe)}. Puedes tomar hasta <b>${money0(Math.max(0, TOPE_PRESTAMO - debe))}</b> sin aprobación.`;
-      const w = $('#rwarn', f); w.hidden = !(m > 0 && m > +d.banco); w.textContent = `Ojo: es más de lo que hay en el banco según la app (${money0(d.banco)}).`;
-      $('#rgo', f).textContent = !m ? 'Registrar préstamo' : pasa() ? `Pedir ${money0(m)} a Luis` : `Tomar ${money0(m)}`;
+      const w = $('#rwarn', f);
+      w.hidden = !(m > 0 && m > (ef ? trae : +d.banco));
+      w.textContent = ef ? `${nom} solo trae ${money0(trae)} en efectivo.` : `Ojo: es más de lo que hay en el banco según la app (${money0(d.banco)}).`;
+      $('#rinfo', f).textContent = ef
+        ? `Se le descuenta del efectivo que trae ${nom}. El banco no se mueve.`
+        : `En el banco hay ${money0(d.banco)} según la app.`;
+      const b = $('#rgo', f);
+      b.disabled = ef && (m > trae + 0.005 || pasa());
+      b.textContent = !m ? 'Registrar préstamo' : pasa() && !ef ? `Pedir ${money0(m)} a Luis` : `Tomar ${money0(m)}${ef ? ' de su efectivo' : ''}`;
     };
+    $$('#rorg .pick', f).forEach((b) => b.addEventListener('click', () => { origen = b.dataset.o; $$('#rorg .pick', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
     $$('#rq .pick', f).forEach((b) => b.addEventListener('click', () => { quien = b.dataset.q; $$('#rq .pick', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
     f.m.addEventListener('input', pinta); pinta(); f.m.focus();
     f.addEventListener('submit', (e) => { e.preventDefault(); run($('#rgo', f), async () => {
-      const r = await API.rpc('retiro_admin', { p_monto: +f.m.value, p_motivo: 'prestamo', p_concepto: f.c.value || null, p_admin: quien });
+      const ef = origen === 'caja';
+      const r = ef
+        ? await API.rpc('prestamo_efectivo', { p_monto: +f.m.value, p_concepto: f.c.value || null, p_admin: quien })
+        : await API.rpc('retiro_admin', { p_monto: +f.m.value, p_motivo: 'prestamo', p_concepto: f.c.value || null, p_admin: quien });
       dlg.close();
-      toast(r?.pendiente ? `⏳ Enviado a Luis para aprobar: préstamo de ${money0(+f.m.value)}. El dinero no se mueve hasta que lo apruebe.` : `Registrado: préstamo de ${money0(+f.m.value)} · ${admins.find((a) => a.id === quien).nombre}`);
+      toast(r?.pendiente ? `⏳ Enviado a Luis para aprobar: préstamo de ${money0(+f.m.value)}. El dinero no se mueve hasta que lo apruebe.` : `Registrado: préstamo de ${money0(+f.m.value)} · ${admins.find((a) => a.id === quien).nombre}${ef ? ' · de su efectivo' : ' · del banco'}`);
       load(); recargarHist();
     }); });
   }
