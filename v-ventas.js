@@ -447,14 +447,25 @@ VIEWS['ventas'] = async (v, q) => {
     pintarNueva();
     const desde = $('#bot-ped', v)?.getBoundingClientRect();
     let faltan = 0;
+    auto3x2 = false;
     for (const it of p.items || []) {
       const o = catalogo.find((x) => x.producto === it.producto && x.presentacion === it.presentacion && x.piezas === (+it.piezas || 1));
       if (!o) { faltan++; continue; }
+      // paquete que el vendedor no trae → bolsas de 14 g al precio del paquete: 3×2 = 3 bolsas con promo,
+      // Pack 28 g = la opción «Pack 28 g» de 2 bolsas de la 14 g (si Luis la tiene encendida)
+      if (o.paquete && invDe(o.presentacion_id) - usadas(o.presentacion_id) < +it.cantidad) {
+        const suelta = (f) => catalogo.find((x) => x.producto === o.producto && !x.paquete && x.presentacion === '14 g' && f(x));
+        const s3 = /^3×2/.test(o.presentacion) && suelta((x) => x.piezas === 1 && x.promo_3x2);
+        const s2 = !s3 && suelta((x) => x.piezas > 1 && x.opcion === o.presentacion);
+        if (s3) { for (let k = 0; k < +it.cantidad; k++) agregar(s3.opcion_id, true, null, desde); continue; }
+        if (s2) { for (let k = 0; k < +it.cantidad; k++) agregar(s2.opcion_id, false, null, desde); continue; }
+      }
       // el bot cobró 3×2 si el subtotal salió menor que precio × cantidad: cada 3 piezas van como una línea 3×2
       const tres = +it.subtotal < +it.precio_unit * +it.cantidad - 0.005 ? Math.floor(+it.cantidad / 3) : 0;
       for (let k = 0; k < tres; k++) agregar(o.opcion_id, true, null, desde);
       for (let k = 0; k < +it.cantidad - tres * 3; k++) agregar(o.opcion_id, false, null, desde);
     }
+    auto3x2 = true;
     pintarPedBot();
     if (faltan) toast(`${faltan} producto(s) del pedido no están en tu catálogo: agrégalos a mano`, true);
     else if (Math.abs(total() - +p.total) > 0.5) toast(`Revisa: la venta suma ${money0(total())} y el bot cobró ${money0(p.total)}`, true);
@@ -541,12 +552,10 @@ VIEWS['ventas'] = async (v, q) => {
   function tileHTML(i) {
     const ops = opsDe(i.presentacion_id);
     const def = ops.find((o) => o.piezas === 1) || ops[0];
-    const tiene3x2 = def.promo_3x2 && def.piezas === 1;
     const otras = ops.filter((o) => o !== def);
     const q = quedan(i.presentacion_id);
     const chips = [
       ...otras.map((o) => `<button type="button" class="stk-c" data-op="${o.opcion_id}" title="Se lleva ${o.piezas} piezas"><b>${esc(nomOp(o))}</b><span>${o.piezas} pz · ${money0(o.precio)}</span></button>`),
-      tiene3x2 ? `<button type="button" class="stk-c promo" data-op="${def.opcion_id}" data-promo="1" ${promoHoy ? '' : 'data-off="1" disabled'} title="${promoHoy ? 'Se lleva 3 piezas y paga 2' : 'La promoción 3×2 solo aplica viernes, sábado y domingo'}"><b>3×2</b><span>${promoHoy ? `3 pz · ${money0(def.precio * 2)}` : 'vie–dom'}</span></button>` : '',
     ].join('');
     const tam = def.piezas > 1 ? nomOp(def) : i.presentacion === 'Pieza' ? '1 pieza' : i.presentacion;
     return `<div class="stk-w">
@@ -569,7 +578,8 @@ VIEWS['ventas'] = async (v, q) => {
   function stockTiles() {
     const items = inv.filter((i) => i.piezas > 0 && opsDe(i.presentacion_id).length);
     const tiene = new Set(items.map((i) => i.presentacion_id));
-    const faltan = !admin ? [] : [...new Map(catalogo.filter((o) => !tiene.has(o.presentacion_id))
+    // los paquetes (Pack 28 g, 3×2 de 14 g) ya no se le dan a los vendedores: se venden con bolsas de 14 g (Vicente, 14 dic)
+    const faltan = !admin ? [] : [...new Map(catalogo.filter((o) => !tiene.has(o.presentacion_id) && !o.paquete)
       .map((o) => [o.presentacion_id, { presentacion_id: o.presentacion_id, sku: o.sku, producto: o.producto, categoria: o.categoria, presentacion: o.presentacion, falta: true }])).values()];
     if (!items.length && !faltan.length) return '';
     const cats = [];
@@ -657,12 +667,23 @@ VIEWS['ventas'] = async (v, q) => {
       const c = $('#cesta-ico', v); c?.classList.remove('trago'); void c?.offsetWidth; c?.classList.add('trago');
     };
   }
+  let auto3x2 = true;   // apagado mientras se llena un pedido del bot (respeta lo que el bot cobró)
   function agregar(opId, promo, tile, desde) {
     const o = opDe(opId);
     const nuevo = necesita(o, promo);
     if (usadas(o.presentacion_id) + nuevo > invDe(o.presentacion_id)) { FX.error(); tile?.classList.add('niega'); setTimeout(() => tile?.classList.remove('niega'), 400); return toast(`No hay más piezas de ${o.descripcion}`, true); }
     const l = cart.find((x) => x.opcion_id === opId && x.promo === promo);
     if (l) l.cantidad++; else cart.push({ opcion_id: opId, promo, cantidad: 1 });
+    // 3×2 sin botón (Vicente, 14 dic): de viernes a domingo, cada 3 bolsas de 14 g del mismo café se cobran como 2
+    if (!promo && auto3x2 && promoHoy && o.promo_3x2 && o.piezas === 1) {
+      const s1 = cart.find((x) => x.opcion_id === opId && !x.promo);
+      if (s1 && s1.cantidad >= 3) {
+        s1.cantidad -= 3; if (!s1.cantidad) cart.splice(cart.indexOf(s1), 1);
+        const p3 = cart.find((x) => x.opcion_id === opId && x.promo);
+        if (p3) p3.cantidad++; else cart.push({ opcion_id: opId, promo: true, cantidad: 1 });
+        toast(`3×2: 3 bolsas de ${o.descripcion} por ${money0(o.precio * 2)}`);
+      }
+    }
     FX.add();
     if (tile) {
       const n = $('[data-n]', tile); n?.classList.remove('bump'); void n?.offsetWidth; n?.classList.add('bump');
