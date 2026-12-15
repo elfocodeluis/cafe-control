@@ -199,7 +199,7 @@
           <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que te deben a ti.</p></details>` : ''}`)}
       ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
         ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
-        ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae)}
+        ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae, '<button type="button" class="btn btn-sm" data-efec>📜 Desglose</button>')}
         ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
           ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
       ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
@@ -248,6 +248,7 @@
         }));
         $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
         $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
+        $('[data-efec]', cuerpo)?.addEventListener('click', () => HistorialEfectivo.abrir(d.yo.usuario, d.yo.nombre, d.yo.en_poder));
       } catch (e) {
         if (yo === n) cuerpo.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`;
       } finally { if (yo === n) raiz.removeAttribute('aria-busy'); }
