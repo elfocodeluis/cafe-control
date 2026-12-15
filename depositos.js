@@ -87,7 +87,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   const efe = ME?.dueno ? (await API.rpc('depositos_efectivo_sugerencias').catch(() => null)) || { sugerencias: {}, personas: [] } : { sugerencias: {}, personas: [] };
   const telA = (t) => { const n = String(t || '').replace(/\D/g, '').slice(-10); return n.length === 10 ? `<a href="tel:${n}">📞 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}</a>` : ''; };
   const lec = lectores.filter((l) => l.activo).pop();
-  box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
+  box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="lector-seg"></div><div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
       <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
     <div class="inline"><button type="button" class="btn btn-sm" id="dp-auto" ${lista.length ? '' : 'hidden'} title="Liga solo los que tienen una única venta con el monto exacto y el mismo nombre">🔗 Emparejar solos</button>
       <button type="button" class="btn btn-sm btn-primary" id="dp-nuevo">+ Anotar depósito</button></div></div>
@@ -123,11 +123,14 @@ async function pintarDepositos(box, alCambiar = () => {}) {
 
   $('#dp-nuevo', box).onclick = () => formDeposito(refrescar);
   pintarAvisosDeposito($('#avisos-dep', box), refrescar);
+  if (window.LectorSeguro) LectorSeguro.pintar($('#lector-seg', box), refrescar);   // retenidos, reconexión y cuadre (solo Luis)
   if (window.pintarVigia) window.pintarVigia($('#vigia-dep', box));   // Café Seguro: lo que no cuadra
   $('#dp-llave', box).onclick = async () => {
-    if (!(await confirmar('🔑 Llave del lector', 'Se crea una llave para la extensión de Chrome que lee Mercado Pago. Solo sirve para anotar depósitos recibidos de ahora en adelante.\nSe muestra una sola vez: pégala en la extensión.', 'Crear llave'))) return;
+    if (!(await confirmar('🔑 Llave del lector', 'Se crea una llave nueva para la extensión de Chrome que lee Mercado Pago y las anteriores dejan de servir.\nSe muestra una sola vez: pégala en la extensión del perfil de Mercado Pago.', 'Crear llave'))) return;
     try {
-      const r = await API.rpc('lector_banco_crear', { p_nombre: 'Chrome' });
+      // con el lector blindado (migración 20261215_0200) la llave nueva apaga las anteriores; sin ella, la forma de antes
+      const r = ME?.dueno ? await API.rpc('lector_banco_rotar', { p_nombre: 'Chrome · perfil Mercado Pago' }).catch((e) => /lector_banco_rotar|function/i.test(e.message) ? API.rpc('lector_banco_crear', { p_nombre: 'Chrome' }) : Promise.reject(e))
+        : await API.rpc('lector_banco_crear', { p_nombre: 'Chrome' });
       modal(`<h2>🔑 Llave del lector</h2><p class="muted">Cópiala y pégala en la extensión (ícono ☕ › Llave del lector). No se vuelve a mostrar ni se guarda en ningún otro lado.</p>
         <input id="llv" readonly value="${esc(r.llave)}" style="width:100%;font-family:ui-monospace,monospace;font-size:12px">
         <div class="modal-actions"><button class="btn btn-primary" id="llc">Copiar</button><button class="btn" data-close>Listo</button></div>`);
