@@ -6,7 +6,7 @@
 // No toca app.js: se monta sola cuando aparece el encabezado (renderShell).
 window.Campanita = (() => {
   const CADA = 60000;
-  let avisos = [], total = 0, abierta = false, timer = null, rojosVistos = null, cargando = false, sinFuncion = false;
+  let todos = [], avisos = [], total = 0, abierta = false, timer = null, rojosVistos = null, cargando = false, sinFuncion = false;
 
   const css = `
   .campa-btn { position: relative; }
@@ -30,6 +30,8 @@ window.Campanita = (() => {
   .campa-item .campa-t span { display: block; margin-top: 2px; }
   .campa-item .campa-que { color: inherit; opacity: .85; font-size: 13px; margin-top: 6px; }
   .campa-item .btn { flex: none; align-self: flex-start; }
+  .campa-bs { flex: none; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .campa-desc { opacity: .6; } .campa-vd { margin: 14px 0 4px; }
   .campa-det { margin: 8px 0 0; padding: 0 0 0 16px; font-size: 13px; line-height: 1.5; }
   .campa-det li { overflow-wrap: anywhere; }
   .campa-h { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px 8px; }
@@ -60,6 +62,23 @@ window.Campanita = (() => {
   @media (prefers-reduced-motion: reduce) { .campa-home.hay, .campa-home.hay .campa-home-i { animation: none; } }`;
   const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛', aviso_dep: '🏧' };
   const icono = (a) => ICONO[a.clave] || (String(a.clave).startsWith('tope:') ? '💵' : '🔔');
+
+  // «Descartar» (Vicente, 15 dic): esconde un aviso en este dispositivo. La huella lleva el número y el detalle: si el
+  // aviso cambia (otro depósito, otro pedido, más piezas) vuelve a salir. No toca la base; «Ver descartados» lo regresa.
+  const llave = () => `campa-descartados:${ME?.usuario || ME?.id || ''}`;
+  const huella = (a) => `${a.n}|${a.detalle || ''}`;
+  const leerDesc = () => { try { return JSON.parse(localStorage.getItem(llave())) || {}; } catch { return {}; } };
+  const guardarDesc = (d) => { try { localStorage.setItem(llave(), JSON.stringify(d)); } catch { /* sin espacio */ } };
+  const descartado = (a, d = leerDesc()) => d[a.clave] === huella(a);
+  const cuenta = (a) => Number(a.n) || 1;
+  function filtrar(base) {
+    const d = leerDesc(), vivos = {};
+    for (const a of todos) if (d[a.clave] === huella(a)) vivos[a.clave] = d[a.clave];
+    if (Object.keys(vivos).length !== Object.keys(d).length) guardarDesc(vivos);   // los que cambiaron o se resolvieron, fuera
+    avisos = todos.filter((a) => !vivos[a.clave]);
+    total = Math.max(0, base - todos.filter((a) => vivos[a.clave]).reduce((s, a) => s + cuenta(a), 0));
+  }
+  let totalBase = 0;
 
   function estilo() {
     if (document.getElementById('campa-css')) return;
@@ -127,7 +146,8 @@ window.Campanita = (() => {
   function pintarPanel() {
     const p = pop(); if (p.hidden) return;
     if (sinFuncion) { p.innerHTML = '<div class="campa-v"><b>🔔</b>La campanita todavía no está en la base.</div>'; return; }
-    if (!avisos.length) { p.innerHTML = '<div class="campa-h"><b>Avisos</b></div><div class="campa-v"><b>✓</b>Todo al día. No hay nada pendiente.</div>'; return; }
+    if (!avisos.length) { p.innerHTML = '<div class="campa-h"><b>Avisos</b></div><div class="campa-v"><b>✓</b>Todo al día. No hay nada pendiente.</div>'
+      + (todos.length ? `<button type="button" class="campa-todos" data-todos>Ver descartados (${todos.length}) ›</button>` : ''); return; }
     let g = null, h = `<div class="campa-h"><b>Avisos</b><small>${total} pendiente${total === 1 ? '' : 's'}</small></div>`;
     for (const a of avisos) {
       if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
@@ -159,16 +179,44 @@ window.Campanita = (() => {
     cerrar();
     // el detalle completo, renglón por renglón (migración 20261213_2350); sin la función, solo el resumen
     const det = (ME?.rol === 'admin' ? await API.rpc('campanita_detalle').catch(() => null) : null) || {};
-    let g = null, h = `<div class="campa-lista"><h2>🔔 Avisos</h2><p>${total} pendiente${total === 1 ? '' : 's'}. Cada uno se quita solo cuando se resuelve.</p>`;
-    for (const a of avisos) {
-      if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
-      h += `<div class="campa-item"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
+    let verDesc = false;
+    const item = (a, desc) => `<div class="campa-item${desc ? ' campa-desc' : ''}"><span class="campa-p campa-${esc(a.nivel)}">${icono(a)}</span>
         <span class="campa-t"><b>${esc(a.titulo)}</b>${a.detalle ? `<span>${esc(a.detalle)}</span>` : ''}${que(a) ? `<span class="campa-que">${esc(que(a))}</span>` : ''}${(det[a.clave] || []).length ? `<ul class="campa-det">${det[a.clave].map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</span>
-        <button type="button" class="btn small" data-ir="${esc(a.ir || '#/')}">Ir ›</button></div>`;
-    }
-    const d = modal(h + '</div>', true);
+        <span class="campa-bs"><button type="button" class="btn btn-sm" data-ir="${esc(a.ir || '#/')}">Ir ›</button>
+        ${desc ? `<button type="button" class="btn btn-sm btn-ghost" data-volver="${esc(a.clave)}" title="Que vuelva a salir en la campanita">Mostrar</button>`
+          : `<button type="button" class="btn btn-sm btn-ghost" data-desc="${esc(a.clave)}" title="Esconderlo en este dispositivo; si cambia, vuelve a salir">Descartar</button>`}</span></div>`;
+    const html = () => {
+      const fuera = todos.filter((a) => !avisos.includes(a));
+      let g = null, h = `<h2>🔔 Avisos</h2><p>${total} pendiente${total === 1 ? '' : 's'}. Cada uno se quita solo cuando se resuelve; «Descartar» lo esconde aquí hasta que cambie.</p>`;
+      for (const a of avisos) {
+        if (a.grupo !== g) { g = a.grupo; h += `<div class="campa-g">${esc(g)}</div>`; }
+        h += item(a, false);
+      }
+      if (!avisos.length) h += '<div class="campa-v"><b>✓</b>No hay nada pendiente a la vista.</div>';
+      if (fuera.length) {
+        h += `<button type="button" class="btn btn-sm btn-ghost campa-vd" data-verdesc>${verDesc ? 'Esconder' : 'Ver'} descartados (${fuera.length})</button>`;
+        if (verDesc) h += `<div class="campa-g">Descartados</div>` + fuera.map((a) => item(a, true)).join('');
+      }
+      return h;
+    };
+    const d = modal('<div class="campa-lista" data-campa-lista></div>', true);
+    const caja = d.querySelector('[data-campa-lista]');
+    const pintar = () => { const y = caja.parentElement?.scrollTop; caja.innerHTML = html(); if (caja.parentElement && y != null) caja.parentElement.scrollTop = y; };
+    pintar();
     const cuerpo = d.querySelector('.modal-body'); if (cuerpo) atraparRueda(cuerpo);
-    d.querySelectorAll('[data-ir]').forEach((b) => b.addEventListener('click', () => { d.close(); if (location.hash !== b.dataset.ir) location.hash = b.dataset.ir; }));
+    caja.addEventListener('click', (e) => {
+      const ir = e.target.closest('[data-ir]');
+      if (ir) { d.close(); if (location.hash !== ir.dataset.ir) location.hash = ir.dataset.ir; return; }
+      const des = e.target.closest('[data-desc]'), vol = e.target.closest('[data-volver]');
+      if (des || vol) {
+        const desc = leerDesc(), a = todos.find((x) => x.clave === (des || vol).dataset[des ? 'desc' : 'volver']);
+        if (!a) return;
+        if (des) desc[a.clave] = huella(a); else delete desc[a.clave];
+        guardarDesc(desc); filtrar(totalBase); pintar(); pintarBotones(); pintarPanel(); pintarHome();
+        return;
+      }
+      if (e.target.closest('[data-verdesc]')) { verDesc = !verDesc; pintar(); }
+    });
   }
 
   function colocar(btn) {
@@ -189,22 +237,23 @@ window.Campanita = (() => {
     cargando = true;
     try {
       const r = await API.rpc('campanita');
-      avisos = Array.isArray(r?.avisos) ? r.avisos : []; total = Number(r?.total) || 0; sinFuncion = false;
+      todos = Array.isArray(r?.avisos) ? r.avisos : []; totalBase = Number(r?.total) || 0; sinFuncion = false;
       // Avisos de «ya deposité mi efectivo» que esperan a Luis (15 dic): sin esto no los veía en ningún lado
       if (ME.dueno) {
         const av = (await API.rpc('avisos_deposito_lista').catch(() => null)) || [];
         if (av.length) {
-          avisos.unshift({ clave: 'aviso_dep', grupo: 'Cobros y pagos', nivel: 'rojo', n: av.length, ir: '#/ventas',
+          todos.unshift({ clave: 'aviso_dep', grupo: 'Cobros y pagos', nivel: 'rojo', n: av.length, ir: '#/ventas',
             titulo: av.length === 1 ? '1 aviso de depósito de efectivo' : `${av.length} avisos de depósito de efectivo`,
             detalle: av.map((x) => `${x.vendedor} depositó ${money0(x.monto)}`).join(' · ').slice(0, 160) });
-          total += av.length;
+          totalBase += av.length;
         }
       }
+      filtrar(totalBase);
       const rojos = new Set(avisos.filter((a) => a.nivel === 'rojo').map((a) => a.clave + '|' + a.n));
       if (rojosVistos && [...rojos].some((k) => !rojosVistos.has(k))) { try { FX.add(); } catch { /* sin sonido */ } }
       rojosVistos = rojos;
     } catch (e) {
-      if (/campanita|function|could not find|no existe/i.test(e.message || '')) { sinFuncion = true; avisos = []; total = 0; }
+      if (/campanita|function|could not find|no existe/i.test(e.message || '')) { sinFuncion = true; todos = []; avisos = []; total = 0; }
     } finally { cargando = false; }
     pintarBotones(); pintarPanel(); pintarHome();
   }
