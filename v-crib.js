@@ -33,12 +33,43 @@
       yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, entMas, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), origen: origenVentas(entMas.filter((e) => e.vendedor_id === id), ventas),
       ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
+      partes: partesUtilidad(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
       retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
       creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
     };
+  }
+
+  // De dónde sale la utilidad (Vicente, 15 dic): las mismas piezas que utilidadNeta de Home, una por una.
+  function partesUtilidad(R, C) {
+    const t = R.ventas;
+    return { productos: +t.productos || 0, costo: +t.costo || 0, comisiones: +t.comisiones || 0,
+      envio: (+t.envio_cobro || 0) - (+t.envio_costo || 0), gastos: +R.gastos || 0, merma: +(R.merma?.costo || 0), credito: +(C?.ajuste_utilidad || 0) };
+  }
+  // Barra 100 % = lo que entró; cada tramo es lo que se fue en eso; el verde es lo que queda. Colores en orden fijo
+  // (validados con la guía de gráficas); la lista de abajo lleva cada monto, así que nada depende solo del color.
+  function desgloseHTML(p, neta, per) {
+    const sale = [
+      ['Costo del café', p.costo, '#257de0'], ['Comisiones', p.comisiones, '#f47230'],
+      ['Envíos', -Math.min(0, p.envio), '#00b894'], ['Gastos', p.gastos, '#f2a600'], ['Merma', p.merma, '#ee7fac'],
+      ['Créditos sin cobrar', -Math.min(0, p.credito), '#6a4ce2'],
+    ].filter((x) => x[1] > 0.5);
+    const entra = p.productos + Math.max(0, p.envio) + Math.max(0, p.credito);
+    if (entra <= 0) return '';
+    const queda = Math.max(0, neta), pct = (m) => (m / entra) * 100;
+    const tramos = [...sale, ['Utilidad', queda, '#008a17']].filter((x) => x[1] > 0.5);
+    const pc = (m) => { const n = pct(m); return n >= 1 ? `${Math.round(n)} %` : '<1 %'; };
+    return `<div class="crib-db" role="img" aria-label="De dónde sale la utilidad: ${tramos.map(([n, m]) => `${n} ${pc(m)}`).join(', ')}">
+        ${tramos.map(([n, m, c]) => `<span style="flex:${m} 1 0;background:${c}" title="${n}: ${money0(m)} · ${pc(m)} de lo que entró"></span>`).join('')}</div>
+      <ul class="crib-dl">
+        <li><span class="crib-dk crib-dk0"></span>Ventas de producto<b>${money0(p.productos)}</b></li>
+        ${p.envio > 0.5 ? `<li><span class="crib-dk crib-dk0"></span>Envíos (cobrado de más)<b>+${money0(p.envio)}</b></li>` : ''}
+        ${p.credito > 0.5 ? `<li><span class="crib-dk crib-dk0"></span>Créditos cobrados<b>+${money0(p.credito)}</b></li>` : ''}
+        ${sale.map(([n, m, c]) => `<li><span class="crib-dk" style="background:${c}"></span>${n}<small>${pc(m)}</small><b>−${money0(m)}</b></li>`).join('')}
+        <li class="crib-dt"><span class="crib-dk" style="background:#008a17"></span><span>Utilidad de la empresa<i>${per}</i></span><small>${neta > 0 ? pc(neta) : ''}</small><b>${money0(neta)}</b></li>
+      </ul>`;
   }
 
   const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra}</div>`;
@@ -181,7 +212,7 @@
       </div>
       <div class="crib-g">
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
-        ${fila('Utilidad de la empresa', per, d.neta)}
+        ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
         ${fila('Mi 20 %', 'todavía no me la pagan', parte)}
         ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
         <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. La app no registra pagos de utilidad, por eso aquí sale completa.</p>`)}
