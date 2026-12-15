@@ -60,6 +60,30 @@ function renderBloqueo() {
   $('#bloq-salir').onclick = async () => { await API.logout(); renderLogin(); };
 }
 
+// «🏧 Ya deposité mi efectivo» (Luis, 15 dic): cualquiera que traiga efectivo avisa sin estar bloqueado.
+// Va con la foto del comprobante o su referencia; Luis lo confirma contra el depósito que leyó el lector.
+window.avisarMiDeposito = (trae, alListo = () => {}) => {
+  modal(`<h2>🏧 Ya deposité mi efectivo</h2>
+    <p class="muted small">Traes <b>${money0(trae)}</b> de la empresa. Cuando el depósito llega a Mercado Pago, Luis lo confirma con un toque y se te descuenta.</p>
+    <form id="fmidep">
+      <label class="field"><span>¿Cuánto depositaste o transferiste?</span><input name="m" type="number" min="1" step="0.01" inputmode="decimal" value="${+trae > 0 ? +trae : ''}" required></label>
+      <label class="field"><span>Foto del comprobante</span><input name="f" type="file" accept="image/*"></label>
+      <label class="field"><span>…o su número de referencia</span><input name="r" maxlength="60" autocomplete="off" placeholder="Si no tienes foto"></label>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary" type="submit">Mandar a Luis</button></div>
+    </form>`);
+  $('#fmidep', dlg).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    await run($('button[type=submit]', f), async () => {
+      const foto = await comprimirFoto(f.f.files[0]);
+      if (!foto && !f.r.value.trim()) throw new Error('Manda la foto del comprobante o su número de referencia');
+      await API.rpc('avisar_deposito', { p_monto: +f.m.value, p_referencia: f.r.value.trim() || null, p_foto: foto });
+      dlg.close(); FX.exito(); toast('Aviso enviado a Luis');
+      alListo();
+    });
+  });
+};
+
 // Tope solo para efectivo: aviso arriba de la vista (la app sigue funcionando), con botón para mandar el comprobante
 window.pintarAvisoTope = () => {
   const b = ME?.bloqueo, view = $('#view');

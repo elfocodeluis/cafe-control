@@ -58,7 +58,7 @@ window.Campanita = (() => {
     50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--err) 0%, transparent); } }
   @keyframes campa-badajo { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 25% { transform: rotate(-12deg); } 40% { transform: rotate(6deg); } }
   @media (prefers-reduced-motion: reduce) { .campa-home.hay, .campa-home.hay .campa-home-i { animation: none; } }`;
-  const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛' };
+  const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛', aviso_dep: '🏧' };
   const icono = (a) => ICONO[a.clave] || (String(a.clave).startsWith('tope:') ? '💵' : '🔔');
 
   function estilo() {
@@ -144,6 +144,7 @@ window.Campanita = (() => {
     firmas: 'Movimientos con doble llave que esperan tu firma. No se aplican hasta que firmes (o rechaces).',
     gastos: 'Gastos que alguien pidió y esperan que un admin los apruebe o los rechace.',
     depositos: 'Dinero que entró al banco y no está ligado a ninguna venta. Revisa si alguien vendió y no lo registró antes de darlo por bueno.',
+    aviso_dep: 'Alguien avisó que ya depositó su efectivo de la empresa. En Ventas › Pedidos, «Avisos de depósito», toca «Es este depósito» cuando ya esté en Mercado Pago: se le descuenta y entra al banco.',
     tope: 'Esta persona trae más efectivo que el tope permitido. Pídele que lo entregue o lo deposite.',
     atorados: 'Pedidos del bot que se quedaron a medio camino: entregados sin venta, pagados sin depósito o enviados sin marcar.',
     recargas: 'Producto que pidieron los vendedores y todavía no se les entrega.',
@@ -189,6 +190,16 @@ window.Campanita = (() => {
     try {
       const r = await API.rpc('campanita');
       avisos = Array.isArray(r?.avisos) ? r.avisos : []; total = Number(r?.total) || 0; sinFuncion = false;
+      // Avisos de «ya deposité mi efectivo» que esperan a Luis (15 dic): sin esto no los veía en ningún lado
+      if (ME.dueno) {
+        const av = (await API.rpc('avisos_deposito_lista').catch(() => null)) || [];
+        if (av.length) {
+          avisos.unshift({ clave: 'aviso_dep', grupo: 'Cobros y pagos', nivel: 'rojo', n: av.length, ir: '#/ventas',
+            titulo: av.length === 1 ? '1 aviso de depósito de efectivo' : `${av.length} avisos de depósito de efectivo`,
+            detalle: av.map((x) => `${x.vendedor} depositó ${money0(x.monto)}`).join(' · ').slice(0, 160) });
+          total += av.length;
+        }
+      }
       const rojos = new Set(avisos.filter((a) => a.nivel === 'rojo').map((a) => a.clave + '|' + a.n));
       if (rojosVistos && [...rojos].some((k) => !rojosVistos.has(k))) { try { FX.add(); } catch { /* sin sonido */ } }
       rojosVistos = rojos;

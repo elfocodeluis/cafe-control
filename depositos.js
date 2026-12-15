@@ -83,6 +83,8 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   const lectores = (await API.rpc('lector_banco_estado').catch(() => null)) || [];
   // cliente y teléfono que tomó el bot para ese depósito (migración 20261213_2200); sin la función, no se muestra
   const bot = (await API.rpc('depositos_del_bot').catch(() => null)) || {};
+  // de quién parece el efectivo (migración 20261215_0130); sin la función, no se muestra
+  const efe = ME?.dueno ? (await API.rpc('depositos_efectivo_sugerencias').catch(() => null)) || { sugerencias: {}, personas: [] } : { sugerencias: {}, personas: [] };
   const telA = (t) => { const n = String(t || '').replace(/\D/g, '').slice(-10); return n.length === 10 ? `<a href="tel:${n}">📞 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}</a>` : ''; };
   const lec = lectores.filter((l) => l.activo).pop();
   box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
@@ -99,9 +101,12 @@ async function pintarDepositos(box, alCambiar = () => {}) {
       return `<div class="dep-item" data-dep="${d.id}">
         <div class="dep-cab"><b>${money(d.monto)}</b> · ${fecha(d.fecha)}${d.remitente ? ` · <b>${esc(d.remitente)}</b>` : ''}${d.referencia ? ` <span class="muted small">(${esc(d.referencia)})</span>` : ''}
           <span class="inline" style="margin-left:auto;gap:6px">
+            ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-efe="${d.id}" title="Es efectivo que un vendedor o McLovin pasó al banco: sale de lo que trae">🏧 Efectivo de…</button>` : ''}
             <button type="button" class="btn btn-sm btn-ghost" data-ingreso="${d.id}" title="No es de ninguna venta: entra al banco como dinero del negocio">💼 Dinero del negocio</button>
             <button type="button" class="btn btn-sm btn-ghost" data-descartar="${d.id}" title="Se anotó por error, dos veces o fue una prueba: no mueve dinero">✕ Descartar</button></span></div>
           ${bot[d.id] ? `<div class="small dep-bot" style="margin-top:4px">🤖 <b>Pedido del bot #${bot[d.id].pedido}</b> · ${esc(bot[d.id].cliente || 'cliente del bot')}${bot[d.id].telefono ? ` · ${telA(bot[d.id].telefono)}` : ''}${bot[d.id].municipio ? ` · ${esc(bot[d.id].municipio)}` : ''}${bot[d.id].venta ? ` · <b>Venta ${folio(bot[d.id].venta)}</b>` : ' · <span class="muted">todavía sin venta en el panel</span>'}</div>` : ''}
+          ${efe.sugerencias[d.id] ? (() => { const g = efe.sugerencias[d.id]; return `<div class="small dep-efe" style="margin-top:6px">🏧 Parece <b>efectivo de ${esc(g.nombre)}</b> (${esc(g.motivo)} · trae ${money0(g.efectivo)})
+            <button type="button" class="btn btn-sm btn-primary" data-efe-ok="${d.id}" data-persona="${g.persona}" data-nom="${esc(g.nombre)}" style="margin-left:6px">✓ Confirmar</button></div>`; })() : ''}
         ${cands.length ? `<div class="small muted" style="margin:4px 0 2px">¿De cuál venta es?</div>
           <div class="dep-cands">${cands.map((c) => {
             const dif = Math.round((+d.monto - +c.esperado) * 100) / 100;
@@ -112,7 +117,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
               <b>Venta ${folio(c.venta_id)}</b> · ${esc(c.cliente || 'Sin nombre')}${c.telefono ? ` · ${telA(c.telefono).replace(/<[^>]+>/g, '')}` : ''} · ${money0(c.esperado)} · ${fecha(c.fecha)}${c.vendedor ? ` · ${esc(c.vendedor)}` : ''}
               ${etiqueta}${+c.nombre ? ' <span class="badge b-ok">mismo nombre</span>' : ''}</button>`;
           }).join('')}</div>`
-        : '<div class="small muted" style="margin-top:4px">Ninguna venta coincide (mismo monto ±$100 en 2 días). Si es de un vendedor que no ha registrado, que la registre con la hora del depósito y vuelve aquí.</div>'}
+        : efe.sugerencias[d.id] ? '' : '<div class="small muted" style="margin-top:4px">Ninguna venta coincide (mismo monto ±$100 en 2 días). Si es de un vendedor que no ha registrado, que la registre con la hora del depósito y vuelve aquí.</div>'}
       </div>`;
     }).join('')}</div>` : ''}`;
 
@@ -144,6 +149,22 @@ async function pintarDepositos(box, alCambiar = () => {}) {
     FX.exito(); toast(`Depósito ligado a la venta de ${b.dataset.cli}`);
     refrescar();
   })));
+  const confirmarEfectivo = (btn, dep, persona, nom) => run(btn, async () => {
+    const dd = lista.find((x) => +x.id === dep);
+    if (!(await confirmar('🏧 Efectivo al banco', `¿Los ${money(dd.monto)} de este depósito son efectivo de ${nom}?\nSe le descuentan de lo que trae y entran al banco con la hora del depósito. No es una venta.`, 'Sí, es su efectivo'))) return;
+    const r = await API.rpc('deposito_efectivo', { p_deposito: dep, p_persona: persona });
+    FX.caja(); toast(`Listo · a ${r.persona} le quedan ${money0(r.efectivo)} en efectivo`);
+    refrescar();
+  });
+  $$('[data-efe-ok]', box).forEach((b) => b.addEventListener('click', () => confirmarEfectivo(b, +b.dataset.efeOk, b.dataset.persona, b.dataset.nom)));
+  $$('[data-efe]', box).forEach((b) => b.addEventListener('click', () => {
+    const dep = +b.dataset.efe, dd = lista.find((x) => +x.id === dep);
+    if (!efe.personas.length) return toast('Nadie trae efectivo de la empresa ahora', true);
+    modal(`<h2>🏧 ¿De quién es el efectivo?</h2><p class="muted small">Depósito de <b>${money(dd.monto)}</b>${dd.remitente ? ` · ${esc(dd.remitente)}` : ''}. Solo para efectivo que alguien pasó al banco; si es una venta, ligala a su venta.</p>
+      <div class="dep-cands">${efe.personas.map((x) => `<button type="button" class="dep-cand" data-quien="${x.id}" data-nom="${esc(x.nombre)}" ${+x.efectivo + 0.005 < +dd.monto ? 'disabled title="Trae menos que el depósito"' : ''}><b>${esc(x.nombre)}</b> · trae ${money0(x.efectivo)}</button>`).join('')}</div>
+      <div class="modal-actions"><button class="btn" data-close>Regresar</button></div>`);
+    $$('[data-quien]', dlg).forEach((q) => { q.onclick = () => { dlg.close(); confirmarEfectivo(b, dep, q.dataset.quien, q.dataset.nom); }; });
+  }));
   $$('[data-ingreso]', box).forEach((b) => b.addEventListener('click', async () => {
     const motivo = await pedirTexto('💼 Dinero del negocio', 'Entra al banco con la hora del depósito, sin venta. Úsalo solo si de verdad nadie tiene la venta.', '¿Por qué? (ej. nadie tiene la venta, cashback, rendimientos)');
     if (!motivo) return;

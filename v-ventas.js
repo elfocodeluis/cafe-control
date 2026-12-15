@@ -1176,6 +1176,9 @@ VIEWS['inicio'] = async (v) => {
     ${+p.comision_pendiente ? `<div class="card pp-vend"><div><b>🎁 Te debemos ${money0(p.comision_pendiente)} de comisiones y extras</b>
       <div class="small muted">Son comisiones de ventas por transferencia y extras (propinas) que cayeron al banco. Puedes tomarlas del efectivo que traes${+p.en_poder > 0 ? ` (traes ${money0(p.en_poder)})` : ''}, o te las pagan del banco.</div></div>
       ${+p.en_poder > 0 ? `<button class="btn btn-primary" id="tomar">Tomar ${money0(Math.min(+p.comision_pendiente, +p.en_poder))} de mi efectivo</button>` : ''}</div>` : ''}
+    ${+p.en_poder > 0 ? `<div class="card pp-vend"><div><b>🏧 ¿Ya depositaste tu efectivo?</b>
+      <div class="small muted">Traes ${money0(p.en_poder)} de la empresa. Avísale a Luis con la foto del comprobante y él lo confirma contra el banco.</div></div>
+      <button class="btn btn-primary" id="midep">Ya deposité</button></div>` : ''}
     ${sols.length ? `<div class="alert alert-warn">Tienes ${sols.length} ${sols.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'} con producción · <a href="#/pedir">ver</a></div>` : ''}
     <div id="dash"></div>
     <details class="card fold"><summary><h2 style="display:inline">Lo que traigo (tabla)</h2> <span class="muted small">Valor al público: <b>${money(valor)}</b></span></summary>
@@ -1185,6 +1188,7 @@ VIEWS['inicio'] = async (v) => {
   bindCambiarPago(v, ventas, false, route);
   animarNumeros(v);
   tableroVendedor($('#dash', v), { vendId: perfil.id, r: rh, p: { ...p, nombre: perfil.nombre, usuario: perfil.usuario }, inv, admin: false, recargar: route }).catch((e) => console.error(e));
+  $('#midep', v)?.addEventListener('click', () => window.avisarMiDeposito(p.en_poder, route));
   $('#tomar', v)?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     const m = Math.min(+p.comision_pendiente, +p.en_poder);
