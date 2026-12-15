@@ -213,7 +213,7 @@
       <div class="crib-g">
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
         ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
-        ${fila('Mi 20 %', 'todavía no me la pagan', parte)}
+        ${fila('Mi 20 %', 'todavía no me la pagan', parte, '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>')}
         ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
         <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. La app no registra pagos de utilidad, por eso aquí sale completa.</p>`)}
       ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
@@ -279,6 +279,7 @@
         }));
         $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
         $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
+        $('[data-util]', cuerpo)?.addEventListener('click', () => HistorialUtilidad.abrir(r, SOCIO, d.neta * SOCIO));
         $('[data-efec]', cuerpo)?.addEventListener('click', () => HistorialEfectivo.abrir(d.yo.usuario, d.yo.nombre, d.yo.en_poder));
         $('[data-midep]', cuerpo)?.addEventListener('click', () => window.avisarMiDeposito(d.yo.en_poder, cargar));
       } catch (e) {
