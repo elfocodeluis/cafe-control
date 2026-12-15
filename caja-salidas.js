@@ -142,6 +142,8 @@
       $$('#cscat .chip', f).forEach((x) => x.addEventListener('click', () => { cat = x.dataset.k; $$('#cscat .chip', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); }));
       f.addEventListener('input', revisa);
       f.addEventListener('submit', (e) => e.preventDefault());
+      // el formulario se dibuja después de abrir la ventana: su «Cerrar» no lo conectó modal() (Vicente, 15 dic)
+      $('[data-close]', f)?.addEventListener('click', () => dlg.close());
       const ring = DobleLlave.crear({
         accion: 'gasto', etiqueta: 'Guardar con doble llave',
         validar: () => {
