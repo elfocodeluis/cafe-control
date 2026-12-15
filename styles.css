@@ -1875,3 +1875,10 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .sur-d{grid-column:1/-1;display:grid;gap:4px;padding-left:4px}
 #sur-f .rec-i{padding:8px 0}
 #sur-f .stepper input{width:64px}
+/* ✂️ Corte de préstamo contra utilidad (15 dic) */
+.corte-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.corte-nums > div { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.05); display: grid; gap: 2px; }
+.corte-nums span { font-size: 12px; opacity: .75; }
+.corte-nums b { font-size: 20px; }
+.corte-res { margin: 10px 0; font-size: 14px; }
+#fcring { margin-top: 8px; }

@@ -227,7 +227,7 @@ VIEWS['caja'] = async (v, q) => {
         ${nosDeben.length ? `<div class="debe-sec">Nos deben</div><div class="pp-list">${nosDeben.map((a) => `<div class="pp"><span class="mini-ava">${avatar(a)}</span>
             <div><b>Préstamo a ${esc(a.nombre)}</b><div class="small muted">administrador · lo devuelve después</div></div>
             <b class="pp-m">${money0(a.prestamo_pendiente)}</b>
-            <div class="pp-b"><button type="button" class="btn btn-sm" data-historial-prest="${a.id}" data-nombre="${esc(a.nombre)}">📜 Desglose</button><button type="button" class="btn btn-sm" data-devolver="${a.id}">↩️ Devolvió</button></div></div>`).join('')}</div>` : ''}
+            <div class="pp-b"><button type="button" class="btn btn-sm" data-historial-prest="${a.id}" data-nombre="${esc(a.nombre)}">📜 Desglose</button><button type="button" class="btn btn-sm" data-devolver="${a.id}">↩️ Devolvió</button><button type="button" class="btn btn-sm" data-corte="${a.id}" title="Pagar el préstamo con su utilidad (doble firma)">✂️ Corte</button></div></div>`).join('')}</div>` : ''}
       </div>
 
       <div class="card nucleo-sal cj-sal" id="salidas">
@@ -305,6 +305,7 @@ VIEWS['caja'] = async (v, q) => {
       </div>
       </div>`;
     $$('[data-devolver]', box).forEach((b) => b.addEventListener('click', () => formDevolver(admins.find((a) => a.id === b.dataset.devolver))));
+    $$('[data-corte]', box).forEach((b) => b.addEventListener('click', () => formCorte(admins.find((a) => a.id === b.dataset.corte))));
     animarNumeros(box);
     $$('[data-depositar]', box).forEach((b) => b.addEventListener('click', () => formDinero('deposito', { vendedor: b.dataset.depositar })));
     $$('[data-pcom]', box).forEach((b) => b.addEventListener('click', () => {
@@ -465,6 +466,61 @@ VIEWS['caja'] = async (v, q) => {
       toast(r?.pendiente ? `⏳ Enviado a Luis para aprobar: préstamo de ${money0(+f.m.value)}. El dinero no se mueve hasta que lo apruebe.` : `Registrado: préstamo de ${money0(+f.m.value)} · ${admins.find((a) => a.id === quien).nombre}${ef ? ' · de su efectivo' : ' · del banco'}`);
       load(); recargarHist();
     }); });
+  }
+  // ✂️ Corte (Luis, 15 dic): paga el préstamo con su parte de la utilidad, sin mover dinero. Doble firma y definitivo.
+  async function formCorte(a) {
+    let u;
+    try { u = (await API.rpc('utilidad_socios')).socios.find((x) => x.id === a.id); } catch (e) { return toast(e.message, true); }
+    if (!u) return toast('El corte es solo para administradores', true);
+    const debe = +u.prestamo_pendiente, disp = Math.max(0, +u.disponible), todo = Math.min(debe, disp);
+    if (todo <= 0) return toast(`${a.nombre} no tiene utilidad por cobrar para el corte`, true);
+    modal(`<h2>✂️ Corte de préstamo</h2>
+      <div class="muted">${esc(a.nombre)} paga su préstamo con su parte de la utilidad (${Math.round(+u.parte * 100)} %). No se mueve dinero: baja lo que debe y baja lo mismo su utilidad por cobrar. <b>Necesita la firma de los dos y no se puede deshacer.</b></div>
+      <form id="fcorte">
+        <div class="corte-nums"><div><span>Debe de préstamos</span><b>${money0(debe)}</b></div><div><span>Utilidad por cobrar</span><b>${money0(disp)}</b></div></div>
+        <div class="field"><span>¿Cuánto se corta?</span><div class="pick-row" id="fcq">
+          <button type="button" class="pick on" data-q="todo">Todo<small>${money0(todo)}${todo < debe ? ' · hasta donde alcanza' : ''}</small></button>
+          <button type="button" class="pick" data-q="monto">Otro monto<small>tú lo escribes</small></button></div></div>
+        <label class="field" id="fcm" hidden><span>Monto</span><input name="m" type="number" min="1" step="any" max="${todo}" inputmode="decimal"></label>
+        <p class="corte-res" data-res></p>
+        <div id="fcring"></div>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button></div></form>`);
+    const f = $('#fcorte', dlg);
+    let q = 'todo';
+    const monto = () => (q === 'todo' ? todo : Math.round(+f.m.value * 100) / 100);
+    const pinta = () => {
+      const m = monto();
+      $('[data-res]', f).innerHTML = m > 0 && m <= todo + 0.005
+        ? `Después del corte: debe <b>${money0(debe - m)}</b> · utilidad por cobrar <b>${money0(disp - m)}</b>`
+        : `Escribe un monto de $1 a ${money0(todo)}`;
+    };
+    $$('#fcq .pick', f).forEach((x) => x.addEventListener('click', () => {
+      if (x.disabled) return;
+      q = x.dataset.q; $$('#fcq .pick', f).forEach((y) => y.classList.toggle('on', y === x));
+      $('#fcm', f).hidden = q !== 'monto'; if (q === 'monto') f.m.focus(); pinta();
+    }));
+    f.addEventListener('input', pinta);
+    f.addEventListener('submit', (e) => e.preventDefault());
+    $('[data-close]', f)?.addEventListener('click', () => dlg.close());
+    pinta();
+    $('#fcring', f).append(DobleLlave.crear({
+      accion: 'corte', etiqueta: 'Firmar corte',
+      validar: () => {
+        const m = monto();
+        if (!(m > 0 && m <= todo + 0.005)) { toast(`Escribe un monto de $1 a ${money0(todo)}`, true); return false; }
+        return { p_admin: a.id, p_monto: q === 'todo' ? null : m };
+      },
+      firmar: async (p) => {
+        const r = await API.rpc('prestamo_corte', p);
+        $$('input, #fcq .pick', f).forEach((x) => { x.disabled = true; });
+        const otro = (r.admins || []).filter((x) => !x.firmo).map((x) => String(x.nombre).split(' (')[0]).join(' y ');
+        toast(`🔑 Firmaste el corte. Falta la firma de ${otro}: hasta entonces no cambia nada.`);
+        load();
+        return r;
+      },
+      alHecho: () => { FX.exito?.(); toast('✂️ Corte hecho: firmaron los dos'); dlg.close(); load(); recargarHist(); },
+      alDesaparecer: () => { FX.error?.(); toast('El otro administrador no lo aprobó: no cambió nada', true); dlg.close(); load(); },
+    }));
   }
   function formDevolver(a) {
     modal(`<h2>↩️ Devolución de préstamo</h2><div class="muted">${esc(a.nombre)} regresa al banco dinero que pidió prestado. Debe ${money0(a.prestamo_pendiente)}.</div>

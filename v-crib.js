@@ -26,6 +26,7 @@
       API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', { ...p, p_hasta: new Date(+new Date(r.hasta) + 30 * 864e5).toISOString() }),
       API.rpc('movimientos_lista', p),
     ]);
+    const us = await API.rpc('utilidad_socios', p).catch(() => null);   // ✂️ cortes (15 dic)
     // se piden 30 días de más: una venta con fecha de un día pudo registrarse (y surtirse) después
     const ent = entMas.filter((e) => new Date(e.fecha) < new Date(r.hasta));
     const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
@@ -38,6 +39,7 @@
       bolsa: gastos.filter((g) => g.persona_id === id),
       retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
+      cortado: +(us?.socios?.find((a) => a.id === id)?.cobrada_periodo || 0),
       creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
     };
   }
@@ -192,7 +194,7 @@
 
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
-    const t = totalesVentas(ventas), parte = d.neta * SOCIO;
+    const t = totalesVentas(ventas), mi20 = d.neta * SOCIO, parte = mi20 - d.cortado;
     const comDeben = Math.max(0, +yo.comision_pendiente || 0), bolsa = suma(d.bolsa, (g) => g.monto), trae = Math.max(0, +yo.en_poder || 0);
     const deben = d.prov.saldo + comDeben + bolsa, debo = d.prestamo + trae;
     const pz = suma(d.inv, (i) => i.piezas), valor = suma(d.inv, (i) => i.valor_publico);
@@ -213,9 +215,11 @@
       <div class="crib-g">
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
         ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
-        ${fila('Mi 20 %', 'todavía no me la pagan', parte, '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>')}
+        ${fila('Mi 20 %', per, mi20, '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>')}
+        ${d.cortado ? fila('✂️ Cobrado con cortes', `${per} · pagó préstamos con su utilidad`, -d.cortado) : ''}
+        ${d.cortado ? fila('Por pagarme', 'todavía no me la pagan', parte) : ''}
         ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
-        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. La app no registra pagos de utilidad, por eso aquí sale completa.</p>`)}
+        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. Lo único que se le resta son los cortes ✂️ (préstamos pagados con utilidad, con la firma de los dos).</p>`)}
       ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
         ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
         ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}

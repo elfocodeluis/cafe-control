@@ -99,9 +99,15 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
       API.rpc('deudores').catch(() => null),
       API.rpc('creditos_con_plazo').catch(() => []),
     ]);
-    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [], cred, deu, plz: plz || [] };
+    const us = await API.rpc('utilidad_socios', p).catch(() => null);   // ✂️ cortes (15 dic)
+    return { res, tab: tab && tab.falta ? null : tab, falta: tab && tab.falta, crec, cli: cli || [], cred, deu, plz: plz || [], us };
   }
 
+  // ✂️ Cortes del periodo (préstamos pagados con utilidad, doble firma): no bajan la utilidad, sí lo que falta pagarle a cada quien
+  const cortesDet = (us) => (us?.socios || []).filter((s) => +s.cobrada_periodo > 0).flatMap((s) => {
+    const n = /mclov|vicente/i.test(`${s.usuario || ''} ${s.nombre || ''}`) ? 'Vicente' : String(s.nombre || '').split(' (')[0];
+    return [[`${n} · ✂️ cobrado con cortes`, -s.cobrada_periodo, null, 'i']];
+  });
   // Los 13 botones del bloque 1. Cada uno: número grande, renglón chico y su ventana de detalle.
   function botones(d, r) {
     const R = d.res, T = d.tab, vt = R.ventas, txt = r.txt;
@@ -154,7 +160,7 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
         det: gcat.length ? gcat.map((g) => [g.categoria[0].toUpperCase() + g.categoria.slice(1), g.total, '#ff4f73']) : [['Sin gastos en el periodo', 0, null, 'i']] },
       { k: 'socios', t: 'Utilidad socios', c: '#ffb547', f: 1, v: neta, ir: '',
         sub: `<span>Luis 80% <b>${mx(neta * 0.8)}</b></span><span>Vicente 20% <b>${mx(neta * 0.2)}</b></span>`, avs: [['L', '#8f6bff'], ['V', '#ff3fd8']],
-        det: [['Luis · 80%', neta * 0.8, '#8f6bff'], ['Vicente · 20%', neta * 0.2, '#ff3fd8'], ...(vic && +vic.comision ? [['Vicente · sus comisiones', vic.comision, '#ff3fd8'], ['Vicente · total (20% + comisiones)', neta * 0.2 + +vic.comision, '#ff3fd8']] : []),
+        det: [['Luis · 80%', neta * 0.8, '#8f6bff'], ['Vicente · 20%', neta * 0.2, '#ff3fd8'], ...cortesDet(d.us), ...(vic && +vic.comision ? [['Vicente · sus comisiones', vic.comision, '#ff3fd8'], ['Vicente · total (20% + comisiones)', neta * 0.2 + +vic.comision, '#ff3fd8']] : []),
           ...pv.filter((x) => x !== vic && +x.comision > 0).map((x) => [`${x.nombre} · comisiones`, x.comision, color(x)])],
         nota: 'El número grande es la utilidad total: 80% de Luis más 20% de Vicente. Las comisiones ya se restaron antes de repartirla, por eso van aparte.' },
       { k: 'comisiones', t: 'Comisiones', c: '#ff3fd8', f: 1, v: vt.comisiones, ir: '#/caja',
