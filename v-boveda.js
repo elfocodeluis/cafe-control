@@ -28,6 +28,12 @@ VIEWS['boveda'] = async (v) => {
   const reducir = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const yaAbierta = leerSesion('boveda_abierta') === '1';
   let rango = hoyRango(), d = null, t = null;
+  v.classList.add('bvx'); // diseño con la paleta de Home (boveda-3d.css)
+  if (!document.querySelector('link[data-letras-home]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.letrasHome = '1';
+    l.href = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
 
   v.innerHTML = `<div class="page-head"><div><h1>Bóveda</h1><div class="muted small">${hoyTxt()} · dónde está el dinero del negocio ahora: en el banco y en efectivo</div></div></div>
     <div class="bv-total" id="bv-total"><div><span class="bv-total-l">Dinero del negocio ahora</span><b id="bv-tot-n">…</b></div><span class="bv-total-eq" id="bv-tot-eq"></span></div>
@@ -59,14 +65,13 @@ VIEWS['boveda'] = async (v) => {
         </div>
         <div class="bv-acts">
           <button type="button" class="btn btn-primary" id="bv-abrir">🔒 Abrir con contraseña</button>
-          <button type="button" class="btn" id="bv-cuadrar">🧮 Cuadrar banco</button>
-          <a class="btn" href="#/caja?op=ajuste">⚖️ Ajuste</a>
         </div>
       </div>
       <div class="bv-res bv-res-r" id="bv-res-r"></div>
     </section>
     <div class="bv-parte-t">💵 Efectivo · lo traen los vendedores</div>
     <div class="card bv-efectivo" id="bv-ef"><div class="empty">Cargando…</div></div>
+    <section class="bvm" id="bvm" aria-label="Métricas de la bóveda"></section>
     <div class="bv-in" id="bv-in">
       ${tabsHTML('boveda', [['verif', 'Transferencias'], ['libro', 'Libro del banco'], ['periodo', 'Banco por periodo'], ['cuadres', 'Cuadres']], 'verif')}
       <div data-panel="boveda:libro">
@@ -148,6 +153,10 @@ VIEWS['boveda'] = async (v) => {
   btnAbrir.addEventListener('click', alternar);
   pintaPuerta();
   bindTabs(v, 'boveda', { recordar: true });
+  // bóveda 3D (boveda-3d.js): si no hay WebGL se queda la puerta de siempre
+  if (window.Boveda3D) Boveda3D.montar(bv);
+  if (window.BovedaCosmos) BovedaCosmos.montar(bv);
+  const met = window.BovedaMetricas ? BovedaMetricas.montar($('#bvm', v), bv) : null;
 
   /* ---------- pintar ---------- */
   const pintaArriba = () => {
@@ -312,8 +321,8 @@ VIEWS['boveda'] = async (v) => {
     finally { if (yo === nPer) box.classList.remove('cargando'); }
   };
 
+  // se cuadra desde la pestaña Cuadres (el botón de arriba se quitó)
   const cuadrar = () => formCuadreBanco(+d.saldo, { alListo: load });
-  $('#bv-cuadrar', v).addEventListener('click', cuadrar);
 
   /* ---------- datos ---------- */
   async function load() {
@@ -328,6 +337,15 @@ VIEWS['boveda'] = async (v) => {
     d.hoy = { entro: mh.filter((m) => +m.monto > 0).reduce((x, m) => x + +m.monto, 0), salio: mh.filter((m) => +m.monto < 0).reduce((x, m) => x - +m.monto, 0) };
     pintaArriba(); pintaEfectivo(); pintaLibro(); pintaVerif(); pintaCuadres();
     if (rConf) cargarConf(rConf);
+    cargarMetricas();
+  }
+  // métricas: los últimos 30 días del banco (solo lectura)
+  async function cargarMetricas() {
+    if (!met) return;
+    const hoy = diaMX(), dias = Array.from({ length: 30 }, (_, i) => masDias(hoy, i - 29));
+    const b = await API.rpc('boveda', { p_desde: isoMX(dias[0]), p_hasta: isoMX(masDias(hoy, 1)) }).catch(() => null);
+    if (!b || !$('#bvm', v)) return;
+    met.pintar({ movs: b.movs, inicial: b.inicial, dias, vendedores: t?.vendedores || [], caja: +(t?.caja || 0) });
   }
   bindRango($('.bv-libro-h', v), (r) => { rango = r; $('#bv-libro', v).classList.add('cargando'); load().finally(() => $('#bv-libro', v).classList.remove('cargando')); });
   await load();
