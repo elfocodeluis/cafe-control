@@ -1,0 +1,144 @@
+/* =====================================================================
+   Ventas con la identidad de Bóveda y Home (Luis, 16 dic 2026).
+   · Siempre oscuro (espacio violeta), aunque el celular esté en modo claro: en claro las letras blancas
+     quedaban sobre fondo blanco (captura de Rola, hoja de pedidos del bot).
+   · Letras: Unbounded (títulos y números) + Inter Tight (texto). Paleta: violeta, magenta, cian, ámbar, verde.
+   · Se activa con .vista.vx (v-ventas.js) junto con .bvx (boveda-3d.css), que ya trae el vidrio violeta.
+   ===================================================================== */
+html:has(.vista.vx) { background: #06030d; color-scheme: dark; }
+html:has(.vista.vx) body::before {
+  opacity: 1 !important; display: block !important;
+  background:
+    radial-gradient(1.2px 1.2px at 12% 18%, #fff9, transparent 60%), radial-gradient(1px 1px at 73% 9%, #fff8, transparent 60%),
+    radial-gradient(1.4px 1.4px at 41% 63%, #fffa, transparent 60%), radial-gradient(1px 1px at 88% 47%, #fff7, transparent 60%),
+    radial-gradient(1.2px 1.2px at 25% 86%, #fff8, transparent 60%), radial-gradient(1px 1px at 61% 31%, #fff6, transparent 60%),
+    radial-gradient(1.6px 1.6px at 6% 52%, #cfc2ffcc, transparent 60%), radial-gradient(1.3px 1.3px at 94% 82%, #9ff3ffbb, transparent 60%),
+    radial-gradient(48vmax 36vmax at 85% -6%, rgba(143, 107, 255, .42), transparent 62%),
+    radial-gradient(40vmax 32vmax at -8% 38%, rgba(255, 63, 216, .24), transparent 64%),
+    radial-gradient(44vmax 34vmax at 55% 112%, rgba(63, 228, 255, .18), transparent 66%),
+    #06030d;
+}
+html:has(.vista.vx) body::after { opacity: .5; }
+
+.vista.vx {
+  /* variables base (styles.css) en oscuro: tarjetas, campos, bordes, marca */
+  --bg: #06030d; --bg-2: #0d0720; --surface: rgba(26, 17, 56, .72); --surface-2: rgba(143, 107, 255, .10); --surface-3: rgba(143, 107, 255, .18);
+  --border: rgba(176, 150, 255, .16); --border-2: rgba(176, 150, 255, .28);
+  --brand: #a68bff; --brand-2: #ff3fd8; --brand-soft: rgba(143, 107, 255, .20); --brand-ink: #fff; --ring: rgba(143, 107, 255, .35);
+  --accent: #3fe4ff; --accent-soft: rgba(63, 228, 255, .14);
+  --ok: #45ffb0; --ok-soft: rgba(69, 255, 176, .14); --err: #ff4f73; --err-soft: rgba(255, 79, 115, .16);
+  --warn: #ffb547; --warn-soft: rgba(255, 181, 71, .16); --info: #3fe4ff; --info-soft: rgba(63, 228, 255, .14);
+  --glass-thin: rgba(20, 12, 44, .6);
+}
+.vista.vx input, .vista.vx select, .vista.vx textarea {
+  background: rgba(10, 6, 26, .7); border-color: var(--border-2); color: var(--ink); font-family: var(--texto);
+}
+.vista.vx input::placeholder, .vista.vx textarea::placeholder { color: var(--faint-in); }
+.vista.vx input:focus, .vista.vx select:focus, .vista.vx textarea:focus { border-color: var(--violet); box-shadow: 0 0 0 4px rgba(143, 107, 255, .25); }
+.vista.vx label, .vista.vx .field > span { color: var(--muted-in); }
+.vista.vx .field > span i { color: var(--faint-in); }
+
+/* títulos y números con la letra de Home */
+.vista.vx .paso-t, .vista.vx .card-head h2, .vista.vx .hp-t, .vista.vx .hc-t, .vista.vx .hb-gt, .vista.vx .hp-k b, .vista.vx .hc-pn { font-family: var(--display); font-weight: 500; letter-spacing: -.01em; }
+.vista.vx .big, .vista.vx .hp-total, .vista.vx .hc-step output, .vista.vx .hb-m, .vista.vx .cart-s, .vista.vx .stk-pr, .vista.vx .hc-op span { font-family: var(--display); font-weight: 500; }
+.vista.vx .brand-t { color: transparent; background: linear-gradient(90deg, #cfc2ff, var(--cyan)); -webkit-background-clip: text; background-clip: text; }
+
+/* pasos 1·2·3 como en Bóveda */
+.vista.vx .paso-n { background: linear-gradient(135deg, var(--violet), var(--magenta)) !important; color: #fff !important; box-shadow: 0 0 18px rgba(143, 107, 255, .45); font-family: var(--display); font-weight: 500; }
+.vista.vx .paso + .paso { border-color: var(--line) !important; }
+
+/* vendedores (fila de avatares) */
+.vista.vx .ava-pick { background: linear-gradient(160deg, var(--glass-hi), var(--glass)) !important; border: 1px solid var(--line) !important; color: var(--ink); border-radius: 22px; }
+.vista.vx .ava-pick.on { border-color: var(--violet) !important; box-shadow: 0 0 0 3px rgba(143, 107, 255, .3), 0 0 32px -6px rgba(255, 63, 216, .45) !important; }
+.vista.vx .ava-name { font-family: var(--display); font-weight: 500; color: var(--ink); }
+.vista.vx .ava-vender { background: linear-gradient(135deg, var(--violet), var(--magenta)) !important; color: #fff !important; }
+
+/* opciones grandes (entrega, pago) */
+.vista.vx .tile { background: rgba(20, 12, 44, .6) !important; border: 1px solid var(--line) !important; color: var(--ink); }
+.vista.vx .tile .tile-s { color: var(--muted-in); }
+.vista.vx .tile.on { border-color: var(--violet) !important; background: linear-gradient(160deg, rgba(143, 107, 255, .32), rgba(255, 63, 216, .16)) !important;
+  box-shadow: 0 0 0 3px rgba(143, 107, 255, .28), 0 12px 30px -14px rgba(255, 63, 216, .5) !important; }
+.vista.vx .chip { background: rgba(20, 12, 44, .6); border: 1px solid var(--line); color: var(--ink); }
+.vista.vx .chip.on { background: linear-gradient(135deg, rgba(143, 107, 255, .45), rgba(255, 63, 216, .3)); border-color: transparent; }
+.vista.vx details.ajuste > summary { color: #cfc2ff; }
+.vista.vx .badge { background: rgba(143, 107, 255, .22); color: #e6deff; border: 0; }
+.vista.vx .alert { background: rgba(255, 181, 71, .12); border-color: rgba(255, 181, 71, .35); color: var(--ink); }
+.vista.vx a { color: var(--cyan); }
+
+/* carrito */
+.vista.vx .cesta { background: rgba(14, 9, 32, .55); border-color: var(--line-2); }
+.vista.vx .cesta.llena { background: linear-gradient(160deg, rgba(143, 107, 255, .16), rgba(14, 9, 32, .6)); border-color: rgba(143, 107, 255, .45); }
+.vista.vx .cart-l { border-color: var(--line); }
+.vista.vx .qty { background: rgba(10, 6, 26, .7); border-color: var(--line-2); }
+.vista.vx .qty button { background: rgba(143, 107, 255, .14); color: var(--ink); }
+.cart-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; margin-left: 6px; vertical-align: 2px; }
+.cart-tag.t-pack { color: #06030d; background: linear-gradient(135deg, var(--h-cian, #3fe4ff), #9ff3ff); }
+.cart-tag.t-3x2 { color: #06030d; background: linear-gradient(135deg, var(--h-amb, #ffb547), var(--h-mag, #ff3fd8)); }
+
+/* barra de abajo */
+.vista.vx .cobrar { background: rgba(14, 9, 32, .92) !important; border: 1px solid var(--line-2) !important;
+  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .8), 0 0 30px -10px rgba(143, 107, 255, .5) !important; }
+.vista.vx .cobrar .big { color: var(--ink); }
+.vista.vx .cob-sig:not(.falta), .vista.vx .hp-ok:not(.falta) { background: linear-gradient(135deg, var(--violet), var(--magenta)) !important; color: #fff; border: 0;
+  box-shadow: 0 10px 26px -10px rgba(255, 63, 216, .65); }
+.vista.vx .cob-sig.falta { background: rgba(143, 107, 255, .14) !important; color: #e6deff !important; border: 1px solid var(--line-2) !important; }
+.vista.vx .hp-ok.falta { background: rgba(143, 107, 255, .18) !important; color: #cfc2ff; opacity: 1; }
+
+/* pestañas Vender · Pedidos · Tablero… */
+.vista.vx .ventas-tabs-row .tabs button { font-family: var(--texto); }
+
+/* botón grande «Solicitar producto» */
+.vx-sol { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 12px; padding: 14px 16px; border: 0; border-radius: 22px; cursor: pointer; text-align: left;
+  color: #fff; background: linear-gradient(120deg, rgba(63, 228, 255, .9), rgba(143, 107, 255, .95) 55%, rgba(255, 63, 216, .9));
+  box-shadow: 0 16px 34px -16px rgba(143, 107, 255, .9), inset 0 1px 0 rgba(255, 255, 255, .35); position: relative; overflow: hidden; }
+.vx-sol::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 48%, transparent 66%);
+  transform: translateX(-120%); animation: vx-brillo 4.5s ease-in-out infinite; }
+@keyframes vx-brillo { 0%, 60% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+.vx-sol .vs-e { font-size: 28px; width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: rgba(6, 3, 13, .25); }
+.vx-sol b { display: block; font-family: var(--display, system-ui); font-weight: 500; font-size: 17px; }
+.vx-sol small { opacity: .9; font-size: 12.5px; }
+.vx-sol .vs-f { margin-left: auto; font-size: 22px; }
+
+/* hojas flotantes dentro de Ventas: oscuras siempre */
+.vista.vx .hoja-panel { background: linear-gradient(180deg, rgba(24, 15, 52, .98), rgba(10, 6, 24, .98)); color: var(--ink); border-color: var(--line-2); font-family: var(--texto); }
+.vista.vx .hoja-x { background: rgba(143, 107, 255, .14); border-color: var(--line-2); color: var(--ink); }
+.vista.vx .hb-p { background: rgba(143, 107, 255, .08); border-color: var(--line); color: var(--ink); }
+.vista.vx .hb-p.listo { background: linear-gradient(160deg, rgba(69, 255, 176, .12), rgba(143, 107, 255, .08)); }
+.vista.vx .hb-l3, .vista.vx .hb-gs { color: var(--muted-in); }
+.vista.vx .hb-falta { background: rgba(255, 181, 71, .1); color: #ffe2b0; border: 1px solid rgba(255, 181, 71, .25); }
+.vista.vx .hb-gt i, .vista.vx .cat-b i, .vista.vx .bot-dock .bd-n:not(.urge .bd-n) { background: rgba(143, 107, 255, .22); color: var(--ink); }
+.vista.vx .hc-op { background: rgba(143, 107, 255, .08); border-color: var(--line); color: var(--ink); }
+.vista.vx .hc-op span { color: #cfc2ff; }
+.vista.vx .hc-sel, .vista.vx .hc-t .cat-e, .vista.vx .hc-sel .cat-e { background: rgba(143, 107, 255, .12); }
+.vista.vx .hc-step button { background: rgba(26, 17, 56, .9); border-color: var(--line-2); color: var(--ink); }
+.vista.vx .hc-step output { color: var(--ink); text-shadow: 0 0 30px rgba(143, 107, 255, .5); }
+.vista.vx .hp-lineas span { background: rgba(143, 107, 255, .16); color: var(--ink); }
+.vista.vx .dsc-off { background: rgba(143, 107, 255, .1); color: var(--muted-in); }
+.vista.vx .bot-dock, .vista.vx .cat-b { background: linear-gradient(160deg, var(--glass-hi), var(--glass)); border-color: var(--line); color: var(--ink); }
+
+/* ---------- ¿cómo lo vende? (sueltas · Pack 28 g · 3×2) ---------- */
+.hc-modos { display: grid; gap: 10px; }
+.hc-modo { display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; cursor: pointer; text-align: left;
+  border: 1px solid var(--line, var(--border)); background: rgba(143, 107, 255, .08); color: var(--ink, var(--text)); }
+.hc-modo .m-e { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; background: rgba(143, 107, 255, .16); }
+.hc-modo b { display: block; font-size: 16px; }
+.hc-modo small { color: var(--muted-in, var(--muted)); }
+.hc-modo .m-t { text-align: right; font-family: var(--display, system-ui); font-weight: 500; font-size: 19px; }
+.hc-modo .m-t em { display: block; font-style: normal; font-family: var(--texto, system-ui); font-size: 11.5px; font-weight: 700; color: var(--h-ok, #45ffb0); }
+.hc-modo.m-pack { border-color: rgba(63, 228, 255, .4); background: linear-gradient(160deg, rgba(63, 228, 255, .12), rgba(143, 107, 255, .06)); }
+.hc-modo.m-3x2 { border-color: rgba(255, 181, 71, .45); background: linear-gradient(160deg, rgba(255, 181, 71, .14), rgba(255, 63, 216, .08)); }
+.hc-modo:active { transform: scale(.97); }
+
+/* ---------- toque: botón que se hunde y deja una onda de luz ---------- */
+.vista.vx :is(button, .tile, .chip, .cat-b, .hc-op, .ava-pick, .bot-dock) { transition: transform .14s cubic-bezier(.3, .7, .4, 1.4), box-shadow .2s, background .2s; }
+.vista.vx :is(button, .tile, .chip, .cat-b, .hc-op, .ava-pick, .bot-dock):active:not(:disabled) { transform: scale(.955); }
+.vx-onda { position: fixed; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none; z-index: 2000;
+  background: radial-gradient(circle, rgba(255, 255, 255, .7), rgba(143, 107, 255, .45) 45%, transparent 70%); animation: vx-onda .5s ease-out forwards; }
+@keyframes vx-onda { to { transform: scale(9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vx-onda, .vx-sol::after { display: none; } }
+
+/* barra de arriba y de abajo también oscuras mientras se está en Ventas */
+html:has(.vista.vx) :is(.top, .tabbar) { background: rgba(14, 9, 32, .82) !important; border-color: rgba(176, 150, 255, .18) !important; color: #f3efff; }
+html:has(.vista.vx) .tabbar a { color: #a79dc9; }
+html:has(.vista.vx) .tabbar a.on { color: #fff !important; background: linear-gradient(135deg, rgba(143, 107, 255, .55), rgba(255, 63, 216, .35)) !important; }
+html:has(.vista.vx) .top :is(.icon-btn, button) { background: rgba(143, 107, 255, .14); border-color: rgba(176, 150, 255, .2); color: #f3efff; }

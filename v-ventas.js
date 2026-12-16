@@ -6,6 +6,22 @@
 const SOLO_DOMICILIO = ['rola'];
 VIEWS['ventas'] = async (v, q) => {
   const admin = ME.rol === 'admin';
+  // identidad de Bóveda y Home (ventas-cosmos.css + boveda-3d.css): espacio violeta, siempre oscuro
+  v.classList.add('bvx', 'vx');
+  if (!document.querySelector('link[data-letras-home]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.letrasHome = '1';
+    l.href = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
+  // al tocar cualquier botón: se hunde, deja una onda de luz y suena (Luis, 16 dic)
+  v.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button, .tile, .chip, .cat-b, .hc-op, .ava-pick, a.btn');
+    if (!b || b.disabled) return;
+    const o = document.createElement('span'); o.className = 'vx-onda';
+    o.style.left = `${e.clientX}px`; o.style.top = `${e.clientY}px`;
+    document.body.appendChild(o); setTimeout(() => o.remove(), 520);
+    FX.tap();
+  });
   const [perfil, catalogo, vendedores, municipios] = await Promise.all([
     API.rpc('mi_perfil'),
     API.rpc('catalogo_venta'),
@@ -97,7 +113,8 @@ VIEWS['ventas'] = async (v, q) => {
       </button>`).join('')}</div>` : ''}
     <div class="ventas-tabs-row">${tabsHTML('ventas', [['vender', 'Vender'], ['pedidos', 'Pedidos'], ['tablero', 'Tablero'], ['inv', 'Inventario'], ['solicitar', 'Solicitar producto'], ...(admin ? [['equipo', 'Equipo']] : [])], q.pend ? 'pedidos' : 'vender')}
       ${admin ? '<button type="button" class="btn btn-rojo" id="btn-exportar" title="Reporte de ventas en PDF para el vendedor">📄 Exportar</button>' : ''}</div>
-    <div data-panel="ventas:vender"><div id="bot-mios"></div><div class="ventas-grid">
+    <div data-panel="ventas:vender"><div id="bot-mios"></div>
+      <button type="button" class="vx-sol" id="vx-sol"><span class="vs-e">📦</span><span><b>Solicitar producto</b><small>${admin ? 'Lo que le hace falta a este vendedor' : '¿Te falta algo? Pídelo a producción'}</small></span><span class="vs-f">→</span></button><div class="ventas-grid">
       <div class="card venta-card" id="nueva"></div>
       <div id="lado"></div>
     </div></div>
@@ -107,6 +124,7 @@ VIEWS['ventas'] = async (v, q) => {
     <div data-panel="ventas:solicitar" hidden><div class="card" id="solic"></div></div>
     ${admin ? '<div data-panel="ventas:equipo" hidden><div id="desemp"></div><div id="control-paq"></div></div>' : ''}`;
   const irTab = bindTabs(v, 'ventas', { recordar: !q.pend });
+  $('#vx-sol', v).addEventListener('click', () => { irTab('solicitar'); v.querySelector('[data-panel="ventas:solicitar"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#btn-exportar', v)?.addEventListener('click', () => abrirExportar(vendedores, vendId));
   if (q.pend) irTab('pedidos', false);
 
@@ -194,12 +212,12 @@ VIEWS['ventas'] = async (v, q) => {
             <div class="extra-chips">${[50, 100, 150, 200].map((n) => `<button type="button" class="chip" data-ex="${n}">${money0(n)}</button>`).join('')}<button type="button" class="chip" data-ex="0">Quitar</button></div>
           </div>
         </div></div></div>
-        <div class="hp-paso"><div class="hp-n">2</div><div class="hp-b"><div class="hp-t">¿Le haces descuento? <span class="muted small" style="font-weight:400">opcional</span></div>
-        ${admin ? `<details class="ajuste" ${ajuste.valor !== '' ? 'open' : ''}><summary>🏷️ Descuento o precio especial <span class="badge b-brand">solo admin</span></summary>
+        <div class="hp-paso"><div class="hp-n">2</div><div class="hp-b"><div class="hp-t">${pedBot ? '¿Algo que anotar? <span class="muted small" style="font-weight:400">opcional</span>' : '¿Le haces descuento? <span class="muted small" style="font-weight:400">opcional</span>'}</div>
+        ${pedBot ? '<div class="dsc-off">🤖 Pedido del bot: el bot ya lo vendió, así que no lleva descuento ni promoción.</div>' : admin ? `<details class="ajuste" ${ajuste.valor !== '' ? 'open' : ''}><summary>🏷️ Descuento o precio especial <span class="badge b-brand">solo admin</span></summary>
           <div class="inline" style="margin-top:10px"><div class="seg seg-sm" id="ajm"><button type="button" data-a="desc" class="${ajuste.modo === 'desc' ? 'on' : ''}">Descuento $</button><button type="button" data-a="final" class="${ajuste.modo === 'final' ? 'on' : ''}">Precio final $</button></div>
           <input id="ajv" type="number" min="0" step="any" inputmode="decimal" value="${esc(ajuste.valor)}" style="max-width:160px" placeholder="0"></div></details>`
           : '<div class="dsc" id="dsc"></div>'}
-        <details class="ajuste"><summary>📝 Agregar nota</summary><input id="nota" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></details>
+        <details class="ajuste" id="notabox"><summary id="notasum">📝 Agregar nota</summary><textarea id="nota" rows="2" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></textarea></details>
         </div></div>
         <div class="hp-paso hp-fin"><div class="hp-n">3</div><div class="hp-b"><div class="hp-t">Revisa y cobra</div><div class="small hp-desg" id="vdesg"></div></div></div>
         </div>
@@ -416,6 +434,48 @@ VIEWS['ventas'] = async (v, q) => {
     };
     const cantidad = (o, i) => {
       const max = Math.floor(quedan(o.presentacion_id) / o.piezas);
+      /* ¿Cómo lo vende? (Luis, 16 dic) — solo ventas a mano: con 2 o más bolsas de 14 g pregunta «sueltas o Pack 28 g»;
+         con 3 o más, en día de promo (viernes a domingo), también «3×2». Cada forma con su total y lo que se ahorra. */
+      const pack = opsDe(o.presentacion_id).find((x) => x.piezas === 2 && x.opcion_id !== o.opcion_id);
+      const modos = (k) => {
+        const ms = [{ id: 'sueltas', e: '☕', t: `${k} ${k === 1 ? 'pieza suelta' : 'piezas sueltas'}`, s: `${money0(o.precio)} cada una`, total: k * o.precio }];
+        if (pedBot || o.piezas !== 1) return ms;
+        if (pack && k >= 2) {
+          const pk = Math.floor(k / 2), r = k % 2;
+          ms.push({ id: 'pack', e: '📦', t: `${pk} ${esc(nomOp(pack))}${r ? ` + ${r} suelta` : ''}`, s: `${money0(pack.precio)} el pack de 2`, total: pk * pack.precio + r * o.precio });
+        }
+        if (k >= 3 && promoHoy && o.promo_3x2) {
+          const t3 = Math.floor(k / 3), r = k % 3;
+          ms.push({ id: '3x2', e: '🎉', t: `Promo 3×2${t3 > 1 ? ` (×${t3})` : ''}${r ? ` + ${r} suelta${r > 1 ? 's' : ''}` : ''}`, s: 'Lleva 3, paga 2 · viernes a domingo', total: (t3 * 2 + r) * o.precio });
+        }
+        return ms;
+      };
+      const meter = (m, k, desde) => {
+        Hoja.cerrar(h);
+        const tile = $(`.stk[data-pres="${o.presentacion_id}"]`, v);
+        let primero = desde;
+        const uno = (id, promo) => { agregar(id, promo, tile, primero); primero = null; };
+        if (m.id === 'pack') { for (let x = 0; x < Math.floor(k / 2); x++) uno(pack.opcion_id, false); if (k % 2) uno(o.opcion_id, false); }
+        else if (m.id === '3x2') { for (let x = 0; x < Math.floor(k / 3); x++) uno(o.opcion_id, true); for (let x = 0; x < k % 3; x++) uno(o.opcion_id, false); }
+        else for (let x = 0; x < k; x++) uno(o.opcion_id, false);
+        if (m.id !== 'sueltas') toast(`${m.e} ${m.id === 'pack' ? 'Pack' : 'Promo 3×2'} en el carrito: ${money0(m.total)}`);
+        setTimeout(() => $('#carrito', v)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 420);
+      };
+      const elegirModo = (ms, k) => {
+        const base = ms[0].total;
+        c.innerHTML = `<div class="hoja-cab hc-cab"><button type="button" class="hc-back" data-atras>‹ Cantidad</button>
+            <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+          <div class="hoja-cuerpo"><div class="hc-guia"><b>3</b> ¿Cómo se lo vendes?</div>
+            <div class="hc-sel"><span class="cat-e">${ico}</span><div><b>${k} × ${esc(i.producto || i.sku)} · ${esc(tamOp(o, i))}</b>
+              <div class="muted small">Cada forma lleva su precio</div></div></div>
+            <div class="hc-modos" style="margin-top:12px">${ms.map((m) => `<button type="button" class="hc-modo m-${m.id}" data-m="${m.id}">
+              <span class="m-e">${m.e}</span><span><b>${m.t}</b><small>${m.s}</small></span>
+              <span class="m-t">${money0(m.total)}${base - m.total > 0 ? `<em>ahorra ${money0(base - m.total)}</em>` : ''}</span></button>`).join('')}</div>
+            <div class="small muted" style="margin-top:12px">Los packs y las promos quedan marcados en el carrito y en la venta.</div></div>`;
+        cerrar();
+        $('[data-atras]', c).addEventListener('click', () => { FX.tap(); cantidad(o, i); });
+        $$('[data-m]', c).forEach((b) => b.addEventListener('click', () => meter(ms.find((m) => m.id === b.dataset.m), k, b.getBoundingClientRect())));
+      };
       let n = 1;
       const tres = promoHoy && o.promo_3x2 && o.piezas === 1;
       c.innerHTML = `<div class="hoja-cab hc-cab"><button type="button" class="hc-back" data-atras>‹ ${esc(CAT[k] || k)}</button>
@@ -429,9 +489,8 @@ VIEWS['ventas'] = async (v, q) => {
         <div class="hoja-pie"><button type="button" class="btn btn-primary btn-lg hp-ok" id="hc-ok">Agregar</button></div>`;
       const pinta = () => {
         $('#hc-n', c).textContent = n;
-        const gratis = tres ? Math.floor(n / 3) : 0;
-        $('#hc-ok', c).textContent = `Agregar ${n} · ${money0((n - gratis) * o.precio)}`;
-        $('#hc-info', c).textContent = gratis ? `3×2: ${gratis} ${gratis === 1 ? 'va' : 'van'} de regalo` : `Te ${max === 1 ? 'alcanza para 1' : `alcanza para ${max}`}`;
+        $('#hc-ok', c).textContent = modos(n).length > 1 ? `Siguiente · ${n} ${n === 1 ? 'pieza' : 'piezas'} →` : `Agregar ${n} · ${money0(n * o.precio)}`;
+        $('#hc-info', c).textContent = `Te alcanza para ${max}`;
         $('[data-n="-1"]', c).disabled = n <= 1; $('[data-n="1"]', c).disabled = n >= max;
         $$('[data-fijo]', c).forEach((b) => b.classList.toggle('on', +b.dataset.fijo === n));
       };
@@ -439,11 +498,9 @@ VIEWS['ventas'] = async (v, q) => {
       $$('[data-fijo]', c).forEach((b) => b.addEventListener('click', () => { n = +b.dataset.fijo; FX.tap(); pinta(); }));
       $('[data-atras]', c).addEventListener('click', () => { FX.tap(); lista(); });
       $('#hc-ok', c).addEventListener('click', () => {
-        const r = $('#hc-ok', c).getBoundingClientRect();
-        Hoja.cerrar(h);
-        const tile = $(`.stk[data-pres="${o.presentacion_id}"]`, v);
-        for (let x = 0; x < n; x++) agregar(o.opcion_id, false, tile, x === 0 ? r : null);
-        setTimeout(() => $('#carrito', v)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 420);
+        const ms = modos(n);
+        if (ms.length > 1) return elegirModo(ms, n);
+        meter(ms[0], n, $('#hc-ok', c).getBoundingClientRect());
       });
       cerrar();
       pinta();
@@ -680,7 +737,7 @@ VIEWS['ventas'] = async (v, q) => {
       for (let k = 0; k < tres; k++) agregar(o.opcion_id, true, null, desde);
       for (let k = 0; k < +it.cantidad - tres * 3; k++) agregar(o.opcion_id, false, null, desde);
     }
-    auto3x2 = true;
+    auto3x2 = false;
     pintarPedBot();
     if (faltan) toast(`${faltan} producto(s) del pedido no están en tu catálogo: agrégalos a mano`, true);
     else if (Math.abs(total() - +p.total) > 0.5) toast(`Revisa: la venta suma ${money0(total())} y el bot cobró ${money0(p.total)}`, true);
@@ -882,7 +939,8 @@ VIEWS['ventas'] = async (v, q) => {
       const c = $('#cesta-ico', v); c?.classList.remove('trago'); void c?.offsetWidth; c?.classList.add('trago');
     };
   }
-  let auto3x2 = true;   // apagado mientras se llena un pedido del bot (respeta lo que el bot cobró)
+  // 3×2 ya no se aplica solo (Luis, 16 dic): al elegir 3 o más el vendedor escoge «sueltas» o «3×2» (abrirCat → cantidad)
+  let auto3x2 = false;
   function agregar(opId, promo, tile, desde) {
     const o = opDe(opId);
     const nuevo = necesita(o, promo);
@@ -929,7 +987,7 @@ VIEWS['ventas'] = async (v, q) => {
       ${cart.length ? `<div class="cart">${cart.map((l, i) => {
       const o = opDe(l.opcion_id);
       return `<div class="cart-l pop">
-        <div class="cart-d"><b>${esc(o.descripcion)}${o.piezas > 1 ? ' · ' + esc(o.opcion) : ''}</b>${l.promo ? ' <span class="badge b-brand">3×2</span>' : ''}
+        <div class="cart-d"><b>${esc(o.descripcion)}${o.piezas > 1 ? ' · ' + esc(o.opcion) : ''}</b>${l.promo ? '<span class="cart-tag t-3x2">🎉 Promo 3×2</span>' : o.piezas > 1 ? '<span class="cart-tag t-pack">📦 Pack</span>' : ''}
           <div class="small muted">${piezasLinea(l)} pz${l.promo ? ` (${l.cantidad} gratis)` : ''}</div></div>
         <div class="qty"><button type="button" data-q="-1" data-i="${i}" aria-label="Menos">−</button><span>${l.cantidad}</span><button type="button" data-q="1" data-i="${i}" aria-label="Más">+</button></div>
         <b class="cart-s">${money0(subLinea(l))}</b></div>`;
@@ -990,6 +1048,15 @@ VIEWS['ventas'] = async (v, q) => {
       tb.classList.toggle('hidden', !nt || (tel && tb.classList.contains('hidden')));
       $('#hp-telnota', v).textContent = metodo === 'credito' ? '(obligatorio para crédito)' : hayTr() ? '(obligatorio por transferencia)' : '(obligatorio: lleva Pack o 3×2)';
     }
+    // con descuento la nota se abre sola: «¿por qué?», la leen Luis y Vicente al firmar
+    const nb = $('#notabox', v);
+    if (nb) {
+      const conD = d > 0;
+      if (conD && !nb.dataset.auto) { nb.open = true; nb.dataset.auto = 1; }
+      if (!conD) delete nb.dataset.auto;
+      $('#notasum', v).textContent = conD ? `📝 ¿Por qué el descuento? ${admin ? '(opcional)' : '(obligatorio)'}` : '📝 Agregar nota';
+      $('#nota', v).placeholder = conD ? 'Ej. cliente frecuente, compró 5 bolsas' : 'Ej. entregar después de las 5';
+    }
     pintarSig();
   }
 
@@ -1000,6 +1067,10 @@ VIEWS['ventas'] = async (v, q) => {
     if (!cart.length) return toast('Agrega al menos un producto', true);
     if (!cliente) { irA('#cliente'); return toast('Escribe el nombre del cliente', true); }
     if (!metodo) return toast('Elige efectivo, transferencia o mixto', true);
+    if (!admin && descuento() > 0 && $('#nota', v).value.trim().length < 4) {
+      const nb = $('#notabox', v); nb.open = true; $('#nota', v).focus();
+      return toast('Escribe por qué hiciste el descuento: lo leen Luis y Vicente al firmar', true);
+    }
     if (metodo === 'credito' && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
       pedirTel();
       return toast('Para vender a crédito escribe el teléfono del cliente (10 dígitos)', true);
