@@ -74,6 +74,7 @@
 
 /* ───────── salidas ───────── */
 .cs-tab-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.cs-reint { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .cs-k { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; margin-bottom: 16px; }
 .cs-k > div { padding: 14px 16px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--border); }
 .cs-k > div.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }

@@ -227,8 +227,24 @@
     const cargar = async (rg) => {
       const yo = ++n;
       let T, L;
-      try { [T, L] = await Promise.all([API.rpc('gastos_tablero', { p_desde: rg.desde, p_hasta: rg.hasta }), DobleLlave.lista('gasto')]); }
-      catch (e) { if (yo === n) cuerpo.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; return; }
+      const pedir = () => Promise.all([API.rpc('gastos_tablero', { p_desde: rg.desde, p_hasta: rg.hasta }), DobleLlave.lista('gasto')]);
+      try { [T, L] = await pedir(); }
+      catch (e) {
+        // Un corte breve (Safari: «Load failed») no debe dejar el aviso pegado: se reintenta solo una vez
+        const corte = /Sin conexión/.test(e.message);
+        if (corte && yo === n) {
+          await new Promise((r) => setTimeout(r, 1500));
+          if (yo !== n) return;
+          try { [T, L] = await pedir(); e = null; } catch (e2) { e = e2; }
+        }
+        if (e) {
+          if (yo !== n) return;
+          cuerpo.innerHTML = `<div class="alert alert-err cs-reint"><span>${esc(corte ? 'No se pudieron cargar las salidas: se cortó el internet un momento.' : e.message)}</span>
+            <button type="button" class="btn btn-sm" data-reintentar>↻ Reintentar</button></div>`;
+          $('[data-reintentar]', cuerpo).onclick = () => { cuerpo.innerHTML = '<div class="empty">Cargando…</div>'; cargar(rg); };
+          return;
+        }
+      }
       if (yo !== n) return;
       const pend = L.lista.filter((x) => x.estado === 'pendiente');
       const pendTot = pend.reduce((t, x) => t + +x.params.monto, 0);
