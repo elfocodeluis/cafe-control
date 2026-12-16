@@ -76,7 +76,9 @@ VIEWS['ventas'] = async (v, q) => {
   const usadas = (presId) => cart.reduce((s, l) => s + (opDe(l.opcion_id).presentacion_id === presId ? piezasLinea(l) : 0), 0);
   const productos = () => cart.reduce((s, l) => s + subLinea(l), 0);
   const descuento = () => {
-    if (!admin || ajuste.valor === '') return 0;
+    // vendedor: solo lo que la base le permite (descV.tope) y nunca en pedidos del bot
+    if (!admin) return pedBot || !descV.tope ? 0 : Math.min(descV.valor, descV.tope, productos());
+    if (ajuste.valor === '') return 0;
     const val = +ajuste.valor || 0;
     const d = ajuste.modo === 'desc' ? val : productos() + envio() - val;
     return Math.max(0, Math.min(productos(), Math.round(d * 100) / 100));
@@ -115,6 +117,9 @@ VIEWS['ventas'] = async (v, q) => {
   let limpiarForm = false;
   function pintarNueva() {
     const box = $('#nueva', v);
+    const pagoAbierto = window.Hoja?.abierta($('#hoja-pago', v));
+    if (pagoAbierto) Hoja.cerrar($('#hoja-pago', v), { inmediato: true });
+    window.Hoja?.abierta($('#hoja-cat', v)) && Hoja.cerrar($('#hoja-cat', v), { inmediato: true });
     const keep = limpiarForm ? [] : ['cliente', 'telefono', 'nota'].map((id) => [id, $('#' + id, v)?.value || '']);
     limpiarForm = false;
     if (tipo === 'paqueteria' && !puedePaq()) tipo = 'local';
@@ -146,12 +151,21 @@ VIEWS['ventas'] = async (v, q) => {
       ${tipo === 'paqueteria' ? `<div class="paso paso-mun ${munId ? '' : 'falta'}" id="pasomun"><div class="paso-n">3</div><div class="paso-b"><div class="paso-t">¿A qué municipio va? <span class="muted small" style="font-weight:400">el cliente paga ${money0(perfil.envio_cobro_paqueteria)}, o lo que cobra la paquetería si es más (abajo)</span></div>
         <div class="mun-grid" id="muns">${municipios.length ? municipios.map((m) => `<button type="button" class="mun ${m.id === munId ? 'on' : ''}" data-mun="${m.id}"><span>${esc(m.nombre)}</span><b>${money0(m.precio)}</b></button>`).join('') : '<div class="empty">No hay municipios. El admin los agrega en Precios.</div>'}</div>
       </div></div>` : ''}
-      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 4 : 3}</div><div class="paso-b"><div class="paso-t">¿Qué se lleva? <span class="muted small" style="font-weight:400">${admin ? `stock de ${esc(vend().nombre)}` : 'tu stock'} · toca para agregar</span></div>
+      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 4 : 3}</div><div class="paso-b"><div class="paso-t">¿Qué se lleva? <span class="muted small" style="font-weight:400">${admin ? `stock de ${esc(vend().nombre)}` : 'tu stock'} · elige una categoría</span></div>
+        <div class="cat-dock" id="catdock"></div>
         <div class="pk" id="prods">${stockTiles() || '<div class="empty">Sin piezas para vender</div>'}</div>
         <div id="carrito" class="cesta"></div>
       </div></div>
-      <div class="paso"><div class="paso-n">${tipo === 'paqueteria' ? 5 : 4}</div><div class="paso-b"><div class="paso-t">Pago</div>
-        <div class="tiles tiles-3 ${admin ? 'tiles-4' : ''}" id="metodos" style="margin-top:12px">
+      <div class="hoja hoja-cat" id="hoja-cat" hidden role="dialog" aria-modal="true" aria-label="Productos de la categoría"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hcat"></div></div></div>
+      <div class="hoja hoja-pago" id="hoja-pago" hidden role="dialog" aria-modal="true" aria-labelledby="hp-tit"><div class="hoja-panel">
+        <div class="hoja-asa"></div>
+        <div class="hoja-cab hp-cab">
+          <div><div class="hp-k" id="hp-tit">Cobrar a <b id="hp-cli"></b></div><div class="hp-total" id="hp-total">$0</div><div class="hp-lineas" id="hp-lineas"></div></div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button>
+        </div>
+        <div class="hoja-cuerpo">
+        <div class="hp-paso"><div class="hp-n">1</div><div class="hp-b"><div class="hp-t">¿Cómo te pagó?</div>
+        <div class="tiles tiles-3 ${admin ? 'tiles-4' : ''}" id="metodos">
           <button type="button" class="tile ${metodo === 'efectivo' ? 'on' : ''}" data-m="efectivo" ${tipo === 'paqueteria' ? 'disabled' : ''}><span class="tile-e">💵</span><span class="tile-t">Efectivo</span><span class="tile-s">${tipo === 'paqueteria' ? 'No aplica en paquetería' : 'Se cobra en mano'}</span></button>
           <button type="button" class="tile ${metodo === 'transferencia' ? 'on' : ''}" data-m="transferencia"><span class="tile-e">🏦</span><span class="tile-t">Transferencia</span><span class="tile-s">Se verifica en el banco</span></button>
           <button type="button" class="tile ${metodo === 'mixto' ? 'on' : ''}" data-m="mixto" ${tipo === 'paqueteria' ? 'disabled' : ''}><span class="tile-e">🔀</span><span class="tile-t">Mixto</span><span class="tile-s">${tipo === 'paqueteria' ? 'No aplica en paquetería' : 'Parte y parte'}</span></button>
@@ -167,6 +181,7 @@ VIEWS['ventas'] = async (v, q) => {
           <label class="field"><span>💵 ¿Cuánto pagó en efectivo?</span><input id="efmix" type="number" min="1" step="any" inputmode="decimal" placeholder="Ej. 200" value="${esc(efMix)}"></label>
           <div class="field"><span>🏦 El resto por transferencia</span><div class="mix-resto" id="mixresto">—</div></div>
         </div>
+        <label class="field hp-tel hidden" id="hp-telbox" style="margin-top:12px"><span>📱 Teléfono del cliente <i class="muted" id="hp-telnota">(10 dígitos)</i></span><input id="tel2" type="tel" inputmode="tel" placeholder="10 dígitos" autocomplete="off"></label>
         <div class="${hayTr() ? '' : 'hidden'}" id="trbox">
           <button type="button" class="extra-btn ${extraN() ? 'on' : ''}" id="extrabtn" aria-expanded="${extraAbierto || !!extraN()}">
             <span class="extra-e">💵<i>+</i></span>
@@ -178,18 +193,35 @@ VIEWS['ventas'] = async (v, q) => {
               <input id="extra" type="number" min="0" step="any" inputmode="decimal" placeholder="Ej. 100" value="${esc(extra)}"></label>
             <div class="extra-chips">${[50, 100, 150, 200].map((n) => `<button type="button" class="chip" data-ex="${n}">${money0(n)}</button>`).join('')}<button type="button" class="chip" data-ex="0">Quitar</button></div>
           </div>
-        </div>
-        ${admin ? `<details class="ajuste" ${ajuste.valor !== '' ? 'open' : ''}><summary>Descuento o precio especial <span class="badge b-brand">solo admin</span></summary>
+        </div></div></div>
+        <div class="hp-paso"><div class="hp-n">2</div><div class="hp-b"><div class="hp-t">¿Le haces descuento? <span class="muted small" style="font-weight:400">opcional</span></div>
+        ${admin ? `<details class="ajuste" ${ajuste.valor !== '' ? 'open' : ''}><summary>🏷️ Descuento o precio especial <span class="badge b-brand">solo admin</span></summary>
           <div class="inline" style="margin-top:10px"><div class="seg seg-sm" id="ajm"><button type="button" data-a="desc" class="${ajuste.modo === 'desc' ? 'on' : ''}">Descuento $</button><button type="button" data-a="final" class="${ajuste.modo === 'final' ? 'on' : ''}">Precio final $</button></div>
-          <input id="ajv" type="number" min="0" step="any" inputmode="decimal" value="${esc(ajuste.valor)}" style="max-width:160px" placeholder="0"></div></details>` : ''}
-        <details class="ajuste"><summary>Agregar nota</summary><input id="nota" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></details>
+          <input id="ajv" type="number" min="0" step="any" inputmode="decimal" value="${esc(ajuste.valor)}" style="max-width:160px" placeholder="0"></div></details>`
+          : '<div class="dsc" id="dsc"></div>'}
+        <details class="ajuste"><summary>📝 Agregar nota</summary><input id="nota" style="margin-top:10px" placeholder="Ej. entregar después de las 5"></details>
+        </div></div>
+        <div class="hp-paso hp-fin"><div class="hp-n">3</div><div class="hp-b"><div class="hp-t">Revisa y cobra</div><div class="small hp-desg" id="vdesg"></div></div></div>
+        </div>
+        <div class="hoja-pie"><button class="btn btn-primary btn-lg hp-ok" id="vguardar" type="button">Cobrar</button></div>
       </div></div>
       <div class="cobrar">
-        <div class="cob-izq" id="cobizq" role="button" tabindex="0" aria-label="Ver u ocultar el detalle del cobro"><div class="cob-lineas" id="vlineas"></div><div class="muted small cob-tit">Total a cobrar</div><div class="big" id="vtotal">$0</div><div class="small muted" id="vdesg"></div></div>
-        <button class="btn btn-primary btn-lg" id="vguardar" type="button">Cobrar</button>
+        <div class="cob-izq" id="cobizq" role="button" tabindex="0" aria-label="Ver u ocultar lo que se lleva"><div class="cob-lineas" id="vlineas"></div><div class="muted small cob-tit">Total a cobrar</div><div class="big" id="vtotal">$0</div></div>
+        <button class="btn btn-primary btn-lg cob-sig" id="vsig" type="button">Pagar</button>
       </div>`;
 
     keep.forEach(([id, val]) => { const el = $('#' + id, box); if (el && val) el.value = val; });
+    // Con el teclado abierto la barra de cobro se esconde: no tapa lo que se escribe (captura de Rola, 16 dic)
+    box.addEventListener('focusin', (e) => { if (e.target.matches('input, textarea, select') && !e.target.closest('.hoja')) box.classList.add('tecleando'); });
+    box.addEventListener('focusout', () => setTimeout(() => { if (!box.contains(document.activeElement) || !document.activeElement.matches('input, textarea, select')) box.classList.remove('tecleando'); }, 120));
+    $('#vsig', box).addEventListener('click', siguientePaso);
+    // el teléfono vive en el paso 1; en la hoja de pago se pide aquí mismo cuando hace falta (transferencia, crédito, Pack)
+    const tel1 = $('#telefono', box), tel2 = $('#tel2', box);
+    tel2.addEventListener('input', () => { tel1.value = tel2.value; tel2.closest('.field')?.classList.remove('falta-campo'); });
+    tel1.addEventListener('input', () => { tel2.value = tel1.value; });
+    pintarCats();
+    if (pagoAbierto && cart.length) abrirPago();
+    $('#cliente', box).addEventListener('input', pintarSig);
     // Celular (vender.css): la barra de cobro es una píldora; tocar el total abre o cierra el detalle
     const cobIzq = $('#cobizq', box);
     const abrirCob = (e) => { if (e.target.closest('[data-quitar]')) return; cobIzq.closest('.cobrar').classList.toggle('abierta'); FX.tap(); };
@@ -214,6 +246,7 @@ VIEWS['ventas'] = async (v, q) => {
       metodo = b.dataset.m; $$('#metodos .tile', box).forEach((x) => x.classList.toggle('on', x === b));
       $('#mixbox', box).classList.toggle('hidden', metodo !== 'mixto'); $('#trbox', box).classList.toggle('hidden', !hayTr());
       $('#credbox', box)?.classList.toggle('hidden', metodo !== 'credito');
+      FX.tap();
       pintarCarrito();
       if (metodo === 'mixto') $('#efmix', box).focus();
       totales();
@@ -249,6 +282,175 @@ VIEWS['ventas'] = async (v, q) => {
     $('#cliente', box).addEventListener('change', buscarPedBot);
     pintarPedBot();
     pintarCarrito();
+  }
+
+  /* ---------- flujo de celular (Luis, 16 dic): categorías → producto → cantidad · botón «siguiente» · hoja de pago ----------
+     El vendedor nunca ve un botón de cobrar encima de todo: la barra de abajo le dice qué sigue y, cuando ya está todo,
+     abre la hoja de pago (cómo pagó, descuento, revisar y cobrar). Hojas: web/hoja.js. */
+  // lo que falta ANTES de cobrar, en el orden en que se llena la venta
+  function faltaAntes() {
+    if (!cart.length) return { txt: 'Elige productos', ir: '#catdock' };
+    if (tipo === 'paqueteria' && !mun()) return { txt: 'Elige el municipio', ir: '#pasomun' };
+    if (!$('#cliente', v)?.value.trim()) return { txt: '¿Para quién es?', ir: '#cliente' };
+    return null;
+  }
+  function pintarSig() {
+    const sig = $('#vsig', v);
+    if (!sig) return;
+    const f = faltaAntes();
+    sig.innerHTML = f ? `<small>Sigue</small>${esc(f.txt)}` : `<small>Listo</small>Pagar ${money0(total())} →`;
+    sig.classList.toggle('falta', !!f);
+  }
+  function siguientePaso() {
+    const f = faltaAntes();
+    if (!f) return abrirPago();
+    FX.tap();
+    const el = $(f.ir, v);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el.matches('input')) setTimeout(() => el.focus({ preventScroll: true }), 380);
+    const paso = el.closest('.paso') || el;
+    paso.classList.remove('llama'); void paso.offsetWidth; paso.classList.add('llama');
+  }
+  // fuera de la hoja de pago: la cierra y lleva al campo
+  function irA(sel) {
+    const el = $(sel, v), h = $('#hoja-pago', v);
+    if (el && h && !h.contains(el) && Hoja.abierta(h)) Hoja.cerrar(h);
+    setTimeout(() => { el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }, 300);
+  }
+  const necesitaTel = () => metodo === 'credito' || hayTr() || cart.some((l) => opDe(l.opcion_id)?.paquete);
+  function pedirTel() {
+    $('#hp-telbox', v)?.classList.remove('hidden');
+    const t = $('#tel2', v); t.value = $('#telefono', v).value; t.focus();
+    t.closest('.field')?.classList.add('falta-campo');
+  }
+  function abrirPago() {
+    const h = $('#hoja-pago', v);
+    if (!h) return;
+    $('#hp-cli', v).textContent = $('#cliente', v).value.trim();
+    $('#tel2', v).value = $('#telefono', v).value;
+    Hoja.abrir(h);
+    FX.tap();
+    pintarDsc();
+    totales();
+  }
+
+  /* descuento del vendedor (Luis, 16 dic): solo ventas a mano, nunca pedidos del bot; tope = lo más bajo entre el 15 % del
+     precio y el 25 % de la ganancia (precio − costo − comisión), en múltiplos de $10. Sale de la ganancia del negocio, no de
+     la comisión. La venta se cobra al momento y queda «por firmar» por los dos administradores (aviso por Telegram,
+     campanita, Crib y WhatsApp). La base lo calcula y lo revisa (public.descuento_tope); si aún no existe, el botón espera. */
+  const descV = { tope: null, valor: 0, n: 0 };
+  async function pintarDsc() {
+    const el = $('#dsc', v);
+    if (!el) return;
+    if (pedBot) { descV.valor = 0; el.innerHTML = '<div class="dsc-off">🤖 Es un pedido del bot: se cobra lo que el bot cotizó, sin descuento.</div>'; return; }
+    if (!cart.length) { el.innerHTML = ''; return; }
+    const yo = ++descV.n;
+    el.innerHTML = '<div class="dsc-off">Calculando cuánto puedes descontar…</div>';
+    const r = await API.rpc('descuento_tope', { p_items: cart.map((l) => ({ opcion_id: l.opcion_id, cantidad: l.cantidad, promo: l.promo })) }).catch(() => null);
+    if (yo !== descV.n || !el.isConnected) return;
+    if (!r || r.tope == null) {
+      descV.tope = null; descV.valor = 0;
+      el.innerHTML = '<button type="button" class="dsc-b" disabled><span class="dsc-e">🏷️</span><span><b>Descuento</b><small>Muy pronto: con aviso y firma de Luis y Vicente</small></span></button>';
+      return totales();
+    }
+    descV.tope = Math.max(0, Math.floor(+r.tope / 10) * 10);
+    if (descV.valor > descV.tope) descV.valor = 0;
+    if (!descV.tope) { descV.valor = 0; el.innerHTML = '<div class="dsc-off">🏷️ Esta venta no deja margen para descuento.</div>'; return totales(); }
+    const n = Math.min(4, descV.tope / 10);
+    const pasos = [...new Set(Array.from({ length: n }, (_, k) => Math.round((descV.tope * (k + 1)) / n / 10) * 10))];
+    el.innerHTML = `<div class="dsc-cab">🏷️ Puedes descontar hasta <b>${money0(descV.tope)}</b></div>
+      <div class="dsc-chips"><button type="button" class="chip ${descV.valor ? '' : 'on'}" data-dv="0">Sin descuento</button>
+        ${pasos.map((x) => `<button type="button" class="chip ${descV.valor === x ? 'on' : ''}" data-dv="${x}">−${money0(x)}</button>`).join('')}</div>
+      <div class="small muted dsc-nota">Sale de la ganancia del negocio: tu comisión no cambia. Les llega aviso a Luis y Vicente y lo firman después.</div>`;
+    $$('[data-dv]', el).forEach((b) => b.addEventListener('click', () => {
+      descV.valor = +b.dataset.dv; FX.tap();
+      $$('[data-dv]', el).forEach((x) => x.classList.toggle('on', x === b));
+      totales();
+    }));
+    totales();
+  }
+
+  /* ¿Qué se lleva?: una píldora por categoría → hoja con sus productos → cantidad */
+  function catsDisponibles() {
+    const m = new Map();
+    inv.filter((i) => i.piezas > 0 && opsDe(i.presentacion_id).length).forEach((i) => {
+      const k = i.categoria || 'cafe';
+      const c = m.get(k) || { k, q: 0, orden: 1e9 };
+      c.q += Math.max(0, quedan(i.presentacion_id)); c.orden = Math.min(c.orden, ordenCat(i.presentacion_id));
+      m.set(k, c);
+    });
+    return [...m.values()].sort((a, b) => a.orden - b.orden);
+  }
+  function pintarCats() {
+    const d = $('#catdock', v);
+    if (!d) return;
+    const cs = catsDisponibles();
+    d.innerHTML = cs.map((c) => `<button type="button" class="cat-b cat-${c.k} ${c.q ? '' : 'agotada'}" data-cat="${c.k}">
+      <span class="cat-e">${ICO_CAT[c.k] || '☕'}</span><b>${esc(CAT[c.k] || c.k)}</b><i>${c.q}</i></button>`).join('');
+    d.onclick = (e) => { const b = e.target.closest('[data-cat]'); if (b) abrirCat(b.dataset.cat); };
+  }
+  const tamOp = (o, i) => (o.piezas > 1 ? nomOp(o) : i.presentacion === 'Pieza' ? '1 pieza' : i.presentacion);
+  function abrirCat(k) {
+    const h = $('#hoja-cat', v), c = $('#hcat', v);
+    if (!h) return;
+    const ico = ICO_CAT[k] || '☕';
+    const items = inv.filter((i) => (i.categoria || 'cafe') === k && i.piezas > 0 && opsDe(i.presentacion_id).length)
+      .sort((a, b) => ordenCat(a.presentacion_id) - ordenCat(b.presentacion_id));
+    const prods = [];
+    items.forEach((i) => { let p = prods.find((x) => x.sku === i.sku); if (!p) prods.push(p = { sku: i.sku, nombre: i.producto || i.sku, items: [] }); p.items.push(i); });
+    const cerrar = () => $$('[data-hoja-cerrar]', c).forEach((b) => { b.onclick = () => Hoja.cerrar(h); });
+    const lista = () => {
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">${ico}</span>${esc(CAT[k] || k)}</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo"><div class="hc-guia"><b>1</b> Elige el producto</div>
+        ${prods.map((p) => `<div class="hc-prod stk-${k}"><div class="hc-pn">${esc(p.nombre)}</div><div class="hc-ops">
+          ${p.items.flatMap((i) => opsDe(i.presentacion_id).map((o) => {
+            const q = quedan(i.presentacion_id), max = Math.floor(q / o.piezas);
+            return `<button type="button" class="hc-op" data-op="${o.opcion_id}" data-pres="${i.presentacion_id}" ${max < 1 ? 'disabled' : ''}>
+              <b>${esc(tamOp(o, i))}</b><span>${money0(o.precio)}</span><small>${max < 1 ? 'agotado' : o.piezas > 1 ? `${o.piezas} pz · alcanza para ${max}` : `${q} ${q === 1 ? 'queda' : 'quedan'}`}</small></button>`;
+          })).join('')}</div></div>`).join('') || '<div class="empty">No te queda nada de esta categoría</div>'}
+        </div>`;
+      cerrar();
+      $$('.hc-op', c).forEach((b) => b.addEventListener('click', () => { FX.tap(); cantidad(opDe(b.dataset.op), items.find((i) => i.presentacion_id === +b.dataset.pres)); }));
+    };
+    const cantidad = (o, i) => {
+      const max = Math.floor(quedan(o.presentacion_id) / o.piezas);
+      let n = 1;
+      const tres = promoHoy && o.promo_3x2 && o.piezas === 1;
+      c.innerHTML = `<div class="hoja-cab hc-cab"><button type="button" class="hc-back" data-atras>‹ ${esc(CAT[k] || k)}</button>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo hc-cant"><div class="hc-guia"><b>2</b> ¿Cuántas?</div>
+          <div class="hc-sel stk-${k}"><span class="cat-e">${ico}</span><div><b>${esc(i.producto || i.sku)} · ${esc(tamOp(o, i))}</b>
+            <div class="muted small">${money0(o.precio)} cada una${tres ? ' · hoy 3×2' : ''}</div></div></div>
+          <div class="hc-step"><button type="button" data-n="-1" aria-label="Una menos">−</button><output id="hc-n" aria-live="polite">1</output><button type="button" data-n="1" aria-label="Una más">+</button></div>
+          <div class="hc-rapidos">${[1, 2, 3, 5, 10].filter((x) => x <= max).map((x) => `<button type="button" class="chip" data-fijo="${x}">${x}</button>`).join('')}</div>
+          <div class="hc-info small muted" id="hc-info"></div></div>
+        <div class="hoja-pie"><button type="button" class="btn btn-primary btn-lg hp-ok" id="hc-ok">Agregar</button></div>`;
+      const pinta = () => {
+        $('#hc-n', c).textContent = n;
+        const gratis = tres ? Math.floor(n / 3) : 0;
+        $('#hc-ok', c).textContent = `Agregar ${n} · ${money0((n - gratis) * o.precio)}`;
+        $('#hc-info', c).textContent = gratis ? `3×2: ${gratis} ${gratis === 1 ? 'va' : 'van'} de regalo` : `Te ${max === 1 ? 'alcanza para 1' : `alcanza para ${max}`}`;
+        $('[data-n="-1"]', c).disabled = n <= 1; $('[data-n="1"]', c).disabled = n >= max;
+        $$('[data-fijo]', c).forEach((b) => b.classList.toggle('on', +b.dataset.fijo === n));
+      };
+      $$('[data-n]', c).forEach((b) => b.addEventListener('click', () => { n = Math.min(max, Math.max(1, n + +b.dataset.n)); FX.tap(); const o2 = $('#hc-n', c); o2.classList.remove('bump'); void o2.offsetWidth; o2.classList.add('bump'); pinta(); }));
+      $$('[data-fijo]', c).forEach((b) => b.addEventListener('click', () => { n = +b.dataset.fijo; FX.tap(); pinta(); }));
+      $('[data-atras]', c).addEventListener('click', () => { FX.tap(); lista(); });
+      $('#hc-ok', c).addEventListener('click', () => {
+        const r = $('#hc-ok', c).getBoundingClientRect();
+        Hoja.cerrar(h);
+        const tile = $(`.stk[data-pres="${o.presentacion_id}"]`, v);
+        for (let x = 0; x < n; x++) agregar(o.opcion_id, false, tile, x === 0 ? r : null);
+        setTimeout(() => $('#carrito', v)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 420);
+      });
+      cerrar();
+      pinta();
+    };
+    lista();
+    Hoja.abrir(h);
+    FX.tap();
   }
 
   /* ---------- pedidos del bot que ya tomó el vendedor en el grupo (Nivel 2) ----------
@@ -345,21 +547,34 @@ VIEWS['ventas'] = async (v, q) => {
     if (!box) return;
     const lista = await API.rpc('pedidos_bot_mios', { p_vendedor: admin ? vendId : null }).catch(() => []);
     if (yo !== cargaN) return;
+    const hb0 = $('#hoja-bot', v), botAbierta = window.Hoja?.abierta(hb0);
+    if (botAbierta) Hoja.cerrar(hb0, { inmediato: true });
     if (!Array.isArray(lista) || !lista.length) { box.innerHTML = ''; return; }
-    const quien = admin ? esc(vend().nombre) : 'ti';
-    box.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="card-head"><h2>🤖 Pedidos del bot para ${quien}</h2>
-        <span class="muted small">${lista.filter((p) => p.listo).length} por confirmar</span></div>
-      ${lista.map((p) => `<div class="pp-aviso" style="margin-top:8px">
-        <div class="small">${p.listo ? '⭐ <b>Venta recomendada</b> · ' : ''}<b>Pedido #${p.id}</b> · ${esc(p.cliente || 'sin nombre')} · ${money0(p.total)}
-          · ${p.tipo === 'municipio' ? '📦 ' + esc(p.municipio || '') : '🛵 local'}</div>
-        <div class="small" style="margin:4px 0">${(p.items || []).map((i) => `${i.cantidad} × ${esc(i.producto)} ${esc(i.piezas > 1 ? i.opcion || '' : i.presentacion)}`).join(' · ')}</div>
-        <div class="small">${p.metodo === 'efectivo' ? '💵 Efectivo' : p.deposito_verificado ? `✅ Depósito verificado ${money0(p.deposito?.monto)}` : '⏳ Depósito sin verificar'}
-          · ${p.estado === 'asignado' ? `🙋 Lo tomaste ${p.asignado_en ? hora(p.asignado_en) : ''}` : `${p.tipo === 'municipio' ? '📦 Enviado' : '✅ Entregado'} ${p.entregado_en ? hora(p.entregado_en) : ''}`}</div>
-        <div class="inline" style="margin-top:8px">${p.listo
-          ? `<button type="button" class="btn btn-sm btn-primary" data-bconf="${p.id}">Confirmar venta</button>`
-          : `<span class="small muted">${p.estado === 'asignado'
-            ? `Cuando lo ${p.tipo === 'municipio' ? 'envíes, vota «📦 Enviado»' : 'entregues, vota «✅ Entregado y cobrado»'} en el grupo`
-            : esc(p.falta || '')}</span>`}${puedeCancelar(p) ? ` <button type="button" class="btn btn-sm" data-bcanc="${p.id}">❌ Cancelar</button>` : ''}${ME?.rol === 'admin' ? ` <button type="button" class="btn btn-sm" data-bcamb="${p.id}">☕ Cambiar producto</button>` : ''}</div></div>`).join('')}</div>`;
+    // Luis, 16 dic: un solo botón; la lista sale en una hoja flotante y solo con lo que le toca a este vendedor
+    const porConf = lista.filter((p) => p.listo), porEnt = lista.filter((p) => !p.listo);
+    const tarjeta = (p) => `<article class="hb-p ${p.listo ? 'listo' : ''}">
+        <div class="hb-l1"><b>#${p.id} · ${esc(p.cliente || 'sin nombre')}</b><span class="hb-m">${money0(p.total)}</span></div>
+        <div class="hb-l2">${(p.items || []).map((i) => `${i.cantidad} × ${esc(i.producto)} ${esc(i.piezas > 1 ? i.opcion || '' : i.presentacion)}`).join(' · ')}</div>
+        <div class="hb-l3"><span>${p.metodo === 'efectivo' ? '💵 Efectivo' : p.deposito_verificado ? `✅ Depósito ${money0(p.deposito?.monto)}` : '⏳ Depósito sin verificar'}</span>
+          <span>${p.tipo === 'municipio' ? '📦 ' + esc(p.municipio || '') : '🛵 Local'}</span>
+          <span>${p.estado === 'asignado' ? `🙋 Lo tomaste ${p.asignado_en ? hora(p.asignado_en) : ''}` : `${p.tipo === 'municipio' ? '📦 Enviado' : '✅ Entregado'} ${p.entregado_en ? hora(p.entregado_en) : ''}`}</span></div>
+        ${!p.listo ? `<div class="hb-falta">${p.estado === 'asignado'
+          ? `Cuando lo ${p.tipo === 'municipio' ? 'envíes, vota «📦 Enviado»' : 'entregues, vota «✅ Entregado y cobrado»'} en el grupo`
+          : esc(p.falta || '')}</div>` : ''}
+        ${p.listo || puedeCancelar(p) || ME?.rol === 'admin' ? `<div class="hb-acc">${p.listo ? `<button type="button" class="btn btn-primary hb-ok" data-bconf="${p.id}">Confirmar venta · ${money0(p.total)}</button>` : ''}
+          ${puedeCancelar(p) ? `<button type="button" class="btn btn-sm" data-bcanc="${p.id}">❌ Cancelar</button>` : ''}${ME?.rol === 'admin' ? `<button type="button" class="btn btn-sm" data-bcamb="${p.id}">☕ Cambiar producto</button>` : ''}</div>` : ''}
+      </article>`;
+    const grupo = (t, sub, xs) => (xs.length ? `<section class="hb-g"><div class="hb-gt">${t} <i>${xs.length}</i></div><div class="small muted hb-gs">${sub}</div>${xs.map(tarjeta).join('')}</section>` : '');
+    const resumen = [porConf.length ? `${porConf.length} por confirmar` : '', porEnt.length ? `${porEnt.length} por entregar` : ''].filter(Boolean).join(' · ');
+    box.innerHTML = `<button type="button" class="bot-dock ${porConf.length ? 'urge' : ''}" id="bot-dock" aria-haspopup="dialog">
+        <span class="bd-ico">🤖</span><span class="bd-t"><b>Mis pedidos del bot</b><small>${resumen}</small></span><span class="bd-n">${porConf.length || lista.length}</span></button>
+      <div class="hoja hoja-bot" id="hoja-bot" hidden role="dialog" aria-modal="true" aria-labelledby="hb-tit"><div class="hoja-panel"><div class="hoja-asa"></div>
+        <div class="hoja-cab hb-cab"><div><div class="hp-k" id="hb-tit">🤖 Pedidos que ${admin ? `tomó ${esc(vend().nombre)}` : 'tomaste'} del bot</div><div class="small muted">${resumen}</div></div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo">${grupo('⭐ Listos para confirmar', 'Ya los marcaste en el grupo: confírmalos y quedan como venta.', porConf)}${grupo('🛵 Por entregar', 'Cuando lo entregues, vota en el grupo y pasará arriba.', porEnt)}</div>
+      </div></div>`;
+    $('#bot-dock', box).addEventListener('click', () => { FX.tap(); Hoja.abrir($('#hoja-bot', box)); });
+    if (botAbierta) Hoja.abrir($('#hoja-bot', box));
     $$('[data-bcamb]', box).forEach((b) => b.addEventListener('click', () => cambiarProductoBot(lista.find((x) => x.id === +b.dataset.bcamb))));
     $$('[data-bcanc]', box).forEach((b) => b.addEventListener('click', () => cancelarBot(lista.find((x) => x.id === +b.dataset.bcanc))));
     $$('[data-bconf]', box).forEach((b) => b.addEventListener('click', async () => {
@@ -694,6 +909,7 @@ VIEWS['ventas'] = async (v, q) => {
     pintarCarrito();
   }
   function refrescarOps() {
+    pintarCats();
     $$('.stk', v).forEach((t) => {
       const pres = +t.dataset.pres;
       const q = quedan(pres);
@@ -709,7 +925,7 @@ VIEWS['ventas'] = async (v, q) => {
     const pz = cart.reduce((s, l) => s + piezasLinea(l), 0);
     box.classList.toggle('llena', !!cart.length);
     box.innerHTML = `<div class="cesta-h"><span class="cesta-ico" id="cesta-ico">🛒${pz ? `<i>${pz}</i>` : ''}</span>
-        <div><b>Carrito</b><div class="small muted">${cart.length ? `${pz} ${pz === 1 ? 'pieza' : 'piezas'} · ${money0(productos())}` : 'Toca un producto para agregarlo'}</div></div></div>
+        <div><b>Carrito</b><div class="small muted">${cart.length ? `${pz} ${pz === 1 ? 'pieza' : 'piezas'} · ${money0(productos())}` : (matchMedia('(max-width: 1023px)').matches ? 'Elige una categoría arriba' : 'Toca un producto para agregarlo')}</div></div></div>
       ${cart.length ? `<div class="cart">${cart.map((l, i) => {
       const o = opDe(l.opcion_id);
       return `<div class="cart-l pop">
@@ -761,27 +977,40 @@ VIEWS['ventas'] = async (v, q) => {
     if (metodo === 'credito') { partesPago.length = 0; const ab = Math.max(0, +abono || 0); partesPago.push(ab > 0 ? `${abonoCta === 'caja' ? '💵' : '🏦'} paga hoy <b>${money0(ab)}</b> · 💳 <b>queda a deber ${money0(Math.max(0, t - ab))}</b>` : `💳 <b>queda a deber ${money0(t)}</b>`); }
     const linea2 = !cart.length ? '' : !metodo ? `Comisión ${admin ? `de ${quien}` : ''} ${money0(com)}${paq ? ` · paquetería ${money0(paq)}` : ''} · elige cómo paga` : partesPago.join(' · ');
     $('#vdesg', v).innerHTML = partes.join(' · ') + (linea2 ? `<br>${linea2}` : '');
-    $('#vguardar', v).textContent = !cart.length ? 'Cobrar' : metodo === 'credito' ? `Dar a crédito ${money0(t)}` : `Cobrar ${money0(t)}${extraN() ? ` +${money0(extraN())}` : ''}`;
+    $('#vguardar', v).textContent = !cart.length ? 'Cobrar' : !metodo ? 'Elige cómo te pagó ↑' : metodo === 'credito' ? `Dar a crédito ${money0(t)}` : `Cobrar ${money0(t)}${extraN() ? ` +${money0(extraN())}` : ''}`;
+    $('#vguardar', v).classList.toggle('falta', !metodo);
+    // hoja de pago: total grande, lo que se lleva y el teléfono cuando hace falta
+    const ht = $('#hp-total', v);
+    if (ht) {
+      ht.textContent = money0(t);
+      $('#hp-lineas', v).innerHTML = cart.map((l) => { const o = opDe(l.opcion_id); return `<span>${l.cantidad}× ${esc(o.descripcion)}${o.piezas > 1 ? ' · ' + esc(o.opcion) : ''}${l.promo ? ' 3×2' : ''}</span>`; }).join('')
+        + (env ? `<span>${tipo === 'paqueteria' ? '📦' : '🛵'} envío +${money0(env)}</span>` : '') + (d ? `<span class="hp-dsc">🏷️ −${money0(d)}${admin ? '' : ' · por firmar'}</span>` : '');
+      const nt = necesitaTel(), tel = $('#telefono', v).value.replace(/\D/g, '').length >= 10;
+      const tb = $('#hp-telbox', v);   // se pide solo si hace falta y no lo escribió arriba; una vez visible, se queda
+      tb.classList.toggle('hidden', !nt || (tel && tb.classList.contains('hidden')));
+      $('#hp-telnota', v).textContent = metodo === 'credito' ? '(obligatorio para crédito)' : hayTr() ? '(obligatorio por transferencia)' : '(obligatorio: lleva Pack o 3×2)';
+    }
+    pintarSig();
   }
 
   async function cobrar(e) {
     const btn = e.currentTarget;
     const cliente = $('#cliente', v).value.trim();
-    if (tipo === 'paqueteria' && !mun()) { $('#pasomun', v)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Elige a qué municipio va el envío', true); }
+    if (tipo === 'paqueteria' && !mun()) { irA('#pasomun'); return toast('Elige a qué municipio va el envío', true); }
     if (!cart.length) return toast('Agrega al menos un producto', true);
-    if (!cliente) { $('#cliente', v).focus(); return toast('Escribe el nombre del cliente', true); }
+    if (!cliente) { irA('#cliente'); return toast('Escribe el nombre del cliente', true); }
     if (!metodo) return toast('Elige efectivo, transferencia o mixto', true);
     if (metodo === 'credito' && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
-      $('#telefono', v).focus();
+      pedirTel();
       return toast('Para vender a crédito escribe el teléfono del cliente (10 dígitos)', true);
     }
     // transferencia o mixto: sin teléfono no se puede emparejar el depósito ni avisarle al cliente de su envío
     if ((metodo === 'transferencia' || metodo === 'mixto') && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
-      $('#telefono', v).focus();
+      pedirTel();
       return toast('Si paga por transferencia, escribe el teléfono del cliente (10 dígitos)', true);
     }
     if (cart.some((l) => opDe(l.opcion_id)?.paquete) && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
-      $('#telefono', v).focus();
+      pedirTel();
       return toast('Para vender Pack 28 g o 3×2 escribe el teléfono del cliente (10 dígitos)', true);
     }
     // en este navegador se entró con otra cuenta en otra pestaña: no registrar a nombre equivocado
@@ -828,7 +1057,8 @@ VIEWS['ventas'] = async (v, q) => {
         });
       });
       if (!rc) return;
-      cart = []; metodo = ''; ajuste.valor = ''; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false; abono = ''; abonoCta = 'banco';
+      cart = []; metodo = ''; ajuste.valor = ''; descV.valor = 0; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false; abono = ''; abonoCta = 'banco';
+      Hoja.cerrar($('#hoja-pago', v), { inmediato: true });
       FX.venta();
       toast(`Venta ${folio(rc.venta_id)} a crédito: debe ${money(rc.por_cobrar)}`);
       API.rpc('clientes_lista').then((c) => { clientes = c; }).catch(() => {});
@@ -863,7 +1093,8 @@ VIEWS['ventas'] = async (v, q) => {
       else if (pb.deposito_verificado && !ligado.ligado) toast(`Pedido #${pb.id} cerrado; el depósito no se ligó solo (${ligado.motivo}). Lo revisa un administrador.`, true);
     }
     pedBot = null; pedBotLista = [];
-    cart = []; metodo = ''; ajuste.valor = ''; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false;
+    cart = []; metodo = ''; ajuste.valor = ''; descV.valor = 0; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false;
+    Hoja.cerrar($('#hoja-pago', v), { inmediato: true });
     FX.venta();
     if (!ligado || ligado.ok) toast(`Venta ${folio(r.venta_id)} registrada: ${money(r.total)}${ligado?.ligado ? ' · ✅ depósito verificado' : eraTransf ? ' · transferencia por verificar' : ''}`);
     API.rpc('clientes_lista').then((c) => { clientes = c; }).catch(() => {});
