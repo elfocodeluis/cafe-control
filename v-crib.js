@@ -233,7 +233,7 @@
           ${d.creditos.map((x) => fila(esc(x.cliente || 'Sin nombre'), `venta ${folio(x.id)} · ${fecha(x.fecha)}`, x.por_cobrar)).join('')}
           <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que te deben a ti.</p></details>` : ''}`)}
       ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
-        ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
+        ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm btn-primary" data-devprest>↩️ Devolví</button> <button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
         ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae, `${trae > 0 ? '<button type="button" class="btn btn-sm btn-primary" data-midep>🏧 Ya deposité</button> ' : ''}<button type="button" class="btn btn-sm" data-efec>📜 Desglose</button>`)}
         ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
           ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
@@ -247,6 +247,30 @@
         ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}`)}
       ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventasHTML(ventas, d.origen, per))}
       </div>`;
+  }
+
+  // ↩️ Devolución de préstamo desde la Crib (Vicente, 16 dic). Es dinero que ya llegó al banco del negocio:
+  // no lo registra él, se le pide a Luis (devolver_prestamo → doble llave) y se descuenta cuando Luis firma.
+  function devolverPrestamo(d, alListo) {
+    modal(`<h2>↩️ Devolví de mi préstamo</h2>
+      <p class="muted small">Debes <b>${money0(d.prestamo)}</b>. Registra aquí el dinero que ya regresaste <b>al banco del negocio</b>.
+        Se le pide a Luis: cuando revise que llegó y firme, se descuenta de tu préstamo.</p>
+      <p class="crib-n">Si pagas con café o producto, no lo registres aquí (sumaría dinero al banco que no llegó): pídeselo a Luis con una nota.</p>
+      <form id="fdevprest">
+        <label class="field"><span>¿Cuánto devolviste?</span><input name="m" type="number" min="1" step="0.01" max="${d.prestamo}" value="${d.prestamo}" inputmode="decimal" required></label>
+        <label class="field"><span>¿Cómo lo devolviste?</span><input name="c" maxlength="140" required placeholder="Ej.: transferencia del 16 dic, referencia 1234"></label>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Regresar</button><button class="btn btn-primary" type="submit">Mandar a Luis</button></div>
+      </form>`);
+    const f = $('#fdevprest', dlg);
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      run($('button[type=submit]', f), async () => {
+        const r = await API.rpc('devolver_prestamo', { p_monto: +f.m.value, p_admin: d.id, p_concepto: f.c.value.trim() });
+        dlg.close(); FX.exito?.();
+        toast(r?.pendiente ? `🔑 Se le pidió a Luis: cuando firme se descuentan ${money0(+f.m.value)}` : `Devolución registrada: ${money0(+f.m.value)}`);
+        alListo();
+      });
+    });
   }
 
   VIEWS.crib = async (v) => {
@@ -286,6 +310,7 @@
         $('[data-util]', cuerpo)?.addEventListener('click', () => HistorialUtilidad.abrir(r, SOCIO, d.neta * SOCIO));
         $('[data-efec]', cuerpo)?.addEventListener('click', () => HistorialEfectivo.abrir(d.yo.usuario, d.yo.nombre, d.yo.en_poder));
         $('[data-midep]', cuerpo)?.addEventListener('click', () => window.avisarMiDeposito(d.yo.en_poder, cargar));
+        $('[data-devprest]', cuerpo)?.addEventListener('click', () => devolverPrestamo(d, cargar));
       } catch (e) {
         if (yo === n) cuerpo.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`;
       } finally { if (yo === n) raiz.removeAttribute('aria-busy'); }
