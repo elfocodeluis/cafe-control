@@ -14,7 +14,10 @@
 .crib-t { font-size: 18px; font-variant-numeric: tabular-nums; }
 .crib-f { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
 .card-head + .crib-f { border-top: 0; }
-.crib-f > div { flex: 1; min-width: 0; }
+.crib-f > div { flex: 1 1 150px; min-width: 0; }
+/* botones del renglón (Desglose, Ya deposité): si no caben junto al monto bajan a su línea, sin encimarse (Vicente, 15 dic) */
+.crib-f { flex-wrap: wrap; }
+.crib-bs { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-left: auto; }
 .crib-f small, .crib-l small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
 .crib-m { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .crib-n { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
