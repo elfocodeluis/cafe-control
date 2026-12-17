@@ -1,7 +1,25 @@
 // Revendedores (solo administradores): ventas de mayoreo con precio especial y SIN comisión.
 // Precio mínimo = costo de adquisición + $200. A mano se puede cobrar más, nunca menos; el % de descuento tampoco baja de ese mínimo.
 // La venta la hace un administrador con su inventario; lo que le falte sale del almacén. El "cliente" es el revendedor.
+// Rediseño (Luis, 17 dic 2026): identidad de Home/Bóveda/Ventas, tablero arriba, productos por categoría → producto → cantidad
+// (como en Ventas) en vez de la lista larga, y un botón flotante con el historial de entregas y sus precios.
 VIEWS['revendedores'] = async (v) => {
+  // identidad de Bóveda y Home (ventas-cosmos.css + boveda-3d.css + revendedores-cosmos.css): espacio violeta, siempre oscuro
+  v.classList.add('bvx', 'vx', 'rvx');
+  if (!document.querySelector('link[data-letras-home]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.letrasHome = '1';
+    l.href = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
+  v.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('button, .tile, .chip, .cat-b, .hc-op, .pick');
+    if (!b || b.disabled) return;
+    const o = document.createElement('span'); o.className = 'vx-onda';
+    o.style.left = `${e.clientX}px`; o.style.top = `${e.clientY}px`;
+    document.body.appendChild(o); setTimeout(() => o.remove(), 520);
+    FX.tap();
+  });
+
   let datos = await API.rpc('revendedores_datos');
   const municipios = await API.rpc('municipios_lista').catch(() => []);
   municipios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -31,24 +49,34 @@ VIEWS['revendedores'] = async (v) => {
   const costoPaq = () => (tipo === 'paqueteria' ? +(mun()?.precio || 0) : 0); // lo que se le paga a la paquetería
   const total = () => productos() - descuento() + envio();
   const costoVenta = () => Object.entries(cart).reduce((s, [id, c]) => s + c * +opDe(id).costo, 0);
+  const piezasCart = () => Object.entries(cart).reduce((s, [id, c]) => s + c * opDe(id).piezas, 0);
+  // existencias por presentación: lo que trae el administrador + lo que hay en almacén
+  const disp = (pid) => invDe(pid) + +(datos.catalogo.find((o) => o.presentacion_id === pid)?.almacen || 0);
+  const quedan = (pid) => disp(pid) - usadas(pid);
+  const nomOp = (o) => (o.presentacion === 'Pieza' ? (o.piezas > 1 ? o.opcion : '1 pieza') : o.piezas > 1 ? o.opcion : o.presentacion);
+  const pctOff = (pub, x) => (pub > 0 ? Math.round((1 - x / pub) * 100) : 0);
 
-  v.innerHTML = `<div class="page-head"><div><span class="eyebrow">Solo administradores</span><h1>Revendedores</h1>
+  v.innerHTML = `<div class="page-head rvx-head"><div><span class="eyebrow">Solo administradores · mayoreo</span><h1>Revendedores</h1>
       <div class="muted small">Precio mínimo = costo + $200 · puedes cobrar más, nunca menos · sin comisión</div></div></div>
     <div id="rev-rec"></div>
-    <div class="card" id="rev-cred" hidden></div>
-    ${tabsHTML('rev', [['vender', 'Vender'], ['panel', 'Revendedores']], 'vender')}
+    <section class="rvx-hero" id="rvx-hero" aria-label="Resumen del mes"><div class="rvx-kpis"><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div></div></section>
+    <section class="card rvx-cred" id="rev-cred" hidden></section>
+    ${tabsHTML('rev', [['vender', '🛒 Vender'], ['panel', '👥 Revendedores']], 'vender')}
     <div data-panel="rev:vender"><div class="rev-grid">
       <div class="rev-main">
-        <div class="card"><div class="rev-paso"><b>1</b> ¿Qué administrador vende?</div><div class="pick-row" id="radm"></div>
-          <div class="small muted" style="margin-top:8px">Sale de su inventario; si no trae suficiente, lo que falte sale del almacén.</div></div>
-        <div class="card"><div class="rev-paso"><b>2</b> Revendedor</div>
+        <div class="card rvx-paso"><div class="rev-paso"><b>1</b> ¿Quién entrega?</div><div class="pick-row rvx-adm" id="radm"></div>
+          <div class="small muted rvx-nota">Sale de su inventario; si no trae suficiente, lo que falte sale del almacén.</div></div>
+        <div class="card rvx-paso"><div class="rev-paso"><b>2</b> ¿A qué revendedor?</div>
+          <div class="rvx-frec" id="rfrec"></div>
           <div class="rev-2col">
             <label class="field"><span>Nombre del revendedor</span><input id="rnom" list="rlist" autocomplete="off" maxlength="80" placeholder="Ej. Juan Pérez">
               <datalist id="rlist"></datalist></label>
             <label class="field"><span>Teléfono <i class="muted">(opcional)</i></span><input id="rtel" inputmode="tel" maxlength="20"></label>
           </div></div>
-        <div class="card"><div class="rev-paso"><b>3</b> Productos <span class="muted small">· toca + para agregar · el precio se puede subir</span></div><div id="rprod"></div></div>
-        <div class="card"><div class="rev-paso"><b>4</b> Entrega</div>
+        <div class="card rvx-paso"><div class="rev-paso"><b>3</b> ¿Qué se lleva? <span class="muted small">· elige una categoría</span></div>
+          <div class="rvx-dock cat-dock" id="catdock" role="group" aria-label="Categorías"></div>
+          <div id="rpicks"></div></div>
+        <div class="card rvx-paso"><div class="rev-paso"><b>4</b> Entrega</div>
           <div class="chips" id="rtipo">
             <button type="button" class="chip on" data-t="tienda">🏪 En tienda</button>
             <button type="button" class="chip" data-t="local">🛵 Envío local</button>
@@ -59,11 +87,11 @@ VIEWS['revendedores'] = async (v) => {
         </div>
       </div>
       <aside class="rev-side"><div class="card rev-res">
-        <h2 style="margin:0 0 10px">Resumen</h2>
+        <div class="rvx-res-h"><h2>Resumen</h2><span class="small muted" id="rpz"></span></div>
         <div id="rlin"></div>
-        <div class="rev-blk"><div class="rev-blk-h">🏷️ Descuento</div>
+        <div class="rev-blk"><div class="rev-blk-h">🏷️ Descuento extra</div>
           <div class="rev-desc"><div class="chips" id="rdchips">${[0, 5, 10, 15, 20].map((p) => `<button type="button" class="chip ${p === 0 ? 'on' : ''}" data-d="${p}">${p ? p + '%' : 'Sin'}</button>`).join('')}</div>
-            <label class="rev-pct"><input id="rdesc" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0"><span>%</span></label></div></div>
+            <label class="rev-pct"><input id="rdesc" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="Descuento en porcentaje"><span>%</span></label></div></div>
         <div id="rtot"></div>
         <div class="rev-blk"><div class="rev-blk-h">💳 Pago</div>
           <div class="chips" id="rmet">
@@ -76,118 +104,193 @@ VIEWS['revendedores'] = async (v) => {
               <label class="inline small" style="gap:6px">otro: <input id="rdias" type="number" min="1" max="365" step="1" inputmode="numeric" placeholder="días" style="width:80px;min-height:34px;padding:4px 8px"></label></div></div>
           <label class="field" id="ref-w" hidden style="margin-top:8px"><span>¿Cuánto en efectivo?</span><input id="ref" type="number" min="0" step="any" inputmode="decimal"></label></div>
         <div class="small muted" id="rnotas" style="margin:10px 0 12px"></div>
-        <button type="button" class="btn btn-primary btn-block btn-lg" id="rcobrar" disabled>Registrar venta</button>
+        <button type="button" class="btn btn-primary btn-block btn-lg rvx-cobrar" id="rcobrar" disabled>Registrar venta</button>
       </div></aside>
     </div></div>
     <div data-panel="rev:panel" hidden>
-      <div class="ana-head"><div><h1 style="font-size:20px">Panel de revendedores</h1><div class="muted small">Lo que compró cada revendedor en el periodo</div></div><div class="tools">${rangoHTML('mes')}</div></div>
+      <div class="ana-head"><div><h1 style="font-size:20px">Tus revendedores</h1><div class="muted small">Toca uno para ver todo lo que se le ha entregado y a cuánto</div></div><div class="tools">${rangoHTML('mes')}</div></div>
       <div id="rpanel"></div>
-    </div>`;
+    </div>
+    <div class="hoja hoja-cat" id="hoja-cat" hidden role="dialog" aria-modal="true" aria-label="Productos de la categoría"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hcat"></div></div></div>
+    <div class="hoja hoja-hist" id="hoja-hist" hidden role="dialog" aria-modal="true" aria-label="Historial de entregas"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hhist"></div></div></div>`;
 
+  // botón flotante del historial: vive en <body> (las tarjetas de vidrio atrapan a los «fixed») y se va al salir de la vista
+  document.querySelectorAll('.rvx-fab').forEach((x) => x.remove());
+  const fab = document.createElement('button');
+  fab.type = 'button'; fab.className = 'rvx-fab';
+  fab.innerHTML = '<span class="rvx-fab-e">📜</span><span><b>Historial</b><small>entregas y precios</small></span>';
+  fab.setAttribute('aria-label', 'Historial de entregas a revendedores');
+  document.body.appendChild(fab);
+  fab.addEventListener('click', () => { FX.tap(); abrirHistorial(); });
+  // en la computadora el resumen está a la derecha: el botón se va abajo a la izquierda del contenido, junto al menú
+  const ubicarFab = () => { const m = $('main'); fab.style.setProperty('--rvx-fab-x', `${Math.round((m ? m.getBoundingClientRect().left : 0) + 24)}px`); };
+  ubicarFab(); window.addEventListener('resize', ubicarFab);
+  // en el celular el resumen va abajo: mientras se ve, el botón se hace a un lado para no tapar el total
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(([e]) => fab.classList.toggle('lejos', e.isIntersecting && matchMedia('(max-width: 1100px)').matches), { threshold: 0.05 });
+    io.observe($('.rev-res', v));
+  }
+  const quitarFab = () => { if (!v.isConnected) { fab.remove(); window.removeEventListener('hashchange', quitarFab); } };
+  window.addEventListener('hashchange', () => setTimeout(quitarFab, 60));
+
+  /* ---------- 1 · quién entrega ---------- */
   const pintarAdmins = () => {
     $('#radm', v).innerHTML = datos.admins.map((a) => `<button type="button" class="pick ${a.id === admId ? 'on' : ''}" data-a="${a.id}">
-      <span class="mini-ava">${avatar(a)}</span>${esc(a.nombre)}<small>${+a.piezas ? `${a.piezas} pz en inventario` : 'vende del almacén'}</small></button>`).join('');
+      <span class="mini-ava">${avatar(a)}</span><span class="rvx-pk"><b>${esc(a.nombre)}</b><small>${+a.piezas ? `${a.piezas} pz en inventario` : 'vende del almacén'}</small></span></button>`).join('');
     $$('#radm .pick', v).forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.a === admId) return;
-      admId = b.dataset.a; cart = {}; precios = {}; FX.tap(); pintarAdmins(); pintarProductos(); pintarResumen();
+      if (Object.keys(cart).length) toast('Cambió quién entrega: se vació el carrito');
+      admId = b.dataset.a; cart = {}; precios = {}; pintarAdmins(); pintarCats(); pintarResumen();
     }));
   };
 
+  /* ---------- 2 · revendedor (los frecuentes con un toque) ---------- */
+  let frecuentes = [];
   const pintarRevendedores = () => {
     $('#rlist', v).innerHTML = datos.revendedores.map((r) => `<option value="${esc(r.nombre)}">`).join('');
+    const nombres = frecuentes.length ? frecuentes : datos.revendedores.slice(0, 6).map((r) => r.nombre);
+    const actual = $('#rnom', v).value.trim().toUpperCase();
+    $('#rfrec', v).innerHTML = nombres.length ? nombres.slice(0, 8).map((n) => `<button type="button" class="chip ${actual === n.toUpperCase() ? 'on' : ''}" data-rev="${esc(n)}"><span class="rvx-ini">${esc(n.trim().slice(0, 1).toUpperCase())}</span>${esc(n)}</button>`).join('') : '';
+    $$('[data-rev]', $('#rfrec', v)).forEach((b) => b.addEventListener('click', () => { $('#rnom', v).value = b.dataset.rev; llenarTel(true); pintarRevendedores(); pintarTotales(); }));
   };
+  const llenarTel = (forzar) => {
+    const r = datos.revendedores.find((x) => x.nombre.toUpperCase() === $('#rnom', v).value.trim().toUpperCase());
+    if (r && r.telefono && (forzar || !$('#rtel', v).value)) $('#rtel', v).value = r.telefono;
+  };
+  $('#rnom', v).addEventListener('change', () => { llenarTel(false); pintarRevendedores(); });
 
+  /* ---------- 3 · categorías → producto → cantidad y precio (hoja flotante, como en Ventas) ---------- */
   const ORDEN_CAT = ['cafe', 'premium', 'capsula', 'capsula_vps', 'filtro', 'alimentos', 'otro'];
-  let catSel = 'todos';
-  const pintarProductos = () => {
-    const box = $('#rprod', v);
-    if (!adm()) { box.innerHTML = '<div class="empty">No hay administradores activos</div>'; return; }
-    // existencias por presentación: lo que trae el administrador + lo que hay en almacén
-    const disp = (pid) => invDe(pid) + +(datos.catalogo.find((o) => o.presentacion_id === pid)?.almacen || 0);
-    const cats = ORDEN_CAT.filter((c) => datos.catalogo.some((o) => o.categoria === c))
-      .concat([...new Set(datos.catalogo.map((o) => o.categoria))].filter((c) => !ORDEN_CAT.includes(c)));
-    if (catSel !== 'todos' && !cats.includes(catSel)) catSel = 'todos';
-    const enCarrito = (c) => Object.entries(cart).reduce((s, [id, n]) => s + (opDe(id).categoria === c ? n : 0), 0);
-    const nomOp = (o) => (o.presentacion === 'Pieza' ? (o.piezas > 1 ? o.opcion : '1 pieza') : o.piezas > 1 ? o.opcion : o.presentacion);
-    const cuadro = (o) => {
-      const id = o.opcion_id, pid = o.presentacion_id, c = cart[id] || 0, quedan = disp(pid) - usadas(pid);
-      const trae = invDe(pid), alm = +o.almacen || 0, sin = disp(pid) <= 0, min = minDe(id);
-      const val = manual(id) ? precios[id] : min;
-      const nom = nomOp(o);
-      return `<div class="rvt ${sin ? 'agotado' : ''} ${c ? 'on' : ''}" data-rvt="${id}">
-        ${c ? `<span class="rvt-n">${c}</span>` : ''}
-        <span class="rvt-g ${nom.length > 7 ? 'rvt-g-l' : ''}">${esc(nom)}</span>
-        ${+o.precio > min ? `<span class="rvt-pub">público <s>${money0(o.precio)}</s></span>` : '<span class="rvt-pub">&nbsp;</span>'}
-        <label class="rvt-pu ${manual(id) && +precios[id] < min ? 'bajo' : ''}"><span>$</span><input type="number" min="${min}" step="any" inputmode="decimal" data-pu="${id}" value="${esc(val)}" aria-label="Precio por pieza de ${esc(o.descripcion)} ${esc(nom)}"></label>
-        <span class="rvt-min">mínimo ${money0(min)}${manual(id) && pu(id) > min ? ` · <button type="button" class="link" data-reset="${id}">volver</button>` : ''}</span>
-        <span class="rvt-q"><button type="button" class="icon-btn" data-menos="${id}" ${c ? '' : 'disabled'} aria-label="Quitar ${esc(nom)}">−</button><b>${c}</b>
-          <button type="button" class="icon-btn" data-mas="${id}" ${quedan >= o.piezas ? '' : 'disabled'} aria-label="Agregar ${esc(nom)}">+</button></span>
-        <span class="rvt-s">${sin ? 'Sin existencias' : [trae ? `${esc(adm().nombre)} trae ${trae}` : '', alm ? `almacén ${alm}` : ''].filter(Boolean).join(' · ')}</span>
-      </div>`;
+  const cats = () => ORDEN_CAT.filter((c) => datos.catalogo.some((o) => o.categoria === c))
+    .concat([...new Set(datos.catalogo.map((o) => o.categoria))].filter((c) => !ORDEN_CAT.includes(c)));
+  const pzCat = (k) => [...new Set(datos.catalogo.filter((o) => o.categoria === k).map((o) => o.presentacion_id))].reduce((s, pid) => s + Math.max(0, quedan(pid)), 0);
+  const enCarrito = (k) => Object.entries(cart).reduce((s, [id, n]) => s + (opDe(id).categoria === k ? n : 0), 0);
+  function pintarCats() {
+    const d = $('#catdock', v);
+    if (!adm()) { d.innerHTML = '<div class="empty">No hay administradores activos</div>'; return; }
+    d.innerHTML = cats().map((k) => { const q = pzCat(k), n = enCarrito(k); return `<button type="button" class="cat-b cat-${k} ${q ? '' : 'agotada'}" data-cat="${k}">
+      <span class="cat-e">${CAT_ICO[k] || '📦'}</span><b>${esc(CAT[k] || k)}</b><i>${q}</i>${n ? `<em class="rvx-en" aria-label="${n} en el carrito">${n}</em>` : ''}</button>`; }).join('');
+    d.onclick = (e) => { const b = e.target.closest('[data-cat]'); if (b) abrirCat(b.dataset.cat); };
+  }
+
+  function abrirCat(k, irA) {
+    const h = $('#hoja-cat', v), c = $('#hcat', v);
+    const ico = CAT_ICO[k] || '📦';
+    const ops = datos.catalogo.filter((o) => o.categoria === k);
+    const skus = [...new Set(ops.map((o) => o.sku))];
+    skus.sort((a, b) => (ops.some((o) => o.sku === b && disp(o.presentacion_id) > 0) ? 1 : 0) - (ops.some((o) => o.sku === a && disp(o.presentacion_id) > 0) ? 1 : 0));
+    const cerrarBtns = () => $$('[data-hoja-cerrar]', c).forEach((b) => { b.onclick = () => Hoja.cerrar(h); });
+    const lista = () => {
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">${ico}</span>${esc(CAT[k] || k)}</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo"><div class="hc-guia"><b>1</b> Elige el producto y su tamaño</div>
+        ${skus.map((sku) => { const mios = ops.filter((o) => o.sku === sku); const hay = mios.some((o) => disp(o.presentacion_id) > 0);
+          return `<div class="hc-prod stk-${k} ${hay ? '' : 'agotado'}"><div class="hc-pn">${esc(sku)}${mios[0].producto && mios[0].producto !== sku ? ` <span class="muted small">${esc(mios[0].producto)}</span>` : ''}</div><div class="hc-ops rvx-ops">
+          ${mios.map((o) => { const max = Math.floor(quedan(o.presentacion_id) / o.piezas), n = cart[o.opcion_id] || 0;
+            return `<button type="button" class="hc-op rvx-op ${n ? 'on' : ''}" data-op="${o.opcion_id}" ${max < 1 && !n ? 'disabled' : ''}>
+              ${n ? `<span class="rvx-op-n">${n}</span>` : ''}<b>${esc(nomOp(o))}</b><span>${money0(pu(o.opcion_id))}</span>
+              ${+o.precio > minDe(o.opcion_id) ? `<s>${money0(o.precio)}</s>` : ''}
+              <small>${max < 1 ? (n ? 'ya no queda más' : 'agotado') : o.piezas > 1 ? `${o.piezas} pz · alcanza ${max}` : `${max} ${max === 1 ? 'queda' : 'quedan'}`}</small></button>`; }).join('')}</div></div>`; }).join('') || '<div class="empty">No hay productos en esta categoría</div>'}
+        <div class="small muted rvx-leyenda">Precio grande = lo mínimo que se le puede dejar (costo + $200) · tachado = precio al público</div>
+        </div>`;
+      cerrarBtns();
+      $$('.rvx-op', c).forEach((b) => b.addEventListener('click', () => { FX.tap(); cantidad(opDe(b.dataset.op)); }));
     };
-    const seccion = (cat) => {
-      const ops = datos.catalogo.filter((o) => o.categoria === cat);
-      const skus = [...new Set(ops.map((o) => o.sku))];
-      // primero los productos con existencias
-      skus.sort((a, b) => (ops.some((o) => o.sku === b && disp(o.presentacion_id) > 0) ? 1 : 0) - (ops.some((o) => o.sku === a && disp(o.presentacion_id) > 0) ? 1 : 0));
-      return `<section class="rev-cat"><h3>${CAT_ICO[cat] || '📦'} ${esc(CAT[cat] || cat)} <span class="muted small">${skus.length} ${skus.length === 1 ? 'producto' : 'productos'}</span></h3>
-        <div class="rvp-list">${skus.map((sku) => {
-          const mios = ops.filter((o) => o.sku === sku);
-          const hay = mios.some((o) => disp(o.presentacion_id) > 0);
-          return `<div class="pk-prod rvp stk-${cat} ${hay ? '' : 'agotado'}"><div class="pk-prod-h"><span class="pk-ico">${CAT_ICO[cat] || '📦'}</span><b>${esc(sku)}</b>${mios[0].producto && mios[0].producto !== sku ? `<span class="muted small">${esc(mios[0].producto)}</span>` : ''}</div>
-            <div class="rvt-row">${mios.map(cuadro).join('')}</div></div>`;
-        }).join('')}</div></section>`;
+    const cantidad = (o) => {
+      const id = o.opcion_id, min = minDe(id), pub = +o.precio;
+      const yaHay = cart[id] || 0;
+      const max = Math.floor(quedan(o.presentacion_id) / o.piezas) + yaHay; // contando lo que ya está en el carrito
+      let n = yaHay || 1;
+      let precio = pu(id);
+      c.innerHTML = `<div class="hoja-cab hc-cab"><button type="button" class="hc-back" data-atras>‹ ${esc(CAT[k] || k)}</button>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo hc-cant"><div class="hc-guia"><b>2</b> ¿Cuántas y a cuánto?</div>
+          <div class="hc-sel stk-${k}"><span class="cat-e">${ico}</span><div><b>${esc(o.sku)} · ${esc(nomOp(o))}</b>
+            <div class="muted small">${esc(adm()?.nombre || '')} trae ${invDe(o.presentacion_id)} · almacén ${+o.almacen || 0}${o.piezas > 1 ? ` · ${o.piezas} piezas por paquete` : ''}</div></div></div>
+          <div class="hc-step"><button type="button" data-n="-1" aria-label="Una menos">−</button><output id="hc-n" aria-live="polite">${n}</output><button type="button" data-n="1" aria-label="Una más">+</button></div>
+          <div class="hc-rapidos">${[1, 2, 3, 5, 10, 20].filter((x) => x <= max).map((x) => `<button type="button" class="chip" data-fijo="${x}">${x}</button>`).join('')}</div>
+          <div class="rvx-precio">
+            <label class="rvx-pu"><span>Se le deja en</span><b>$</b><input id="hc-pu" type="number" min="${min}" step="any" inputmode="decimal" value="${precio}" aria-label="Precio por pieza"><em>c/u</em></label>
+            <div class="rvx-escala" id="hc-esc"></div>
+          </div>
+          <div class="hc-info small muted" id="hc-info"></div></div>
+        <div class="hoja-pie"><button type="button" class="btn btn-primary btn-lg hp-ok" id="hc-ok">Agregar</button></div>`;
+      const pinta = () => {
+        $('#hc-n', c).textContent = n;
+        const bajo = precio < min;
+        const p = bajo ? min : precio;
+        $('#hc-esc', c).innerHTML = `<div class="rvx-esc-bar"><i style="--a:${pub ? Math.min(100, (min / pub) * 100) : 0}%;--b:${pub ? Math.min(100, (p / pub) * 100) : 0}%"></i></div>
+          <div class="rvx-esc-t"><span>mínimo <b>${money0(min)}</b></span><span>público <b>${money0(pub)}</b></span></div>
+          ${bajo ? `<div class="rvx-bajo">No puede quedar abajo de ${money0(min)} (costo + $200)</div>` : pub > p ? `<div class="rvx-ah">El revendedor ahorra <b>${money0(pub - p)}</b> por pieza · ${pctOff(pub, p)}% menos que el público</div>` : ''}`;
+        $('#hc-ok', c).textContent = yaHay ? (n === yaHay && p === pu(id) ? 'Listo' : `Cambiar a ${n} · ${money0(n * p)}`) : `Agregar ${n} · ${money0(n * p)}`;
+        $('#hc-ok', c).disabled = bajo;
+        $('#hc-info', c).textContent = `Alcanza para ${max}`;
+        $('[data-n="-1"]', c).disabled = n <= 1; $('[data-n="1"]', c).disabled = n >= max;
+        $$('[data-fijo]', c).forEach((b) => b.classList.toggle('on', +b.dataset.fijo === n));
+      };
+      $$('[data-n]', c).forEach((b) => b.addEventListener('click', () => { n = Math.min(max, Math.max(1, n + +b.dataset.n)); const o2 = $('#hc-n', c); o2.classList.remove('bump'); void o2.offsetWidth; o2.classList.add('bump'); pinta(); }));
+      $$('[data-fijo]', c).forEach((b) => b.addEventListener('click', () => { n = +b.dataset.fijo; pinta(); }));
+      $('#hc-pu', c).addEventListener('input', (e) => { precio = +e.target.value || 0; pinta(); });
+      $('[data-atras]', c).addEventListener('click', () => { FX.tap(); lista(); });
+      $('#hc-ok', c).addEventListener('click', () => {
+        cart[id] = n;
+        if (precio > min) precios[id] = precio; else delete precios[id];
+        FX.add();
+        pintarCats(); pintarResumen();
+        lista();
+        toast(`${n}× ${o.sku} ${nomOp(o)} · ${money0(n * pu(id))}`);
+      });
+      cerrarBtns();
+      pinta();
     };
-    box.innerHTML = `<div class="chips rev-cats">${[['todos', 'Todos']].concat(cats.map((c) => [c, `${CAT_ICO[c] || '📦'} ${CAT[c] || c}`])).map(([k, l]) => {
-        const n = k === 'todos' ? Object.values(cart).reduce((s, x) => s + x, 0) : enCarrito(k);
-        return `<button type="button" class="chip ${catSel === k ? 'on' : ''}" data-cat="${k}">${l}${n ? ` <span class="badge b-brand">${n}</span>` : ''}</button>`; }).join('')}</div>
-      ${(catSel === 'todos' ? cats : [catSel]).map(seccion).join('')}`;
-    $$('[data-cat]', box).forEach((b) => b.addEventListener('click', () => { catSel = b.dataset.cat; FX.tap(); pintarProductos(); }));
-    $$('[data-mas]', box).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.mas; cart[id] = (cart[id] || 0) + 1; FX.add(); pintarProductos(); pintarResumen(); }));
-    $$('[data-menos]', box).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.menos; cart[id] = Math.max(0, (cart[id] || 0) - 1); if (!cart[id]) delete cart[id]; FX.quitar(); pintarProductos(); pintarResumen(); }));
-    // precio a mano: se puede subir; si queda abajo del mínimo se marca y al salir del campo regresa al mínimo
-    $$('[data-pu]', box).forEach((inp) => {
-      inp.addEventListener('input', () => {
-        const id = inp.dataset.pu;
-        precios[id] = inp.value;
-        if (inp.value !== '' && +inp.value === minDe(id)) delete precios[id];
-        inp.parentElement.classList.toggle('bajo', inp.value !== '' && +inp.value < minDe(id));
-        pintarResumen();
-      });
-      inp.addEventListener('change', () => {
-        const id = inp.dataset.pu;
-        if (inp.value === '' || +inp.value < minDe(id)) {
-          if (inp.value !== '' && +inp.value < minDe(id)) toast(`${opDe(id).descripcion}${opDe(id).piezas > 1 ? ' · ' + opDe(id).opcion : ''}: no se puede vender a menos de ${money0(minDe(id))} (costo + $200)`, true);
-          delete precios[id];
-        }
-        pintarProductos(); pintarResumen();
-      });
-    });
-    $$('[data-reset]', box).forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); delete precios[b.dataset.reset]; FX.tap(); pintarProductos(); pintarResumen(); }));
+    if (irA) cantidad(opDe(irA)); else lista();
+    Hoja.abrir(h);
+  }
+
+  // lo que ya se agregó, visible debajo de las categorías (toca para cambiar)
+  const pintarPicks = () => {
+    const box = $('#rpicks', v);
+    const l = Object.entries(cart);
+    box.innerHTML = l.length ? `<div class="rvx-picks">${l.map(([id, c]) => { const o = opDe(id);
+      return `<button type="button" class="rvx-pk-i stk-${o.categoria}" data-edit="${id}"><span class="cat-e">${CAT_ICO[o.categoria] || '📦'}</span>
+        <span><b>${c}× ${esc(o.sku)}</b><small>${esc(nomOp(o))} · ${money0(pu(id))} c/u</small></span></button>`; }).join('')}</div>` : '';
+    $$('[data-edit]', box).forEach((b) => b.addEventListener('click', () => { const o = opDe(b.dataset.edit); abrirCat(o.categoria, o.opcion_id); }));
   };
 
-  // Resumen: líneas con precio editable; los totales se repintan solos sin perder el foco del campo
+  /* ---------- resumen ---------- */
   const pintarTotales = () => {
     const ef = metodo === 'efectivo' ? total() : metodo === 'mixto' ? Math.min(total(), Math.max(0, +efMix || 0)) : 0;
     const vence = new Date(Date.now() + plazo * 864e5).toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
+    const gan = total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta();
     $('#rtot', v).innerHTML = `
       <div class="bq-r"><span>Productos</span><b>${money0(productos())}</b></div>
       ${descuento() ? `<div class="bq-r" style="color:var(--ok)"><span>Descuento ${pct()}%</span><b>−${money0(descuento())}</b></div>` : ''}
       ${descTopado() ? `<div class="small" style="color:var(--warn);margin:-2px 0 6px">${descuento() ? 'El descuento solo se aplica hasta el mínimo de cada producto (costo + $200).' : 'No aplica: los productos ya están en su mínimo (costo + $200).'}</div>` : ''}
       ${envio() ? `<div class="bq-r"><span>Envío ${tipo === 'paqueteria' ? `· ${esc(mun()?.nombre || '')}` : 'local'}</span><b>${money0(envio())}</b></div>` : ''}
-      <div class="bq-r fin"><span>Total</span><b>${money0(total())}</b></div>
+      <div class="bq-r fin"><span>Total</span><b class="rvx-total">${money0(total())}</b></div>
       ${ahorro() > 0 ? `<div class="rev-ahorro">El revendedor ahorra ${money0(ahorro())} vs. precio al público</div>` : ''}
-      ${Object.keys(cart).length ? `<div class="small muted" style="margin-top:6px">Ganancia: <b style="color:${total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta() >= 0 ? 'var(--ok)' : 'var(--err)'}">${money0(total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta())}</b> sobre un costo de ${money0(costoVenta())}</div>` : ''}
-      `;
+      ${Object.keys(cart).length ? `<div class="rvx-gan"><span>Ganancia del negocio</span><b style="color:${gan >= 0 ? 'var(--ok)' : 'var(--err)'}">${money0(gan)}</b><small>sobre un costo de ${money0(costoVenta())}</small></div>` : ''}`;
     $('#rnotas', v).textContent = `Sin comisión · sale del inventario de ${adm()?.nombre || '—'} (lo que falte, del almacén)${metodo === 'credito' && total() ? ` · 🤝 a crédito: paga ${money0(total())} en ${plazo} días (vence ${vence}); te lo recuerdo a ti` : metodo !== 'efectivo' && total() ? ` · ${money0(total() - ef)} por transferencia, queda por verificar` : ''}`;
-    $('#rcobrar', v).disabled = !Object.keys(cart).length;
-    Object.keys(cart).forEach((id) => { const el = $(`[data-sub="${id}"]`, v); if (el) el.textContent = money0(cart[id] * pu(id)); });
+    const nom = $('#rnom', v).value.trim();
+    const b = $('#rcobrar', v);
+    b.disabled = !Object.keys(cart).length;
+    b.textContent = !Object.keys(cart).length ? 'Agrega productos' : !nom ? `Registrar · ${money0(total())} · falta el revendedor` : `Registrar venta a ${nom} · ${money0(total())}`;
+    $('#rpz', v).textContent = piezasCart() ? `${piezasCart()} ${piezasCart() === 1 ? 'pieza' : 'piezas'}` : '';
   };
   const pintarResumen = () => {
     const lineas = Object.entries(cart).map(([id, c]) => ({ id, o: opDe(id), c }));
-    $('#rlin', v).innerHTML = lineas.length ? lineas.map(({ id, o, c }) => `<div class="rev-lin"><div class="rev-lin-h"><span>${c}× ${esc(o.descripcion)}${o.piezas > 1 ? ' · ' + esc(o.opcion) : ''}</span><b data-sub="${id}">${money0(c * pu(id))}</b></div>
-        <div class="small muted">${money0(pu(id))} c/u${pu(id) > minDe(id) ? ` · mínimo ${money0(minDe(id))}` : ' · precio mínimo'}</div></div>`).join('')
-      : '<div class="muted small" style="margin-bottom:10px">Agrega productos</div>';
+    $('#rlin', v).innerHTML = lineas.length ? lineas.map(({ id, o, c }) => `<div class="rev-lin rvx-lin">
+        <span class="rvx-lin-e stk-${o.categoria}">${CAT_ICO[o.categoria] || '📦'}</span>
+        <div class="rvx-lin-i"><b>${esc(o.sku)} · ${esc(nomOp(o))}</b>
+          <small>${money0(pu(id))} c/u${+o.precio > pu(id) ? ` · <s>${money0(o.precio)}</s> <span class="rvx-off">−${pctOff(+o.precio, pu(id))}%</span>` : ''}${pu(id) > minDe(id) ? ' · arriba del mínimo' : ''}</small></div>
+        <div class="rvx-lin-q"><button type="button" class="icon-btn" data-menos="${id}" aria-label="Una menos">−</button><b>${c}</b><button type="button" class="icon-btn" data-mas="${id}" ${quedan(o.presentacion_id) >= o.piezas ? '' : 'disabled'} aria-label="Una más">+</button></div>
+        <b class="rvx-lin-s">${money0(c * pu(id))}</b>
+        <button type="button" class="rvx-lin-x" data-ed="${id}" aria-label="Cambiar precio">✎</button></div>`).join('')
+      : '<div class="rvx-vacio"><span>🛒</span>Elige una categoría en el paso 3</div>';
+    $$('[data-mas]', $('#rlin', v)).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.mas; cart[id]++; FX.add(); pintarCats(); pintarResumen(); }));
+    $$('[data-menos]', $('#rlin', v)).forEach((b) => b.addEventListener('click', () => { const id = b.dataset.menos; cart[id]--; if (!cart[id]) { delete cart[id]; delete precios[id]; } FX.quitar(); pintarCats(); pintarResumen(); }));
+    $$('[data-ed]', $('#rlin', v)).forEach((b) => b.addEventListener('click', () => { const o = opDe(b.dataset.ed); abrirCat(o.categoria, o.opcion_id); }));
+    pintarPicks();
     pintarTotales();
   };
 
@@ -204,8 +307,7 @@ VIEWS['revendedores'] = async (v) => {
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
         p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
       }) : await API.rpc('registrar_venta_revendedor', {
-        p_admin: admId, p_revendedor: nombre, p_metodo: metodo,
-        p_items: Object.entries(cart).map(([id, c]) => ({ opcion_id: +id, cantidad: c, ...(pu(id) > minDe(id) ? { precio: pu(id) } : {}) })),
+        p_admin: admId, p_revendedor: nombre, p_metodo: metodo, p_items: items,
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
         p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
       });
@@ -216,12 +318,36 @@ VIEWS['revendedores'] = async (v) => {
       cart = {}; precios = {}; descPct = ''; $('#rdesc', v).value = ''; $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.d === '0'));
       $('#rnom', v).value = ''; $('#rtel', v).value = ''; $('#rnota', v).value = '';
       datos = await API.rpc('revendedores_datos');
-      pintarAdmins(); pintarRevendedores(); pintarProductos(); pintarResumen();
+      hist = null;
+      pintarAdmins(); pintarRevendedores(); pintarCats(); pintarResumen(); pintarHero();
     });
   }
   $('#rcobrar', v).addEventListener('click', (e) => cobrar(e.currentTarget));
+  $('#rnom', v).addEventListener('input', () => pintarTotales());
 
-  // Créditos activos de revendedores: cuándo se le entregó, cuántos días tiene, cuántos le quedan y cuándo vence
+  /* ---------- tablero de arriba: el mes en 4 cifras ---------- */
+  let credTot = 0, credN = 0;
+  async function pintarHero() {
+    const box = $('#rvx-hero', v); // el tablero de arriba es siempre el mes en curso
+    const h = diaMX(); const [y, m] = h.split('-');
+    const desde = isoMX(`${y}-${m}-01`), hasta = isoMX(masDias(h, 1));
+    let d;
+    try { d = await API.rpc('revendedores_panel', { p_desde: desde, p_hasta: hasta }); } catch { box.hidden = true; return; }
+    const act = d.revendedores.filter((r) => r.compras > 0);
+    frecuentes = act.slice().sort((a, b) => b.compras - a.compras).map((r) => r.nombre);
+    pintarRevendedores();
+    const tot = act.reduce((s, r) => s + +r.total, 0), pz = act.reduce((s, r) => s + +r.piezas, 0), ah = act.reduce((s, r) => s + +r.ahorro, 0);
+    const pub = tot + ah;
+    box.hidden = false;
+    box.innerHTML = `<div class="rvx-kpis">
+      <div class="rvx-k k-v"><span>Vendido este mes</span><b>${money0(tot)}</b><small>${act.length} ${act.length === 1 ? 'revendedor' : 'revendedores'} compraron</small></div>
+      <div class="rvx-k k-c"><span>Piezas entregadas</span><b>${pz}</b><small>${act.reduce((s, r) => s + r.compras, 0)} entregas</small></div>
+      <div class="rvx-k k-a ${credTot ? 'debe' : ''}"><span>Por cobrar a crédito</span><b>${money0(credTot)}</b><small>${credN ? `${credN} ${credN === 1 ? 'crédito activo' : 'créditos activos'}` : 'nadie debe'}</small></div>
+      <div class="rvx-k k-m"><span>Descuento dado</span><b>${money0(ah)}</b><small>${pub > 0 ? `${Math.round((ah / pub) * 100)}% menos que el público` : 'vs. precio al público'}</small></div>
+    </div>`;
+  }
+
+  /* ---------- créditos activos: tarjetas compactas en vez de tabla ---------- */
   async function pintarCreditos() {
     const box = $('#rev-cred', v);
     if (!box) return;
@@ -230,41 +356,128 @@ VIEWS['revendedores'] = async (v) => {
       API.rpc('creditos_con_plazo').catch(() => []),
       API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -400)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: null, p_pendientes: false }).catch(() => []),
     ]);
+    credTot = cr.reduce((t, x) => t + +x.por_cobrar, 0); credN = cr.length;
+    pintarHero();
     if (!cr.length) { box.hidden = true; return; }
     const vta = {}; vs.forEach((x) => { vta[x.id] = x; });
     const dia = (d) => new Date(d + 'T12:00:00Z');
-    const fDia = (d) => dia(d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const fDia = (d) => dia(d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const entre = (a, b) => Math.round((dia(b) - dia(a)) / 864e5);
-    const quedan = (d) => d < 0 ? `<b style="color:var(--err)">venció hace ${-d} día${d === -1 ? '' : 's'}</b>`
-      : d === 0 ? '<b style="color:var(--err)">vence hoy</b>'
-      : `<b style="color:${d <= 3 ? 'var(--warn)' : 'inherit'}">${d} día${d === 1 ? '' : 's'}</b>`;
-    const tot = cr.reduce((t, x) => t + +x.por_cobrar, 0);
+    const estado = (d) => (d < 0 ? ['vencido', `venció hace ${-d} día${d === -1 ? '' : 's'}`] : d === 0 ? ['vencido', 'vence hoy'] : d <= 3 ? ['pronto', `le quedan ${d} día${d === 1 ? '' : 's'}`] : ['bien', `le quedan ${d} días`]);
     box.hidden = false;
-    box.innerHTML = `<div class="card-head"><h2>💳 Créditos activos</h2><span class="small muted">${cr.length} ${cr.length === 1 ? 'crédito' : 'créditos'} · deben <b>${money0(tot)}</b></span>
+    box.innerHTML = `<div class="card-head"><h2>🤝 Créditos activos</h2><span class="small muted">${cr.length} ${cr.length === 1 ? 'crédito' : 'créditos'} · deben <b>${money0(credTot)}</b></span>
         <button type="button" class="btn btn-sm" id="rev-cred-cobrar">Cobrar</button></div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Revendedor</th><th>Entregado</th><th class="num">Plazo</th><th>Vence</th><th>Le quedan</th><th class="num">Debe</th><th>Cobra</th></tr></thead><tbody>
-      ${cr.map((x) => { const ve = vta[x.venta_id], ent = ve ? diaMX(ve.fecha) : null;
-        return `<tr><td><b>${esc(x.cliente)}</b><div class="small muted">${folio(x.venta_id)}${ve ? ` · total ${money0(ve.total)}` : ''}</div></td>
-          <td class="small">${ent ? fDia(ent) : '—'}</td>
-          <td class="num">${ent ? `${entre(ent, x.vence)} días` : '—'}</td>
-          <td class="small">${fDia(x.vence)}</td>
-          <td>${quedan(+x.dias)}</td>
-          <td class="num"><b>${money0(x.por_cobrar)}</b></td>
-          <td class="small">${esc(x.admin || '—')}</td></tr>`; }).join('')}
-      </tbody></table></div>`;
+      <div class="rvx-creds">${cr.map((x) => { const ve = vta[x.venta_id], ent = ve ? diaMX(ve.fecha) : null; const plazoD = ent ? entre(ent, x.vence) : null;
+        const [cls, txt] = estado(+x.dias); const usado = plazoD ? Math.min(100, Math.max(0, ((plazoD - +x.dias) / plazoD) * 100)) : 100;
+        return `<div class="rvx-cr c-${cls}"><div class="rvx-cr-h"><span class="rvx-ini">${esc(String(x.cliente || '?').trim().slice(0, 1).toUpperCase())}</span>
+            <span><b>${esc(x.cliente)}</b><small>${folio(x.venta_id)}${ve ? ` · total ${money0(ve.total)}` : ''} · cobra ${esc(x.admin || '—')}</small></span>
+            <b class="rvx-cr-m">${money0(x.por_cobrar)}</b></div>
+          <div class="rvx-cr-bar"><i style="width:${usado}%"></i></div>
+          <div class="rvx-cr-p"><span>${ent ? `entregado ${fDia(ent)}` : ''}${plazoD ? ` · ${plazoD} días` : ''}</span><b>${txt} · vence ${fDia(x.vence)}</b></div></div>`; }).join('')}</div>`;
     $('#rev-cred-cobrar', box).addEventListener('click', () => Deudores.abrir(() => { pintarCreditos(); Deudores.recordatorio($('#rev-rec', v)); }));
   }
 
-  // revendedor conocido: llena su teléfono
-  $('#rnom', v).addEventListener('change', () => {
-    const r = datos.revendedores.find((x) => x.nombre.toUpperCase() === $('#rnom', v).value.trim().toUpperCase());
-    if (r && r.telefono && !$('#rtel', v).value) $('#rtel', v).value = r.telefono;
-  });
+  /* ---------- historial (botón flotante): qué se le entregó a cada revendedor y a cuánto ----------
+     Por línea: precio al público (precio_lista), en cuánto se le dejó (precio_unit), el descuento extra de la venta repartido
+     entre sus productos según su peso, lo que pagó por pieza y cuánto menos que el público fue en total. */
+  let hist = null, histPer = 90, histRev = '';
+  const lineasDe = (x) => {
+    const its = x.items || [];
+    const subT = its.reduce((s, i) => s + +i.subtotal, 0);
+    return its.map((i) => {
+      const cant = +i.cantidad || 1, sub = +i.subtotal, pub = +(i.precio_lista ?? i.precio_unit), dej = +i.precio_unit;
+      const parte = subT > 0 ? (+x.descuento || 0) * (sub / subT) : 0;
+      const pago = (sub - parte) / cant;
+      return { ...i, cant, pub, dej, pago, parte, sub, desc: pub - pago, pct: pctOff(pub, pago) };
+    });
+  };
+  async function abrirHistorial(rev) {
+    if (rev !== undefined) histRev = rev;
+    const h = $('#hoja-hist', v), c = $('#hhist', v);
+    const pintar = async () => {
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">📜</span>Historial de entregas</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo"><div class="empty">Cargando…</div></div>`;
+      $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+      const hoy = diaMX();
+      const clave = `${histPer}`;
+      if (!hist || hist.clave !== clave) {
+        try {
+          const d = await API.rpc('revendedores_panel', { p_desde: isoMX(histPer ? masDias(hoy, -histPer) : '2025-01-01'), p_hasta: isoMX(masDias(hoy, 1)) });
+          const ventas = d.revendedores.flatMap((r) => r.ventas.map((x) => ({ ...x, revendedor: r.nombre })));
+          ventas.sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+          hist = { clave, ventas, revs: d.revendedores.filter((r) => r.compras > 0).map((r) => r.nombre) };
+        } catch (e) {
+          $('.hoja-cuerpo', c).innerHTML = `<div class="alert alert-err cs-reint"><span>${esc(e.message)}</span><button type="button" class="btn btn-sm" data-reintentar>↻ Reintentar</button></div>`;
+          $('[data-reintentar]', c).onclick = () => pintar();
+          return;
+        }
+      }
+      const vs = hist.ventas.filter((x) => !histRev || x.revendedor.toUpperCase() === histRev.toUpperCase());
+      const vivas = vs.filter((x) => !x.anulada);
+      const L = vivas.flatMap(lineasDe);
+      const pz = L.reduce((s, l) => s + +(l.piezas || l.cant), 0);
+      const pub = L.reduce((s, l) => s + l.pub * l.cant, 0), pago = L.reduce((s, l) => s + l.pago * l.cant, 0);
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">📜</span>Historial de entregas</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo rvx-hist">
+          <div class="rvx-hf">
+            <div class="seg seg-sm" role="group" aria-label="Periodo">${[[30, '30 días'], [90, '90 días'], [0, 'Todo']].map(([d, l]) => `<button type="button" class="${histPer === d ? 'on' : ''}" data-per="${d}">${l}</button>`).join('')}</div>
+            <div class="rvx-hrev">${[''].concat(hist.revs).map((n) => `<button type="button" class="chip ${histRev.toUpperCase() === n.toUpperCase() ? 'on' : ''}" data-hr="${esc(n)}">${n ? esc(n) : 'Todos'}</button>`).join('')}</div>
+          </div>
+          <div class="rvx-hk">
+            <div><span>Piezas</span><b>${pz}</b></div>
+            <div><span>Valor al público</span><b>${money0(pub)}</b></div>
+            <div><span>Se cobró</span><b>${money0(pago)}</b></div>
+            <div class="k-m"><span>Descuento total</span><b>${money0(pub - pago)}</b><small>${pctOff(pub, pago)}%</small></div>
+          </div>
+          <div class="rvx-hcols" aria-hidden="true"><span>Público</span><span>Se le dejó</span><span>Desc. extra</span><span>Pagó c/u</span></div>
+          ${vs.length ? vs.map((x) => { const ls = lineasDe(x); return `<article class="rvx-hv ${x.anulada ? 'anulada' : ''}">
+            <header><span class="rvx-ini">${esc(x.revendedor.trim().slice(0, 1).toUpperCase())}</span>
+              <span><b>${esc(x.revendedor)}</b><small>${fecha(x.fecha)} · ${folio(x.id)} · entregó ${esc(x.admin || '—')}${x.tipo !== 'tienda' ? ` · ${x.tipo === 'paqueteria' ? '📦 ' + esc(x.municipio || '') : '🛵 local'}` : ''}</small></span>
+              <span class="rvx-hv-t"><b>${money0(x.total)}</b><small>${x.anulada ? 'anulada' : x.metodo === 'efectivo' ? 'efectivo' : x.metodo === 'mixto' ? 'mixto' : x.metodo === 'credito' ? 'a crédito' : 'transferencia'}</small></span></header>
+            ${ls.map((l) => `<div class="rvx-hl"><div class="rvx-hl-n"><b>${l.cant}× ${esc(l.descripcion)}</b><span class="rvx-off">−${l.pct}%</span></div>
+              <div class="rvx-hl-g"><span data-l="Público"><s>${money0(l.pub)}</s></span><span data-l="Se le dejó">${money0(l.dej)}</span>
+                <span data-l="Desc. extra">${l.parte > 0.004 ? `−${money0(l.parte / l.cant)}` : '—'}</span><span data-l="Pagó c/u"><b>${money0(l.pago)}</b></span></div></div>`).join('')}
+            ${+x.descuento ? `<div class="rvx-hd">Descuento extra de la venta −${money0(x.descuento)}, repartido entre sus productos</div>` : ''}
+          </article>`; }).join('') : '<div class="empty">Sin entregas en este periodo</div>'}
+        </div>`;
+      $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+      $$('[data-per]', c).forEach((b) => b.addEventListener('click', () => { histPer = +b.dataset.per; pintar(); }));
+      $$('[data-hr]', c).forEach((b) => b.addEventListener('click', () => { histRev = b.dataset.hr; pintar(); }));
+    };
+    if (!Hoja.abierta(h)) Hoja.abrir(h);
+    pintar();
+  }
+
+  /* ---------- pestaña «Revendedores»: tarjetas; al tocar una se abre su historial ---------- */
+  const cargarPanel = async (rg) => {
+    const box = $('#rpanel', v);
+    const d = await API.rpc('revendedores_panel', { p_desde: rg.desde, p_hasta: rg.hasta });
+    const panel = d.revendedores;
+    const activos = panel.filter((r) => r.compras > 0);
+    const tot = activos.reduce((s, r) => s + +r.total, 0), pz = activos.reduce((s, r) => s + +r.piezas, 0), ah = activos.reduce((s, r) => s + +r.ahorro, 0);
+    const maxT = Math.max(1, ...panel.map((r) => +r.total));
+    box.innerHTML = `<div class="rvx-kpis rvx-kpis-p">
+        <div class="rvx-k k-v"><span>Vendido</span><b>${money0(tot)}</b><small>${esc(rg.etiqueta || '')}</small></div>
+        <div class="rvx-k k-c"><span>Piezas</span><b>${pz}</b><small>${activos.length} de ${panel.length} compraron</small></div>
+        <div class="rvx-k k-m"><span>Descuento dado</span><b>${money0(ah)}</b><small>vs. precio al público</small></div></div>
+      ${panel.length ? `<div class="rev-cards rvx-cards">${panel.map((r, i) => `<button type="button" class="rev-card ${r.compras ? '' : 'sin'}" data-i="${i}">
+        <span class="rev-ini">${esc(r.nombre.trim().slice(0, 1).toUpperCase())}</span>
+        <span class="rev-info"><b>${esc(r.nombre)}</b><small>${r.compras ? `${r.compras} entrega${r.compras === 1 ? '' : 's'} · ${r.piezas} pz` : 'sin compras en el periodo'}${r.ultima ? ` · última ${fecha(r.ultima)}` : ''}</small>
+          ${+r.por_verificar ? `<small style="color:var(--warn)">${money0(r.por_verificar)} por verificar</small>` : ''}
+          <span class="rvx-bar"><i style="width:${(+r.total / maxT) * 100}%"></i></span></span>
+        <span class="rev-tot"><b>${money0(r.total)}</b>${+r.ahorro ? `<small>ahorró ${money0(r.ahorro)}</small>` : ''}</span></button>`).join('')}</div>`
+        : '<div class="empty">Todavía no hay revendedores. Se agregan solos al registrar su primera venta.</div>'}`;
+    $$('.rev-card', box).forEach((b) => b.addEventListener('click', () => { FX.tap(); abrirHistorial(panel[+b.dataset.i].nombre); }));
+  };
+  const leerRango = bindRango($('[data-panel="rev:panel"]', v), (rg) => cargarPanel(rg).catch((e) => toast(e.message, true)));
+  bindTabs(v, 'rev', { alCambiar: (k) => { if (k === 'panel') cargarPanel(leerRango()).catch((e) => toast(e.message, true)); } });
+
+  /* ---------- entrega y pago ---------- */
   const ponMetodo = (m) => { metodo = m; $$('#rmet .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.m === m)); $('#ref-w', v).hidden = m !== 'mixto'; $('#rplazo-w', v).hidden = m !== 'credito'; };
   $$('#rplazo .chip', v).forEach((b) => b.addEventListener('click', () => { plazo = +b.dataset.d; $('#rdias', v).value = ''; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', x === b)); pintarTotales(); }));
   $('#rdias', v).addEventListener('input', (e) => { const d = Math.round(+e.target.value); if (d >= 1) { plazo = d; $$('#rplazo .chip', v).forEach((x) => x.classList.toggle('on', +x.dataset.d === d)); pintarTotales(); } });
-  Deudores.recordatorio($('#rev-rec', v));
-  pintarCreditos();
   $$('#rtipo .chip', v).forEach((b) => b.addEventListener('click', () => {
     tipo = b.dataset.t; $$('#rtipo .chip', v).forEach((x) => x.classList.toggle('on', x === b));
     $('#rmun-w', v).hidden = tipo !== 'paqueteria';
@@ -274,12 +487,12 @@ VIEWS['revendedores'] = async (v) => {
   $('#rmun', v).addEventListener('change', (e) => { munId = +e.target.value || null; pintarTotales(); });
   $$('#rmet .chip', v).forEach((b) => b.addEventListener('click', () => {
     if (tipo === 'paqueteria' && !['transferencia', 'credito'].includes(b.dataset.m)) { toast('Las ventas por paquetería se pagan por transferencia (o a crédito)', true); return; }
-    FX.tap(); ponMetodo(b.dataset.m); if (metodo === 'mixto') $('#ref', v).focus(); pintarTotales();
+    ponMetodo(b.dataset.m); if (metodo === 'mixto') $('#ref', v).focus(); pintarTotales();
   }));
   $('#ref', v).addEventListener('input', (e) => { efMix = e.target.value; pintarTotales(); });
   $$('#rdchips .chip', v).forEach((b) => b.addEventListener('click', () => {
     descPct = b.dataset.d === '0' ? '' : b.dataset.d; $('#rdesc', v).value = descPct;
-    $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x === b)); FX.tap(); pintarTotales();
+    $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x === b)); pintarTotales();
   }));
   $('#rdesc', v).addEventListener('input', (e) => {
     descPct = e.target.value;
@@ -287,37 +500,7 @@ VIEWS['revendedores'] = async (v) => {
     pintarTotales();
   });
 
-  /* ---------- panel por revendedor ---------- */
-  let panel = [];
-  const verRevendedor = (r) => {
-    modal(`<h2>${esc(r.nombre)}</h2><div class="muted">${r.telefono ? esc(r.telefono) + ' · ' : ''}${r.compras} compra${r.compras === 1 ? '' : 's'} en el periodo</div>
-      <div class="kpis" style="margin:14px 0">${kpi('Compró', money0(r.total))}${kpi('Piezas', r.piezas)}${kpi('Ahorro', money0(r.ahorro), 'vs. precio normal')}</div>
-      ${r.ventas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Folio</th><th>Productos</th><th>Pago</th><th class="num">Total</th></tr></thead><tbody>
-        ${r.ventas.map((x) => `<tr style="${x.anulada ? 'opacity:.5;text-decoration:line-through' : ''}"><td>${folio(x.id)}<div class="small muted">${fecha(x.fecha)} · ${esc(x.admin)}</div></td>
-          <td class="small">${(x.items || []).map((i) => `${i.cantidad}× ${esc(i.descripcion)} <span class="muted">${money0(i.precio_unit)}</span>`).join('<br>')}
-            ${+x.descuento ? `<div style="color:var(--ok)">Descuento −${money0(x.descuento)}</div>` : ''}
-            ${x.tipo !== 'tienda' ? `<div class="muted">${x.tipo === 'paqueteria' ? '📦 ' + esc(x.municipio || '') : '🛵 Envío local'}</div>` : ''}</td>
-          <td><span class="badge ${x.metodo === 'efectivo' ? 'b-ok' : 'b-info'}">${x.metodo === 'efectivo' ? 'Efectivo' : x.metodo === 'mixto' ? 'Mixto' : 'Transf.'}</span>${x.metodo !== 'efectivo' && !x.verificada && !x.anulada ? '<div class="small" style="color:var(--warn)">por verificar</div>' : ''}</td>
-          <td class="num"><b>${money0(x.total)}</b></td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Sin compras en este periodo</div>'}`, true);
-  };
-  const cargarPanel = async (rg) => {
-    const box = $('#rpanel', v);
-    const d = await API.rpc('revendedores_panel', { p_desde: rg.desde, p_hasta: rg.hasta });
-    panel = d.revendedores;
-    const activos = panel.filter((r) => r.compras > 0);
-    const tot = activos.reduce((s, r) => s + +r.total, 0), pz = activos.reduce((s, r) => s + +r.piezas, 0), ah = activos.reduce((s, r) => s + +r.ahorro, 0);
-    box.innerHTML = `<div class="kpis kpis-g4">${kpi('Vendido a revendedores', money0(tot), rg.etiqueta)}${kpi('Piezas', pz)}${kpi('Revendedores que compraron', activos.length, `de ${panel.length} registrados`)}${kpi('Descuento dado', money0(ah), 'vs. precio normal')}</div>
-      ${panel.length ? `<div class="rev-cards">${panel.map((r, i) => `<button type="button" class="rev-card ${r.compras ? '' : 'sin'}" data-i="${i}">
-        <span class="rev-ini">${esc(r.nombre.trim().slice(0, 1).toUpperCase())}</span>
-        <span class="rev-info"><b>${esc(r.nombre)}</b><small>${r.compras ? `${r.compras} compra${r.compras === 1 ? '' : 's'} · ${r.piezas} pz` : 'sin compras en el periodo'}${r.ultima ? ` · última ${fecha(r.ultima)}` : ''}</small>
-          ${+r.por_verificar ? `<small style="color:var(--warn)">${money0(r.por_verificar)} por verificar</small>` : ''}</span>
-        <b class="rev-tot">${money0(r.total)}</b></button>`).join('')}</div>`
-        : '<div class="empty">Todavía no hay revendedores. Se agregan solos al registrar su primera venta.</div>'}`;
-    $$('.rev-card', box).forEach((b) => b.addEventListener('click', () => verRevendedor(panel[+b.dataset.i])));
-  };
-  const leer = bindRango($('[data-panel="rev:panel"]', v), (rg) => cargarPanel(rg).catch((e) => toast(e.message, true)));
-  bindTabs(v, 'rev', { alCambiar: (k) => { if (k === 'panel') cargarPanel(leer()).catch((e) => toast(e.message, true)); } });
-
-  pintarAdmins(); pintarRevendedores(); pintarProductos(); pintarResumen();
+  Deudores.recordatorio($('#rev-rec', v));
+  pintarAdmins(); pintarRevendedores(); pintarCats(); pintarResumen();
+  pintarCreditos();
 };

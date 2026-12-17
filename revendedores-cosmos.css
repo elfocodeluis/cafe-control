@@ -1,0 +1,199 @@
+/* =====================================================================
+   Revendedores con la identidad de Home, Bóveda y Ventas (Luis, 17 dic 2026).
+   Se activa con .vista.rvx (v-revendedores.js), encima de .bvx (boveda-3d.css) y .vx (ventas-cosmos.css),
+   que ya ponen el espacio violeta, el vidrio, las letras y las hojas oscuras.
+   ===================================================================== */
+.vista.rvx .rvx-head h1 { font-family: var(--display); font-weight: 500; letter-spacing: -.02em;
+  color: transparent; background: linear-gradient(90deg, #f3efff, #cfc2ff 45%, var(--cyan)); -webkit-background-clip: text; background-clip: text; }
+.vista.rvx .rvx-head .muted, .vista.rvx .muted { color: var(--muted-in); }
+.vista.rvx .eyebrow { color: #cfc2ff; letter-spacing: .08em; }
+
+/* ---------- tablero del mes: 4 cifras ---------- */
+.rvx-hero { margin: 4px 0 14px; }
+.rvx-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rvx-k { --c: var(--violet); position: relative; overflow: hidden; display: grid; gap: 2px; padding: 16px 16px 14px; border-radius: 22px; min-height: 108px;
+  background: linear-gradient(160deg, var(--glass-hi), var(--glass)); border: 1px solid var(--line); color: var(--ink);
+  box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .9); }
+.rvx-k::before { content: ''; position: absolute; inset: auto -30% -60% auto; width: 160px; height: 160px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 45%, transparent), transparent 70%); opacity: .7; pointer-events: none; }
+.rvx-k span { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted-in); font-weight: 650; }
+.rvx-k b { font-family: var(--display); font-weight: 500; font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.rvx-k small { color: var(--muted-in); font-size: 12.5px; }
+.rvx-k.k-v { --c: var(--violet); } .rvx-k.k-c { --c: var(--cyan); } .rvx-k.k-a { --c: var(--amber, #ffb547); } .rvx-k.k-m { --c: var(--magenta); }
+.rvx-k.k-a.debe b { color: var(--amber, #ffb547); }
+.rvx-k.k-m b { color: transparent; background: linear-gradient(90deg, #ffd1f5, var(--magenta)); -webkit-background-clip: text; background-clip: text; }
+.rvx-k.sk { min-height: 108px; animation: rvx-sk 1.2s ease-in-out infinite alternate; }
+@keyframes rvx-sk { from { opacity: .45; } to { opacity: .9; } }
+.rvx-kpis-p { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; }
+
+/* ---------- créditos activos: tarjetas ---------- */
+.rvx-cred { margin-bottom: 14px; }
+.rvx-creds { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.rvx-cr { --c: var(--okc, #45ffb0); padding: 12px 14px; border-radius: 18px; background: rgba(14, 9, 32, .55); border: 1px solid var(--line); }
+.rvx-cr.c-pronto { --c: var(--amber, #ffb547); border-color: rgba(255, 181, 71, .4); }
+.rvx-cr.c-vencido { --c: var(--bad, #ff4f73); border-color: rgba(255, 79, 115, .5); background: linear-gradient(160deg, rgba(255, 79, 115, .12), rgba(14, 9, 32, .6)); }
+.rvx-cr-h { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.rvx-cr-h > span:nth-child(2) { display: grid; min-width: 0; }
+.rvx-cr-h small { color: var(--muted-in); font-size: 12px; }
+.rvx-cr-m { font-family: var(--display); font-weight: 500; font-size: 20px; }
+.rvx-cr-bar { height: 6px; border-radius: 99px; background: rgba(143, 107, 255, .14); margin: 10px 0 6px; overflow: hidden; }
+.rvx-cr-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--violet), var(--c)); }
+.rvx-cr-p { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted-in); }
+.rvx-cr-p b { color: var(--c); font-weight: 700; }
+.rvx-ini { width: 30px; height: 30px; flex: none; border-radius: 10px; display: inline-grid; place-items: center; font-weight: 750; font-size: 14px;
+  color: #fff; background: linear-gradient(135deg, var(--violet), var(--magenta)); }
+
+/* ---------- pasos ---------- */
+.vista.rvx .rev-paso { font-family: var(--display); font-weight: 500; letter-spacing: -.01em; color: var(--ink); }
+.vista.rvx .rev-paso .muted { font-family: var(--texto); font-weight: 400; }
+.vista.rvx .rev-paso > b { background: linear-gradient(135deg, var(--violet), var(--magenta)); color: #fff; box-shadow: 0 0 18px rgba(143, 107, 255, .45); }
+.vista.rvx .rev-main { gap: 12px; }
+.rvx-nota { margin-top: 8px; }
+
+/* 1 · quién entrega */
+.vista.rvx .rvx-adm .pick { display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 8px; border-radius: 999px; min-height: 54px;
+  background: linear-gradient(160deg, var(--glass-hi), var(--glass)); border: 1px solid var(--line); color: var(--ink); }
+.vista.rvx .rvx-adm .pick.on { border-color: var(--violet); box-shadow: 0 0 0 3px rgba(143, 107, 255, .3), 0 0 28px -6px rgba(255, 63, 216, .45); }
+.vista.rvx .rvx-adm .mini-ava { width: 38px; height: 38px; }
+.rvx-pk { display: grid; text-align: left; line-height: 1.2; }
+.rvx-pk small { font-size: 11.5px; color: var(--muted-in); }
+
+/* 2 · revendedores frecuentes */
+.rvx-frec { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -2px -2px 12px; padding: 2px; }
+.rvx-frec::-webkit-scrollbar { display: none; }
+.rvx-frec:empty { display: none; }
+.rvx-frec .chip { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; min-height: 40px; border-radius: 999px; }
+.rvx-frec .rvx-ini { width: 30px; height: 30px; border-radius: 50%; font-size: 13px; }
+
+/* 3 · categorías y lo que ya se agregó */
+@media (min-width: 900px) { .vista.rvx .rvx-dock { flex-wrap: wrap; overflow: visible; } }
+.vista.rvx .cat-b { position: relative; }
+.rvx-en { position: absolute; top: -6px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center;
+  font-style: normal; font-size: 12px; font-weight: 800; color: #06030d; background: linear-gradient(135deg, var(--cyan), #9ff3ff); box-shadow: 0 0 14px rgba(63, 228, 255, .6); }
+.rvx-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.rvx-pk-i { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 16px; cursor: pointer; text-align: left;
+  background: rgba(143, 107, 255, .10); border: 1px solid rgba(143, 107, 255, .35); color: var(--ink); font: inherit; }
+.rvx-pk-i .cat-e { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: rgba(143, 107, 255, .18); }
+.rvx-pk-i span:last-child { display: grid; line-height: 1.2; }
+.rvx-pk-i small { font-size: 11.5px; color: var(--muted-in); }
+
+/* hoja: tamaños con su precio mínimo, el público tachado y cuántos van */
+.rvx-ops { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+.vista.rvx .rvx-op { position: relative; min-height: 96px; }
+.vista.rvx .rvx-op s { font-size: 11.5px; color: var(--faint-in); }
+.vista.rvx .rvx-op.on { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(63, 228, 255, .35); }
+.rvx-op-n { position: absolute; top: -8px; right: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center;
+  font-size: 12.5px; font-weight: 800; color: #06030d; background: linear-gradient(135deg, var(--cyan), #9ff3ff); }
+.vista.rvx .hc-prod.agotado { opacity: .5; }
+.rvx-leyenda { margin-top: 6px; text-align: center; }
+
+/* hoja: precio por pieza con la escala mínimo → público */
+.rvx-precio { margin: 18px 0 4px; padding: 14px; border-radius: 18px; background: rgba(143, 107, 255, .08); border: 1px solid var(--line); }
+.rvx-pu { display: flex; align-items: center; gap: 6px; }
+.rvx-pu > span { flex: 1; font-weight: 650; color: var(--muted-in); }
+.rvx-pu b { font-family: var(--display); font-weight: 500; font-size: 22px; color: #cfc2ff; }
+.vista.rvx .rvx-pu input { width: 120px; font-family: var(--display); font-size: 24px; font-weight: 500; text-align: right; padding: 6px 10px; border-radius: 12px; }
+.rvx-pu em { font-style: normal; color: var(--muted-in); font-size: 13px; }
+.rvx-esc-bar { position: relative; height: 10px; border-radius: 99px; margin: 14px 0 6px; background: rgba(143, 107, 255, .14); overflow: hidden; }
+.rvx-esc-bar i { position: absolute; inset: 0; background: linear-gradient(90deg, transparent var(--a), rgba(143, 107, 255, .35) var(--a), var(--magenta) var(--b), transparent var(--b)); }
+.rvx-esc-bar i::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(var(--b) - 2px); width: 4px; border-radius: 2px; background: #fff; box-shadow: 0 0 10px #fff; }
+.rvx-esc-t { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted-in); }
+.rvx-esc-t b { color: var(--ink); }
+.rvx-ah { margin-top: 8px; font-size: 13px; color: var(--okc, #45ffb0); }
+.rvx-bajo { margin-top: 8px; font-size: 13px; color: var(--bad, #ff4f73); font-weight: 650; }
+
+/* ---------- resumen ---------- */
+.vista.rvx .rev-res { position: relative; }
+.rvx-res-h { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.rvx-res-h h2 { margin: 0; }
+.rvx-vacio { display: grid; justify-items: center; gap: 6px; padding: 18px 8px; color: var(--muted-in); font-size: 13px; text-align: center; }
+.rvx-vacio span { font-size: 30px; opacity: .7; }
+.vista.rvx .rvx-lin { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: 'e i s' 'e q x'; align-items: center; gap: 4px 10px;
+  padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.rvx-lin-e { grid-area: e; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(143, 107, 255, .14); align-self: start; }
+.rvx-lin-i { grid-area: i; display: grid; min-width: 0; line-height: 1.25; }
+.rvx-lin-i small { font-size: 12px; color: var(--muted-in); }
+.rvx-lin-i s { color: var(--faint-in); }
+.rvx-lin-s { grid-area: s; font-family: var(--display); font-weight: 500; text-align: right; }
+.rvx-lin-q { grid-area: q; display: inline-flex; align-items: center; gap: 8px; }
+.rvx-lin-q .icon-btn { width: 30px; height: 30px; min-height: 30px; border-radius: 50%; background: rgba(143, 107, 255, .16); border: 1px solid var(--line-2); color: var(--ink); }
+.rvx-lin-q b { min-width: 18px; text-align: center; }
+.rvx-lin-x { grid-area: x; justify-self: end; border: 0; background: none; color: #cfc2ff; font-size: 13px; cursor: pointer; padding: 4px 6px; }
+.rvx-off { display: inline-block; font-size: 11px; font-weight: 750; padding: 1px 6px; border-radius: 99px; color: #06030d; background: linear-gradient(135deg, var(--okc, #45ffb0), #b9ffe0); }
+.rvx-total { font-family: var(--display); font-weight: 500; font-size: 24px; }
+.vista.rvx .rev-ahorro { background: rgba(69, 255, 176, .10); color: #b9ffe0; border: 1px solid rgba(69, 255, 176, .25); }
+.rvx-gan { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: rgba(143, 107, 255, .08); border: 1px solid var(--line); font-size: 13px; }
+.rvx-gan small { grid-column: 1 / -1; color: var(--muted-in); font-size: 11.5px; }
+.vista.rvx .rev-blk { border-color: var(--line); }
+.vista.rvx .rev-pct { background: rgba(10, 6, 26, .7); border-color: var(--line-2); }
+.vista.rvx .rvx-cobrar:not(:disabled) { background: linear-gradient(135deg, var(--violet), var(--magenta)); border: 0; color: #fff; box-shadow: 0 12px 28px -10px rgba(255, 63, 216, .6); }
+.vista.rvx .rvx-cobrar:disabled { background: rgba(143, 107, 255, .14); color: #cfc2ff; border: 1px solid var(--line-2); opacity: 1; }
+
+/* ---------- pestaña Revendedores ---------- */
+.vista.rvx .rev-card { background: linear-gradient(160deg, var(--glass-hi), var(--glass)); border-color: var(--line); color: var(--ink); border-radius: 20px; }
+.vista.rvx .rev-ini { background: linear-gradient(135deg, var(--violet), var(--magenta)); color: #fff; }
+.vista.rvx .rev-info small { color: var(--muted-in); }
+.vista.rvx .rev-tot { display: grid; justify-items: end; }
+.vista.rvx .rev-tot b { font-family: var(--display); font-weight: 500; }
+.vista.rvx .rev-tot small { font-size: 11.5px; color: var(--okc, #45ffb0); }
+.rvx-bar { display: block; height: 4px; margin-top: 6px; border-radius: 99px; background: rgba(143, 107, 255, .14); overflow: hidden; }
+.rvx-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--violet), var(--cyan)); }
+
+/* ---------- botón flotante del historial ---------- */
+.rvx-fab { position: fixed; right: 18px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 10px;
+  padding: 8px 18px 8px 8px; border-radius: 999px; border: 1px solid rgba(176, 150, 255, .35); cursor: pointer; text-align: left; color: #fff;
+  background: linear-gradient(135deg, rgba(143, 107, 255, .95), rgba(255, 63, 216, .9)); font-family: var(--texto, system-ui);
+  box-shadow: 0 18px 40px -14px rgba(255, 63, 216, .7), 0 0 0 6px rgba(143, 107, 255, .12); animation: rvx-fab-in .5s cubic-bezier(.3, .7, .4, 1.4) both; }
+.rvx-fab:active { transform: scale(.95); }
+.rvx-fab-e { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; background: rgba(6, 3, 13, .28); }
+.rvx-fab b { display: block; font-family: var(--display, system-ui); font-weight: 500; font-size: 15px; }
+.rvx-fab small { font-size: 11.5px; opacity: .9; }
+@keyframes rvx-fab-in { from { transform: translateY(30px) scale(.8); opacity: 0; } }
+html.hoja-lock .rvx-fab { opacity: 0; pointer-events: none; }
+@media (max-width: 560px) { .rvx-fab { padding: 6px; } .rvx-fab > span:last-child { display: none; } .rvx-fab-e { width: 48px; height: 48px; font-size: 22px; } }
+
+/* ---------- hoja del historial ---------- */
+.hoja-hist .hoja-panel { max-width: 760px; }
+.rvx-hist { display: grid; gap: 12px; }
+.rvx-hf { display: grid; gap: 10px; }
+.rvx-hrev { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.rvx-hrev::-webkit-scrollbar { display: none; }
+.rvx-hrev .chip { flex: none; }
+.rvx-hk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rvx-hk > div { display: grid; padding: 10px 12px; border-radius: 16px; background: rgba(143, 107, 255, .10); border: 1px solid var(--line); }
+.rvx-hk span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted-in); font-weight: 650; }
+.rvx-hk b { font-family: var(--display); font-weight: 500; font-size: 18px; }
+.rvx-hk small { color: var(--okc, #45ffb0); font-weight: 700; font-size: 12px; }
+.rvx-hk .k-m { background: linear-gradient(160deg, rgba(255, 63, 216, .16), rgba(143, 107, 255, .08)); border-color: rgba(255, 63, 216, .35); }
+.rvx-hcols { display: none; }
+.rvx-hv { padding: 12px 14px; border-radius: 18px; background: rgba(14, 9, 32, .55); border: 1px solid var(--line); }
+.rvx-hv.anulada { opacity: .45; text-decoration: line-through; }
+.rvx-hv header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.rvx-hv header > span:nth-child(2) { display: grid; min-width: 0; }
+.rvx-hv header small { font-size: 12px; color: var(--muted-in); }
+.rvx-hv-t { display: grid; justify-items: end; }
+.rvx-hv-t b { font-family: var(--display); font-weight: 500; font-size: 18px; }
+.rvx-hl { padding: 8px 0; border-bottom: 1px solid rgba(176, 150, 255, .08); }
+.rvx-hl:last-of-type { border-bottom: 0; }
+.rvx-hl-n { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 6px; }
+.rvx-hl-g { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rvx-hl-g > span { display: grid; padding: 6px 8px; border-radius: 10px; background: rgba(143, 107, 255, .07); font-variant-numeric: tabular-nums; font-size: 14px; }
+.rvx-hl-g > span::before { content: attr(data-l); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-in); font-weight: 650; }
+.rvx-hl-g s { color: var(--faint-in); }
+.rvx-hl-g > span:last-child { background: linear-gradient(160deg, rgba(69, 255, 176, .14), rgba(143, 107, 255, .06)); }
+.rvx-hd { margin-top: 6px; font-size: 12px; color: #b9ffe0; }
+
+@media (max-width: 900px) { .rvx-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rvx-k { min-height: 96px; padding: 14px; } }
+@media (max-width: 560px) {
+  .rvx-hk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rvx-hl-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rvx-kpis-p { grid-template-columns: 1fr 1fr; }
+  .rvx-kpis-p .rvx-k:last-child { grid-column: 1 / -1; }
+}
+
+/* las filas que se deslizan de lado (categorías, frecuentes) no deben ensanchar la columna en el celular */
+.vista.rvx .rev-main, .vista.rvx .rvx-paso, .vista.rvx .rev-side { min-width: 0; }
+@media (max-width: 1100px) { .vista.rvx .rev-grid { grid-template-columns: minmax(0, 1fr); } }
+.rvx-fab { transition: transform .3s cubic-bezier(.3, .7, .4, 1.2), opacity .25s; }
+.rvx-fab.lejos { transform: translateX(140%); opacity: 0; pointer-events: none; }
+@media (min-width: 1101px) { .rvx-fab { right: auto; left: var(--rvx-fab-x, 24px); bottom: 24px; } }
