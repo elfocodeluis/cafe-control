@@ -41,7 +41,7 @@ VIEWS['ventas'] = async (v, q) => {
   if (!vendedores.some((x) => x.id === vendId)) vendId = (vendedores.find((x) => x.id === ME.id) || vendedores[0]).id;
   let verTodos = !!q.pend;
   let soloPend = !!q.pend;
-  const filtroPed = { tipo: '', gdesde: '', ghasta: '', desde: '', hasta: '' };
+  const filtroPed = { tipo: '', ent: '', gdesde: '', ghasta: '', desde: '', hasta: '' };
   let promoHoy = perfil.dia_promo;
   const vend = () => vendedores.find((x) => x.id === vendId);
 
@@ -1272,6 +1272,7 @@ VIEWS['ventas'] = async (v, q) => {
         <select id="pf-tipo" style="min-height:34px;padding:4px 8px"><option value="">Todos los productos</option>
           <optgroup label="Por tipo">${pfCats.map((k) => `<option value="c:${k}" ${filtroPed.tipo === 'c:' + k ? 'selected' : ''}>${CAT_ICO[k] || '📦'} ${esc(CAT[k] || k)}</option>`).join('')}</optgroup>
           <optgroup label="Por producto">${pfSkus.map((k) => `<option value="s:${esc(k)}" ${filtroPed.tipo === 's:' + k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</optgroup></select>
+        <select id="pf-ent" style="min-height:34px;padding:4px 8px" title="Entregas locales o envíos a municipios"><option value="">Todas las entregas</option>${[['local', '🛵 Entregas locales'], ['paqueteria', '📦 Envíos a municipios'], ['tienda', '🏪 En tienda']].map(([k, t]) => `<option value="${k}" ${filtroPed.ent === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <span class="inline small" style="gap:6px">Peso: desde <input id="pf-gdesde" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${esc(filtroPed.gdesde)}" style="width:80px;min-height:34px;padding:4px 8px"> g
           hasta <input id="pf-ghasta" type="number" min="0" step="any" inputmode="decimal" placeholder="sin límite" value="${esc(filtroPed.ghasta)}" style="width:100px;min-height:34px;padding:4px 8px"> g</span>
         <span class="inline small" style="gap:6px">Valor: desde $<input id="pf-desde" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${esc(filtroPed.desde)}" style="width:90px;min-height:34px;padding:4px 8px">
@@ -1307,6 +1308,7 @@ VIEWS['ventas'] = async (v, q) => {
       $$('tbody tr', box).forEach((tr) => {
         const x = ventas.find((y) => y.id === +tr.dataset.id), i = pfDe[+tr.dataset.id];
         let ok = !s || tr.dataset.busca.includes(s);
+        if (ok && filtroPed.ent) ok = x.tipo === filtroPed.ent;
         if (ok && filtroPed.tipo) ok = filtroPed.tipo.startsWith('c:') ? i.cats.includes(filtroPed.tipo.slice(2)) : i.skus.includes(filtroPed.tipo.slice(2));
         if (ok && (gd !== null || gh !== null)) ok = i.g > 0 && (gd === null || i.g >= gd) && (gh === null || i.g <= gh); // solo ventas con producto en gramos
         if (ok && vd !== null) ok = +x.total >= vd;
@@ -1314,18 +1316,18 @@ VIEWS['ventas'] = async (v, q) => {
         tr.classList.toggle('hidden', !ok);
         if (ok) { n++; if (!x.anulada) tot += +x.total; }
       });
-      const filtrando = s || filtroPed.tipo || gd !== null || gh !== null || vd !== null || vh !== null;
+      const filtrando = s || filtroPed.tipo || filtroPed.ent || gd !== null || gh !== null || vd !== null || vh !== null;
       const r = $('#pf-res', box); if (r) r.innerHTML = filtrando ? `Mostrando <b>${n}</b> de ${ventas.length} · ${money0(tot)}` : '';
       const lb = $('#pf-limpiar', box); if (lb) lb.hidden = !filtrando;
     };
     // un clic: quita todos los filtros y el texto del buscador
     $('#pf-limpiar', box)?.addEventListener('click', () => {
       Object.keys(filtroPed).forEach((k) => { filtroPed[k] = ''; });
-      ['#pbus', '#pf-tipo', '#pf-gdesde', '#pf-ghasta', '#pf-desde', '#pf-hasta'].forEach((sel) => { const el = $(sel, box); if (el) el.value = ''; });
+      ['#pbus', '#pf-tipo', '#pf-ent', '#pf-gdesde', '#pf-ghasta', '#pf-desde', '#pf-hasta'].forEach((sel) => { const el = $(sel, box); if (el) el.value = ''; });
       aplicarPed();
     });
     $('#pbus', box).addEventListener('input', aplicarPed);
-    [['#pf-tipo', 'tipo']].forEach(([sel, k]) => $(sel, box)?.addEventListener('change', (e) => { filtroPed[k] = e.target.value; aplicarPed(); }));
+    [['#pf-tipo', 'tipo'], ['#pf-ent', 'ent']].forEach(([sel, k]) => $(sel, box)?.addEventListener('change', (e) => { filtroPed[k] = e.target.value; aplicarPed(); }));
     [['#pf-gdesde', 'gdesde'], ['#pf-ghasta', 'ghasta'], ['#pf-desde', 'desde'], ['#pf-hasta', 'hasta']].forEach(([sel, k]) => $(sel, box)?.addEventListener('input', (e) => { filtroPed[k] = e.target.value.trim(); aplicarPed(); }));
     aplicarPed();
     $$('[data-ver]', box).forEach((b) => b.addEventListener('click', () => {
