@@ -8,6 +8,8 @@
 // La venta la hace un administrador con su inventario; lo que le falte sale del almacén. El "cliente" es el revendedor.
 // Rediseño (Luis, 17 dic 2026): identidad de Home/Bóveda/Ventas, tablero arriba, productos por categoría → producto → cantidad
 // (como en Ventas) en vez de la lista larga, y un botón flotante con el historial de entregas y sus precios.
+// Alta y edición (Luis, 17 dic 2026, 20261217_2100): botón «Agregar revendedor» con teléfono, ciudad, quién lo recomendó y nota;
+// se le corrige el teléfono o se da de baja desde la misma hoja. Si dos tienen el mismo teléfono, sale un aviso arriba.
 VIEWS['revendedores'] = async (v) => {
   // identidad de Bóveda y Home (ventas-cosmos.css + boveda-3d.css + revendedores-cosmos.css): espacio violeta, siempre oscuro
   v.classList.add('bvx', 'vx', 'rvx');
@@ -71,7 +73,9 @@ VIEWS['revendedores'] = async (v) => {
 
   v.innerHTML = `<div class="page-head rvx-head"><div><span class="eyebrow">Solo administradores · mayoreo</span><h1>Revendedores</h1>
       <div class="muted small">🔒 Precio de revendedor fijo · puedes cobrar más, nunca menos · sin descuento extra · sin comisión</div>
-      <div class="muted small">🧺 Mayoreo: desde 125 g de café (bolsas de 125 g o más) o 5 accesorios · el revendedor lleva teléfono</div></div></div>
+      <div class="muted small">🧺 Mayoreo: desde 125 g de café (bolsas de 125 g o más) o 5 accesorios · el revendedor lleva teléfono</div></div>
+      <div class="tools"><button type="button" class="btn btn-primary" id="rv-alta">➕ Agregar revendedor</button></div></div>
+    <div id="rv-rep"></div>
     <div id="rev-rec"></div>
     <section class="rvx-hero" id="rvx-hero" aria-label="Resumen del mes"><div class="rvx-kpis"><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div></div></section>
     <section class="card rvx-cred" id="rev-cred" hidden></section>
@@ -126,7 +130,8 @@ VIEWS['revendedores'] = async (v) => {
     </div>
     <div class="hoja hoja-cat" id="hoja-cat" hidden role="dialog" aria-modal="true" aria-label="Productos de la categoría"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hcat"></div></div></div>
     <div class="hoja hoja-des" id="hoja-des" hidden role="dialog" aria-modal="true" aria-label="Desglose"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hdes"></div></div></div>
-    <div class="hoja hoja-hist" id="hoja-hist" hidden role="dialog" aria-modal="true" aria-label="Historial de entregas"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hhist"></div></div></div>`;
+    <div class="hoja hoja-hist" id="hoja-hist" hidden role="dialog" aria-modal="true" aria-label="Historial de entregas"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hhist"></div></div></div>
+    <div class="hoja hoja-alta" id="hoja-alta" hidden role="dialog" aria-modal="true" aria-label="Agregar o editar revendedor"><div class="hoja-panel"><div class="hoja-asa"></div><div id="halta"></div></div></div>`;
 
   // botón flotante del historial: vive en <body> (las tarjetas de vidrio atrapan a los «fixed») y se va al salir de la vista
   document.querySelectorAll('.rvx-fab').forEach((x) => x.remove());
@@ -605,6 +610,94 @@ VIEWS['revendedores'] = async (v) => {
     ponMetodo(b.dataset.m); if (metodo === 'mixto') $('#ref', v).focus(); pintarTotales();
   }));
   $('#ref', v).addEventListener('input', (e) => { efMix = e.target.value; pintarTotales(); });
+
+  /* ---------- alta y edición de revendedores (Luis, 17 dic: botón en el mismo panel; teléfono obligatorio y único) ---------- */
+  if (!document.getElementById('rv-alta-css')) {
+    const st = document.createElement('style'); st.id = 'rv-alta-css';
+    st.textContent = `.rv-rep { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin: 0 0 14px; }
+      .rv-form { display: grid; gap: 10px; } .rv-bts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+      .rv-lh { margin: 22px 0 8px; font-size: 15px; } .rv-busca { width: 100%; margin-bottom: 8px; }
+      .rv-lista { display: grid; gap: 6px; } .rv-it { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px;
+        border: 1px solid var(--border); background: var(--surface-2); color: inherit; font: inherit; cursor: pointer; }
+      .rv-it.on { border-color: var(--accent, var(--ok)); } .rv-it small { color: var(--muted); } .rv-rep-b { color: var(--warn); font-size: 12.5px; }`;
+    document.head.appendChild(st);
+  }
+  let lista = [];
+  const pintarRepetidos = () => {
+    const rep = lista.filter((r) => r.repetido);
+    $('#rv-rep', v).innerHTML = rep.length ? `<div class="alert alert-warn rv-rep"><span>⚠️ <b>${rep.length} revendedores tienen el mismo teléfono</b>: ${esc(rep.map((r) => r.nombre).join(', '))}. Ponle a cada uno su número o da de baja el repetido.</span>
+      <button type="button" class="btn btn-sm" data-rv-corregir>Corregir</button></div>` : '';
+    $('[data-rv-corregir]', v)?.addEventListener('click', () => abrirAlta(rep[0]?.id));
+  };
+  const cargarLista = async () => { lista = await API.rpc('revendedores_lista'); pintarRepetidos(); return lista; };
+  async function abrirAlta(editId = null) {
+    const h = $('#hoja-alta', v), c = $('#halta', v);
+    try { await cargarLista(); } catch (e) { toast(e.message, true); return; }
+    let sel = editId ? lista.find((r) => r.id === editId) || null : null, filtro = '';
+    const pintarItems = () => {
+      const f = filtro.trim().toUpperCase(), dig = filtro.replace(/\D/g, '');
+      const vis = lista.filter((r) => !f || r.nombre.toUpperCase().includes(f) || (dig && (r.telefono || '').includes(dig)));
+      $('#rv-items', c).innerHTML = vis.map((r) => `<button type="button" class="rv-it ${sel?.id === r.id ? 'on' : ''}" data-rv-id="${r.id}"><b>${esc(r.nombre)}</b>
+          <small>${esc(r.telefono || 'sin teléfono')}${r.ciudad ? ' · ' + esc(r.ciudad) : ''} · ${r.compras} compra${r.compras === 1 ? '' : 's'}</small>
+          ${r.repetido ? '<span class="rv-rep-b">⚠️ teléfono repetido</span>' : ''}</button>`).join('') || '<div class="empty">Sin resultados</div>';
+      $$('[data-rv-id]', c).forEach((b) => b.addEventListener('click', () => { sel = lista.find((r) => r.id === +b.dataset.rvId) || null; pintar(); $('#rv-tel', c)?.focus(); }));
+    };
+    const refrescar = async () => {
+      await cargarLista();
+      datos = await API.rpc('revendedores_datos'); pintarRevendedores();
+      if (!$('[data-panel="rev:panel"]', v).hidden) cargarPanel(leerRango()).catch(() => {});
+    };
+    const pintar = () => {
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">${sel ? '✏️' : '➕'}</span>${sel ? 'Editar revendedor' : 'Agregar revendedor'}</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo">
+          <form class="rv-form" id="rv-form" novalidate>
+            <label class="field"><span>Nombre</span><input id="rv-nom" maxlength="80" autocomplete="off" value="${esc(sel?.nombre || '')}" ${sel ? 'disabled' : ''} placeholder="Nombre o negocio"></label>
+            ${sel ? '<div class="small muted">El nombre no se cambia: con él se encuentran sus compras.</div>' : ''}
+            <label class="field"><span>Teléfono (10 dígitos)</span><input id="rv-tel" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(sel?.telefono || '')}"></label>
+            <label class="field"><span>Ciudad o municipio</span><input id="rv-ciu" maxlength="80" value="${esc(sel?.ciudad || '')}"></label>
+            <label class="field"><span>¿Quién lo recomendó o cómo llegó?</span><input id="rv-ref" maxlength="80" value="${esc(sel?.referido || '')}"></label>
+            <label class="field"><span>Nota</span><input id="rv-nota" maxlength="300" value="${esc(sel?.nota || '')}" placeholder="Por ejemplo: cafetería en el centro"></label>
+            <div class="small muted">Se le aplican las reglas de revendedor: mínimo 125 g de café o 5 accesorios por compra y precio fijo. Si ese teléfono ya compró como cliente normal, lo firma el otro administrador.</div>
+            ${sel ? `<div class="small muted">Alta${sel.alta_por ? ' por ' + esc(sel.alta_por) : ''}: ${fecha(sel.creado)}${sel.editado ? ` · último cambio${sel.editado_por ? ' de ' + esc(sel.editado_por) : ''}: ${fecha(sel.editado)}` : ''}</div>` : ''}
+            <div class="rv-bts"><button type="submit" class="btn btn-primary">${sel ? 'Guardar cambios' : 'Dar de alta'}</button>
+              ${sel ? '<button type="button" class="btn" data-rv-nuevo>➕ Uno nuevo</button><button type="button" class="btn btn-danger" data-rv-baja>Dar de baja</button>' : ''}</div>
+          </form>
+          <h3 class="rv-lh">Revendedores (${lista.length}) · toca uno para editarlo</h3>
+          <input class="rv-busca" id="rv-busca" placeholder="Buscar por nombre o teléfono" autocomplete="off" value="${esc(filtro)}">
+          <div class="rv-lista" id="rv-items"></div>
+        </div>`;
+      $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+      $('#rv-busca', c).addEventListener('input', (e) => { filtro = e.target.value; pintarItems(); });
+      $('[data-rv-nuevo]', c)?.addEventListener('click', () => { sel = null; pintar(); $('#rv-nom', c).focus(); });
+      $('[data-rv-baja]', c)?.addEventListener('click', async (e) => {
+        const motivo = prompt(`¿Por qué se da de baja a ${sel.nombre}? (por ejemplo: «estaba repetido»)`);
+        if (motivo === null) return;
+        e.target.disabled = true;
+        try { await API.rpc('revendedor_baja', { p_id: sel.id, p_motivo: motivo }); toast(`${sel.nombre} quedó dado de baja`); sel = null; await refrescar(); pintar(); }
+        catch (err) { toast(err.message, true); e.target.disabled = false; }
+      });
+      $('#rv-form', c).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const bt = $('button[type=submit]', c); bt.disabled = true;
+        try {
+          const r = await API.rpc('revendedor_guardar', { p_id: sel?.id ?? null, p_nombre: $('#rv-nom', c).value, p_telefono: $('#rv-tel', c).value,
+            p_ciudad: $('#rv-ciu', c).value, p_referido: $('#rv-ref', c).value, p_nota: $('#rv-nota', c).value });
+          if (r.pendiente) toast(r.mensaje || 'Queda esperando la firma del otro administrador');
+          else toast(sel ? `Listo: se actualizó ${sel.nombre}` : `Listo: ${r.revendedor} ya es revendedor`);
+          const id = sel?.id ?? r.revendedor_id;
+          await refrescar();
+          sel = r.pendiente ? sel : (lista.find((x) => x.id === id) || null);
+          pintar();
+        } catch (err) { toast(err.message, true); bt.disabled = false; }
+      });
+      pintarItems();
+    };
+    pintar();
+    if (!Hoja.abierta(h)) Hoja.abrir(h);
+  }
+  $('#rv-alta', v).addEventListener('click', () => abrirAlta());
+  cargarLista().catch(() => {});
 
   Deudores.recordatorio($('#rev-rec', v));
   pintarAdmins(); pintarRevendedores(); pintarCats(); pintarResumen();

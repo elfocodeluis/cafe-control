@@ -60,7 +60,7 @@ window.Campanita = (() => {
     50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--err) 0%, transparent); } }
   @keyframes campa-badajo { 0%, 60%, 100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 25% { transform: rotate(-12deg); } 40% { transform: rotate(6deg); } }
   @media (prefers-reduced-motion: reduce) { .campa-home.hay, .campa-home.hay .campa-home-i { animation: none; } }`;
-  const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛', aviso_dep: '🏧' };
+  const ICONO = { firmas: '🔑', gastos: '⏳', depositos: '🏦', atorados: '🤖', recargas: '📦', stock: '📉', acuses: '✋', creditos: '🙋', mi_dinero: '👛', aviso_dep: '🏧', revendedor_tel: '☎️' };
   const icono = (a) => ICONO[a.clave] || (String(a.clave).startsWith('tope:') ? '💵' : '🔔');
 
   // «Descartar» (Vicente, 15 dic): esconde un aviso en este dispositivo. La huella lleva el número y el detalle: si el
@@ -172,6 +172,7 @@ window.Campanita = (() => {
     acuses: 'Entregas de producto que no se han confirmado como recibidas, o que no coinciden con lo que se mandó.',
     creditos: 'Ventas a crédito vencidas o por vencer. Hay que cobrarlas.',
     mi_dinero: 'Tu dinero pendiente de cuadrar: gastos de tu bolsa y comisiones.',
+    revendedor_tel: 'Dos o más revendedores tienen el mismo teléfono. En Revendedores toca «Corregir»: ponle a cada uno su número o da de baja el repetido. Cuando ya no haya repetidos, el aviso se quita solo.',
   };
   const que = (a) => QUE[String(a.clave).startsWith('tope:') ? 'tope' : a.clave] || '';
 
