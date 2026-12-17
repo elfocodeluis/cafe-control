@@ -7,6 +7,9 @@
 .hp-lista { list-style: none; margin: 0; padding: 0; }
 .hp-i { display: flex; gap: 12px; justify-content: space-between; padding: 12px 0 12px 14px; border-left: 3px solid var(--warn); border-bottom: 1px solid var(--border); }
 .hp-pago { border-left-color: var(--ok); }
+/* efectivo que trae un vendedor: suma en verde, resta en rojo */
+.hp-i.he-mas { border-left-color: var(--ok); }
+.hp-i.he-menos { border-left-color: var(--err); }
 .hp-l { min-width: 0; overflow-wrap: anywhere; }
 .hp-m { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hp-m small { display: block; color: var(--muted); font-size: 12px; }

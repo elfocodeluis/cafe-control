@@ -1,7 +1,8 @@
 /* Desglose del efectivo de la empresa que trae un vendedor (McLovin Crib → Debo → «📜 Desglose»): de dónde salió cada
    peso (ventas en efectivo, cobros de crédito) y a dónde se fue (banco, comisiones, envíos, gastos), con lo que iba
    trayendo después de cada movimiento. Es la misma cuenta que public._en_poder: los movimientos de «caja» a su nombre.
-   Base: public.tesoreria desde el inicio (solo lectura). Usa los estilos de historial-proveedor.css (pedido de Vicente, 14 dic). */
+   Base: public.tesoreria desde el inicio (solo lectura). Usa los estilos de historial-proveedor.css (pedido de Vicente, 14 dic).
+   Colores de siempre (Vicente, 17 dic): lo que suma, verde; lo que resta, rojo. */
 window.HistorialEfectivo = (() => {
   const r2 = (n) => Math.round(n * 100) / 100;
   const GASTO = { gasolina: 'Gasolina', bolsas: 'Bolsas', empaque: 'Empaque', insumos: 'Insumos', renta: 'Renta', sueldos: 'Sueldos',
@@ -44,19 +45,19 @@ window.HistorialEfectivo = (() => {
 
     box.innerHTML = `
       <div class="hp-res">
-        <div><span>Cobré en efectivo</span><b class="out-t">${money0(tot('entra'))}</b><small>${cuantos('entra')}</small></div>
-        <div><span>Entregué al banco</span><b class="in-t">${money0(-tot('banco'))}</b><small>${cuantos('banco')}</small></div>
-        <div><span>Comisiones, envíos y gastos</span><b class="in-t">${money0(-(tot('com') + tot('gasto')))}</b><small>comisiones y envíos ${money0(-tot('com'))} · gastos ${money0(-tot('gasto'))}</small></div>
-        <div><span>Traigo hoy</span><b class="${hoy > 0.005 ? 'out-t' : 'in-t'}">${money0(hoy)}</b><small>${hoy > 0.005 ? 'falta entregarlo al banco' : 'todo entregado ✓'}</small></div>
+        <div><span>Cobré en efectivo</span><b class="in-t">${money0(tot('entra'))}</b><small>${cuantos('entra')}</small></div>
+        <div><span>Entregué al banco</span><b class="out-t">${money0(-tot('banco'))}</b><small>${cuantos('banco')}</small></div>
+        <div><span>Comisiones, envíos y gastos</span><b class="out-t">${money0(-(tot('com') + tot('gasto')))}</b><small>comisiones y envíos ${money0(-tot('com'))} · gastos ${money0(-tot('gasto'))}</small></div>
+        <div><span>Traigo hoy</span><b>${money0(hoy)}</b><small>${hoy > 0.005 ? 'falta entregarlo al banco' : 'todo entregado ✓'}</small></div>
       </div>
       ${Math.abs(otro) > 0.005 ? `<p class="small muted">También cuentan ajustes, préstamos y regresos: ${otro > 0 ? '+' : '−'}${money0(Math.abs(otro))} (${cuantos('otro')}).</p>` : ''}
       ${cuadra ? '' : `<div class="alert alert-warn">La suma de los movimientos da ${money0(saldo)} y la tarjeta dice ${money0(hoy)}. Avísale a Luis.</div>`}
       <h3>Uno por uno <span class="small muted">lo más nuevo arriba</span></h3>
-      <ol class="hp-lista">${linea.slice().reverse().map(({ m, saldo: s }) => `<li class="hp-i ${+m.monto < 0 ? 'hp-pago' : ''}">
+      <ol class="hp-lista">${linea.slice().reverse().map(({ m, saldo: s }) => `<li class="hp-i ${+m.monto < 0 ? 'he-menos' : 'he-mas'}">
         <div class="hp-l"><b>${esc(titulo(m))}</b>${m.venta_id ? ` <span class="small">venta ${folio(m.venta_id)}</span>` : ''}
           ${m.concepto ? `<div class="hp-nota">📝 ${esc(m.concepto)}</div>` : ''}
           <div class="small muted">${fecha(m.fecha)}${m.usuario ? ` · registró ${esc(String(m.usuario).split(' (')[0])}` : ''} · movimiento #${m.id}</div></div>
-        <div class="hp-m"><b class="${+m.monto < 0 ? 'in-t' : 'out-t'}">${+m.monto < 0 ? '−' : '+'}${money0(Math.abs(+m.monto))}</b><small>${s > 0.005 ? `traía ${money0(s)}` : 'no traía nada'}</small></div></li>`).join('')}</ol>`;
+        <div class="hp-m"><b class="${+m.monto < 0 ? 'out-t' : 'in-t'}">${+m.monto < 0 ? '−' : '+'}${money0(Math.abs(+m.monto))}</b><small>${s > 0.005 ? `traía ${money0(s)}` : 'no traía nada'}</small></div></li>`).join('')}</ol>`;
   }
   return { abrir };
 })();
