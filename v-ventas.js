@@ -6,6 +6,7 @@
 const SOLO_DOMICILIO = ['rola'];
 VIEWS['ventas'] = async (v, q) => {
   const admin = ME.rol === 'admin';
+  const esMc = admin && ME.usuario === 'mcloving';
   // identidad de Bóveda y Home (ventas-cosmos.css + boveda-3d.css): espacio violeta, siempre oscuro
   v.classList.add('bvx', 'vx');
   if (!document.querySelector('link[data-letras-home]')) {
@@ -103,7 +104,7 @@ VIEWS['ventas'] = async (v, q) => {
 
   v.innerHTML = `
     <div class="page-head"><div><h1>${admin ? 'Ventas' : 'Vender'}</h1><div class="muted small">${hoyTxt()}</div></div>
-      <div class="tools">${rangoHTML('hoy')}</div></div>
+      <div class="tools">${esMc ? '<button type="button" class="btn btn-sm" id="vx-cambio" title="Un cliente regresa algo que salió malo (ej. cápsula VPS) y se le da otro">🔄 Cambio por defecto</button>' : ''}${rangoHTML('hoy')}</div></div>
     ${admin ? `<div class="ava-row" id="avas">${vendedores.map((x) => `
       <button type="button" class="ava-pick ${x.id === vendId ? 'on' : ''}" data-v="${x.id}">
         <span class="ava-wrap">${avatar(x)}</span>
@@ -123,6 +124,11 @@ VIEWS['ventas'] = async (v, q) => {
     <div data-panel="ventas:inv" hidden><div class="card"><div class="card-head"><h2>Inventario</h2><span class="muted small" id="invsum"></span></div><div id="invbody"></div></div></div>
     <div data-panel="ventas:solicitar" hidden><div class="card" id="solic"></div></div>
     ${admin ? '<div data-panel="ventas:equipo" hidden><div id="desemp"></div><div id="control-paq"></div></div>' : ''}`;
+  // 🔄 Cambio por defecto (solo McLovin): el mismo de Almacén, a la mano en Ventas (Vicente, 17 dic)
+  $('#vx-cambio', v)?.addEventListener('click', (e) => run(e.currentTarget, async () => {
+    if (!window.AlmControles?.cambio) return toast('No se pudo abrir el cambio: recarga la página', true);
+    AlmControles.cambio(await API.rpc('almacen'));
+  }));
   const irTab = bindTabs(v, 'ventas', { recordar: !q.pend });
   $('#vx-sol', v).addEventListener('click', () => { irTab('solicitar'); v.querySelector('[data-panel="ventas:solicitar"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('#btn-exportar', v)?.addEventListener('click', () => abrirExportar(vendedores, vendId));

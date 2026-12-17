@@ -121,5 +121,5 @@
     malas($('#ctl-malas', v));
   }
 
-  window.AlmControles = { montar };
+  window.AlmControles = { montar, cambio };
 })();
