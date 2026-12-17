@@ -47,6 +47,7 @@ let soloLuisHasta = 0;
 window.avisoLuis = (msg) => { soloLuisHasta = 0; toast('⏳ ' + msg); soloLuisHasta = Date.now() + 2500; };
 function toast(msg, err = false) {
   if (!err && Date.now() < soloLuisHasta) return;   // la pantalla diría «listo», pero esto espera a Luis
+  if (err && window.PorQue?.mostrar(msg)) return;   // una regla de dinero: se explica sola junto al botón (por-que.js)
   const t = document.createElement('div');
   t.className = 'toast' + (err ? ' err' : '');
   t.innerHTML = `<span class="toast-i">${err ? '!' : '✓'}</span><span>${esc(msg)}</span>`;
