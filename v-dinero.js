@@ -125,14 +125,112 @@ VIEWS['caja'] = async (v, q) => {
         <button type="button" class="cj-a" data-op="deposito" style="--c:#3fe4ff"><span>🏧</span><b>Depósito</b><small>efectivo de un vendedor al banco</small></button>
         <button type="button" class="cj-a" data-op="retiro_admin" style="--c:#8f6bff"><span>🏦</span><b>Préstamo personal</b><small>del banco o del efectivo, y se devuelve</small></button>
         <button type="button" class="cj-a cj-a-main" data-op="gasto" style="--c:#ff3fd8"><span>🧾</span><b>Registrar gasto</b><small>Gas · Mandado · Taxi/Uber · Propinas · Mercado Libre · Recarga · Insumos</small></button>
-      </div></section>
+      </div>
+      <div class="cj-kpis" id="cj-kpis">${'<div class="cj-k sk"></div>'.repeat(4)}</div></section>
     <div id="cj-luis"></div>
     <div id="cj-firmas"></div>
+    <section class="card cj-movs" id="cj-movs" hidden></section>
     <div id="cj"></div>
+    <div class="hoja cj-hoja" id="hoja-cj" hidden role="dialog" aria-modal="true" aria-label="Desglose"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hcj"></div></div></div>
 `;
   const recargarHist = () => {}; // el historial se fue: banco a la Bóveda, pagos hechos a Finanzas
   let d = null;
   let adminsCache = [], gpCache = {};
+  let K = null;   // lo que muestran los recuadros de arriba y sus desgloses
+
+  /* ---------- recuadros de arriba: cada cifra se toca y abre su desglose (como en Home y Revendedores) ---------- */
+  const ini = (n) => esc(String(n || '?').trim().slice(0, 1).toUpperCase());
+  const trae = (x) => Math.max(0, +x.en_poder);
+  function pintarKpis() {
+    const box = $('#cj-kpis', v); if (!box || !K) return;
+    const calle = K.vs.filter((x) => trae(x) > 0.005), calleTot = calle.reduce((t, x) => t + trae(x), 0);
+    const verTot = K.espVentas.reduce((t, x) => t + +x.pago_transfer + +x.extra, 0);
+    const nDeb = K.vs.filter((x) => +x.comision_pendiente + (K.gp[x.vendedor_id]?.m || 0) > 0).length + (+K.pp.paqueteria > 0 ? 1 : 0) + K.provAb.length
+      + Object.keys(K.gp).filter((id) => !K.vs.some((x) => x.vendedor_id === id)).length;
+    const k = (id, c, t, m, sub, ver, cls = '') => `<button type="button" class="cj-k ${cls}" data-des="${id}" style="--c:${c}"><span>${t}</span><b>${m}</b><small>${sub}</small><i>${ver} ›</i></button>`;
+    box.innerHTML = k('deb', '#ffb547', 'Se debe', money0(K.totDebe), K.totDebe ? `${nDeb} ${nDeb === 1 ? 'cuenta por pagar' : 'cuentas por pagar'}` : 'todo pagado ✓', 'a quién', K.totDebe ? 'alerta' : '')
+      + k('ef', '#3fe4ff', 'Efectivo en la calle', money0(calleTot), calle.length ? `${calle.length} ${calle.length === 1 ? 'vendedor lo trae' : 'vendedores lo traen'}` : 'nadie trae efectivo', 'quién lo trae')
+      + k('ver', '#8f6bff', 'Por verificar', money0(verTot), K.espVentas.length ? `${K.espVentas.length} ${K.espVentas.length === 1 ? 'transferencia' : 'transferencias'}` : 'nada pendiente ✓', 'cuáles')
+      + k('nos', '#ff3fd8', 'Nos deben', money0(K.nosDebenTot), K.nosDeben.length ? `${K.nosDeben.length} ${K.nosDeben.length === 1 ? 'préstamo' : 'préstamos'} sin devolver` : 'nadie debe', 'quién');
+    $$('[data-des]', box).forEach((b) => b.addEventListener('click', () => abrirDesglose(b.dataset.des)));
+  }
+  // movimientos de hoy, a la vista: lo que entró y salió sin contar ventas
+  const MOV_ICO = { deposito: '🏧', gasto: '🧾', pago_comision: '🎁', pago_envio: '📦', pago_proveedor: '🤝', compra: '🛒', ingreso: '➕', retiro_admin: '🏦', ajuste: '⚖️' };
+  function pintarMovs() {
+    const box = $('#cj-movs', v); if (!box || !K) return;
+    const L = K.movs.filter((m) => !['venta', 'reverso'].includes(m.tipo));
+    box.hidden = false;
+    const fila = (m) => `<div class="cj-mv"><span class="cj-mv-e">${MOV_ICO[m.tipo] || '💱'}</span>
+      <span class="cj-mv-i"><b>${esc(m.concepto || m.tipo)}</b><small>${new Date(m.fecha).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })} · ${m.cuenta === 'banco' ? '🏦 banco' : '💵 efectivo'}${m.vendedor ? ` · ${esc(m.vendedor)}` : ''}${m.usuario ? ` · lo registró ${esc(m.usuario)}` : ''}</small></span>
+      <b class="cj-mv-m ${+m.monto < 0 ? 'sale' : 'entra'}">${+m.monto > 0 ? '+' : '−'}${money0(Math.abs(+m.monto))}</b></div>`;
+    const ent = L.filter((m) => +m.monto > 0).reduce((t, m) => t + +m.monto, 0), sal = L.filter((m) => +m.monto < 0).reduce((t, m) => t - +m.monto, 0);
+    box.innerHTML = `<div class="card-head"><h2>📜 Movimientos de hoy</h2><span class="small muted">${L.length ? `${L.length} · entró ${money0(ent)} · salió ${money0(sal)} · sin contar ventas` : 'sin contar ventas'}</span></div>
+      ${L.length ? `<div class="cj-mvs">${L.slice(0, 6).map(fila).join('')}</div>
+        ${L.length > 6 ? `<details class="cj-mv-mas"><summary>Ver los otros ${L.length - 6}</summary><div class="cj-mvs">${L.slice(6).map(fila).join('')}</div></details>` : ''}`
+        : '<div class="small muted">Hoy todavía no hay depósitos, pagos, gastos ni préstamos.</div>'}`;
+  }
+  function abrirDesglose(k) {
+    const h = $('#hoja-cj', v), c = $('#hcj', v); if (!K) return;
+    const barra = (x, max, col) => `<span class="cj-db"><i style="width:${max ? Math.max(3, (x / max) * 100) : 0}%;--c:${col}"></i></span>`;
+    const fila = (ava, t, sub, m, extra = '', acc = '') => `<div class="cj-dl"><span class="cj-dl-a">${ava}</span><span class="cj-dl-i"><b>${t}</b><small>${sub}</small>${extra}</span><b class="cj-dl-m">${m}</b>${acc ? `<div class="cj-dl-acc">${acc}</div>` : ''}</div>`;
+    let t, ico, cuerpo;
+    if (k === 'deb') {
+      t = 'Todo lo que se debe'; ico = '🧾';
+      const ven = K.vs.map((x) => ({ x, g: K.gp[x.vendedor_id], m: +x.comision_pendiente + (K.gp[x.vendedor_id]?.m || 0) })).filter((y) => y.m > 0).sort((a, b) => b.m - a.m);
+      const otros = Object.entries(K.gp).filter(([id]) => !K.vs.some((x) => x.vendedor_id === id));
+      const mx = Math.max(1, ...ven.map((y) => y.m), ...K.provAb.map((g) => g.saldo), +K.pp.paqueteria);
+      const pagadoHoy = +K.pg.comisiones_banco + +K.pg.comisiones_efectivo + +K.pg.paqueteria;
+      cuerpo = `<div class="cj-dk"><b>${money0(K.totDebe)}</b><span>${K.totDebe ? 'por pagar entre vendedores, paquetería y proveedores' : 'no se le debe nada a nadie 🎉'}${pagadoHoy ? ` · hoy ya se pagaron ${money0(pagadoHoy)}` : ''}</span></div>
+        ${ven.length || otros.length ? `<div class="cj-dg">Vendedores · comisiones y gastos de su bolsa</div>
+          ${ven.map(({ x, g, m }) => fila(avatar(x), esc(x.nombre), [+x.comision_pendiente && `comisión ${money0(x.comision_pendiente)}`, g && `de su bolsa ${money0(g.m)} (${g.n})`].filter(Boolean).join(' · ') + (trae(x) ? ` · trae ${money0(trae(x))}` : ''), money0(m), barra(m, mx, '#ff3fd8'),
+            `${trae(x) ? `<button type="button" class="btn btn-sm btn-primary" data-pagar="${x.vendedor_id}" data-o="caja">💵 De su efectivo</button>` : ''}<button type="button" class="btn btn-sm ${trae(x) ? '' : 'btn-primary'}" data-pagar="${x.vendedor_id}" data-o="banco">🏦 Del banco</button>`)).join('')}
+          ${otros.map(([id, g]) => fila(avatar(g), esc(g.nombre), `${g.n} ${g.n === 1 ? 'gasto' : 'gastos'} que pagó de su bolsa`, money0(g.m), barra(g.m, mx, '#ffb547'), `<button type="button" class="btn btn-sm btn-primary" data-pagar="${id}" data-o="banco">🏦 Del banco</button>`)).join('')}` : ''}
+        ${+K.pp.paqueteria ? `<div class="cj-dg">Paquetería</div>${fila('📦', 'Paquetería', 'envíos cobrados y verificados', money0(K.pp.paqueteria), barra(+K.pp.paqueteria, mx, '#3fe4ff'), '<button type="button" class="btn btn-sm btn-primary" data-op-h="pago_envio">Pagar</button>')}` : ''}
+        ${K.provAb.length ? `<div class="cj-dg">Proveedores · ${money0(K.totDeuda)}</div>${K.provAb.map((g) => fila(ini(g.nombre), esc(g.nombre), `${g.num} ${g.num === 1 ? 'compra' : 'compras'} con saldo`, money0(g.saldo), barra(g.saldo, mx, '#8f6bff'),
+            `<button type="button" class="btn btn-sm" data-historial-prov="${esc(g.k)}" data-nombre="${esc(g.nombre)}">📜 Historial</button>${ME?.dueno ? '<button type="button" class="btn btn-sm btn-primary" data-ir-h="deudas">Abonar</button>' : ''}`)).join('')}` : ''}`;
+    } else if (k === 'ef') {
+      t = 'Efectivo en la calle'; ico = '💵';
+      const L = K.vs.filter((x) => trae(x) > 0.005 || +x.efectivo || +x.depositado).sort((a, b) => trae(b) - trae(a)), mx = Math.max(1, ...L.map(trae)), tot = L.reduce((s, x) => s + trae(x), 0);
+      const dep = L.reduce((s, x) => s + +x.depositado, 0);
+      cuerpo = `<div class="cj-dk"><b>${money0(tot)}</b><span>${tot ? 'lo traen los vendedores y todavía no llega al banco' : 'nadie trae efectivo: todo está en el banco 🎉'}${dep ? ` · hoy depositaron ${money0(dep)}` : ''}</span></div>
+        ${L.map((x) => fila(avatar(x), esc(x.nombre), `hoy cobró ${money0(x.efectivo)} · depositó ${money0(x.depositado)} · su comisión ${money0(x.comision_efectivo)}`, money0(trae(x)), barra(trae(x), mx, '#3fe4ff'),
+          `<button type="button" class="btn btn-sm" data-efec="${esc(x.usuario || '')}" data-nombre="${esc(x.nombre)}" data-poder="${+x.en_poder}">📜 Historial</button>${trae(x) ? `<button type="button" class="btn btn-sm btn-primary" data-depositar-h="${x.vendedor_id}">🏧 Depositó</button>` : ''}`)).join('')}`;
+    } else if (k === 'ver') {
+      t = 'Transferencias por verificar'; ico = '🔒';
+      const tot = K.espVentas.reduce((s, x) => s + +x.pago_transfer + +x.extra, 0);
+      cuerpo = `<div class="cj-dk"><b>${money0(tot)}</b><span>${K.espVentas.length ? 'busca cada una en el banco y escribe lo que llegó: al verificarla se suma la comisión al vendedor' : 'no hay transferencias esperando 🎉'}</span></div>
+        ${K.espVentas.slice().sort((a, b) => new Date(a.fecha) - new Date(b.fecha)).map((x) => { const propia = x.vendedor_id === ME?.id && !ME?.dueno;
+          return fila('🔁', `${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')}`, `vendió ${esc(x.vendedor || '—')} · ${fecha(x.fecha)}`, money0(+x.pago_transfer + +x.extra), '',
+            propia ? '<small class="muted">es tuya: la verifica Luis</small>' : `<button type="button" class="btn btn-sm btn-primary" data-verif-h="${x.id}">Verificar</button>`); }).join('')}`;
+    } else {
+      t = 'Nos deben · préstamos'; ico = '🏦';
+      const mx = Math.max(1, ...K.nosDeben.map((a) => +a.prestamo_pendiente));
+      cuerpo = `<div class="cj-dk"><b>${money0(K.nosDebenTot)}</b><span>${K.nosDeben.length ? 'préstamos personales que todavía no se devuelven' : 'nadie debe préstamos 🎉'}</span></div>
+        ${K.nosDeben.map((a) => fila(avatar(a), esc(a.nombre), a.movs?.length ? `hoy: ${a.movs.map((m) => `${RET_CAT[m.categoria] || 'retiro'} ${money0(Math.abs(m.monto))}`).join(' · ')}` : 'administrador · lo devuelve después', money0(a.prestamo_pendiente), barra(+a.prestamo_pendiente, mx, '#ff3fd8'),
+          `<button type="button" class="btn btn-sm" data-historial-prest="${a.id}" data-nombre="${esc(a.nombre)}">📜 Desglose</button><button type="button" class="btn btn-sm btn-primary" data-devolver-h="${a.id}">↩️ Devolvió</button>`)).join('')}`;
+    }
+    c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cj-h-e">${ico}</span>${t}</div>
+        <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+      <div class="hoja-cuerpo cj-des">${cuerpo}</div>`;
+    const luego = (fn) => () => { Hoja.cerrar(h); setTimeout(fn, 360); };
+    $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+    $$('[data-pagar]', c).forEach((b) => b.addEventListener('click', luego(() => {
+      const id = b.dataset.pagar, o = b.dataset.o, g = gpCache[id];
+      if (!g) return formDinero('pago_comision', { vendedor: id, origen: o });
+      formPagarPendientes(id, o, g, +(K.vs.find((x) => x.vendedor_id === id)?.comision_pendiente || 0));
+    })));
+    $$('[data-op-h]', c).forEach((b) => b.addEventListener('click', luego(() => formDinero(b.dataset.opH))));
+    $$('[data-ir-h]', c).forEach((b) => b.addEventListener('click', luego(() => { const p = $('#cj-prov', v); if (p) { p.open = true; p.scrollIntoView({ behavior: 'smooth', block: 'start' }); } })));
+    $$('[data-depositar-h]', c).forEach((b) => b.addEventListener('click', luego(() => formDinero('deposito', { vendedor: b.dataset.depositarH }))));
+    $$('[data-efec]', c).forEach((b) => b.addEventListener('click', luego(() => HistorialEfectivo.abrir(b.dataset.efec, b.dataset.nombre, +b.dataset.poder))));
+    $$('[data-devolver-h]', c).forEach((b) => b.addEventListener('click', luego(() => formDevolver(K.admins.find((a) => a.id === b.dataset.devolverH)))));
+    $$('[data-historial-prov], [data-historial-prest]', c).forEach((b) => b.addEventListener('click', () => Hoja.cerrar(h)));   // el historial lo abre su propio módulo
+    $$('[data-verif-h]', c).forEach((b) => b.addEventListener('click', luego(async () => {
+      const x = K.espVentas.find((y) => String(y.id) === b.dataset.verifH);
+      if (x && await verificarRecibido(x.id, +x.pago_transfer + +x.extra, x.cliente)) load();
+    })));
+    Hoja.abrir(h);
+  }
 
   const load = async () => {
     const r = hoyRango();
@@ -368,6 +466,8 @@ VIEWS['caja'] = async (v, q) => {
       alPagar: (id, o) => formPagarPendientes(id, o, gpCache[id], +(vs.find((x) => x.vendedor_id === id)?.comision_pendiente || 0)) });
     CajaSalidas.firmas($('#cj-firmas', v), load);
     colaLuis($('#cj-luis', v));
+    K = { totDebe, totPorPagar, totDeuda, gpTot, pp, pg, vs, gp, provAb, espVentas, nosDeben, nosDebenTot, admins, movs: d.movimientos || [] };
+    pintarKpis(); pintarMovs();
     if (q.ir) {
       const ir = q.ir; q.ir = '';
       if (ir === 'deudas') setTimeout(irDeudas, 50);
