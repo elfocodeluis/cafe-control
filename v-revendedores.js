@@ -660,6 +660,8 @@ VIEWS['revendedores'] = async (v) => {
             <label class="field"><span>Nota</span><input id="rv-nota" maxlength="300" value="${esc(sel?.nota || '')}" placeholder="Por ejemplo: cafetería en el centro"></label>
             <div class="small muted">Se le aplican las reglas de revendedor: mínimo 125 g de café o 5 accesorios por compra y precio fijo. Si ese teléfono ya compró como cliente normal, lo firma el otro administrador.</div>
             ${sel ? `<div class="small muted">Alta${sel.alta_por ? ' por ' + esc(sel.alta_por) : ''}: ${fecha(sel.creado)}${sel.editado ? ` · último cambio${sel.editado_por ? ' de ' + esc(sel.editado_por) : ''}: ${fecha(sel.editado)}` : ''}</div>` : ''}
+            ${sel && sel.repetido ? `<div class="alert alert-warn small">⚠️ Este teléfono también lo tiene ${esc(lista.filter((x) => x.id !== sel.id && x.repetido && String(x.telefono || '').replace(/\D/g, '').slice(-10) === String(sel.telefono || '').replace(/\D/g, '').slice(-10)).map((x) => x.nombre).join(', ') || 'otro revendedor')}. Para guardar, ponle a uno su teléfono correcto o da de baja el que está repetido.</div>` : ''}
+            <div id="rv-msg" class="alert" hidden></div>
             <div class="rv-bts"><button type="submit" class="btn btn-primary">${sel ? 'Guardar cambios' : 'Dar de alta'}</button>
               ${sel ? '<button type="button" class="btn" data-rv-nuevo>➕ Uno nuevo</button><button type="button" class="btn btn-danger" data-rv-baja>Dar de baja</button>' : ''}</div>
           </form>
@@ -680,6 +682,7 @@ VIEWS['revendedores'] = async (v) => {
       $('#rv-form', c).addEventListener('submit', async (e) => {
         e.preventDefault();
         const bt = $('button[type=submit]', c); bt.disabled = true;
+        const msg = $('#rv-msg', c); msg.hidden = true;
         try {
           const r = await API.rpc('revendedor_guardar', { p_id: sel?.id ?? null, p_nombre: $('#rv-nom', c).value, p_telefono: $('#rv-tel', c).value,
             p_ciudad: $('#rv-ciu', c).value, p_referido: $('#rv-ref', c).value, p_nota: $('#rv-nota', c).value });
@@ -689,7 +692,14 @@ VIEWS['revendedores'] = async (v) => {
           await refrescar();
           sel = r.pendiente ? sel : (lista.find((x) => x.id === id) || null);
           pintar();
-        } catch (err) { toast(err.message, true); bt.disabled = false; }
+          const m2 = $('#rv-msg', c);
+          if (m2) { m2.className = r.pendiente ? 'alert alert-warn' : 'alert alert-ok'; m2.textContent = r.pendiente ? '🔑 ' + (r.mensaje || 'Queda esperando la firma del otro administrador') : '✅ Cambios guardados'; m2.hidden = false; }
+        } catch (err) {
+          // el aviso flotante queda detrás de la hoja: el error se muestra aquí mismo (Vicente, 17 dic)
+          msg.className = 'alert alert-err'; msg.textContent = '❌ No se guardó: ' + err.message; msg.hidden = false;
+          msg.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          toast(err.message, true); bt.disabled = false;
+        }
       });
       pintarItems();
     };
