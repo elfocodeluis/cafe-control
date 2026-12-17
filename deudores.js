@@ -43,6 +43,21 @@
     return '';
   }
 
+  // Quién respalda cada crédito (Luis, 17 dic): si el cliente no paga, lo cubre esa persona al precio que se le dio.
+  const avaMini = (p) => `<span class="deu-ava" aria-hidden="true">${typeof avatar === 'function' ? avatar({ nombre: p.nombre || p.responsable || '?', usuario: p.usuario || p.responsable_usuario }) : ''}</span>`;
+  const resp = (x) => x.responsable ? `<small class="deu-resp">${avaMini(x)}<span>Respalda <b>${esc(x.responsable)}</b></span></small>` : '';
+  function respaldo(d) {
+    const l = (d.respaldo || []).filter((r) => +r.monto > 0);
+    if (!l.length) return '';
+    return `<div class="deu-respaldo">${l.map((r) => {
+      const p = d.cupo > 0 ? Math.min(1, +r.monto / +d.cupo) : 0;
+      return `<div class="deu-rb">${avaMini(r)}<div><b>${esc(r.nombre)}</b> respalda <b>${money0(r.monto)}</b>${d.cupo > 0 ? `<small> de ${money0(d.cupo)}</small>` : ''}
+        ${d.cupo > 0 ? `<i class="deu-cupo"><i style="width:${p * 100}%;background:${p >= 0.85 ? 'var(--err)' : p >= 0.6 ? 'var(--warn)' : '#45ffb0'}"></i></i>` : ''}</div></div>`;
+    }).join('')}</div>`;
+  }
+  const cargados = (d) => (d.cargados || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>🫵 Cargados a quien los respaldó (${d.cargados.length})</summary>
+    <div class="deu-hist">${d.cargados.map((x) => `<div><span>${fecha(x.fecha)} · ${esc(x.cliente)} ${folio(x.id)} · ${esc(x.quien || '')}</span><b>${money0(x.monto)}</b></div>`).join('')}</div></details>` : '';
+
   // panel: cada cliente con sus ventas pendientes y un botón para cobrar
   async function abrir(alCambiar) {
     modal('<h2>💳 Deudores</h2><div class="muted small">Cargando…</div>', true);
@@ -62,13 +77,16 @@
             <div class="deu-debe">${money0(c.debe)}</div></div>
           ${c.ventas.map((x) => `<div class="deu-v">
             <div class="deu-v-i"><span>${folio(x.id)} · ${fecha(x.fecha)}${x.vendedor ? ` · ${esc(x.vendedor)}` : ''}</span>
+              ${resp(x)}
               <small>${esc(x.productos || '')}</small>
               ${x.nota ? `<small class="muted">📝 ${esc(x.nota)}</small>` : ''}
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
               ${venc[x.id] ? `<small style="color:${+venc[x.id].dias < 0 ? 'var(--err)' : +venc[x.id].dias <= 3 ? 'var(--warn)' : 'inherit'}">⏰ ${plazoTxt(+venc[x.id].dias)} · cobra ${esc(venc[x.id].admin)}</small>` : ''}
               ${firmaTxt(cf?.[x.id])}</div>
             <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-cobrar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}">Cobrar</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El cliente no va a pagar: necesita la firma de los dos administradores">${pend['perdida:venta:' + x.id] ? '🔑 No pagará' : 'No pagará'}</button></div>
+              ${+x.total > 0 && x.responsable_id
+                ? (x.responsable_id === ME?.id ? `<button type="button" class="btn btn-sm btn-ghost" data-cargar="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="No va a pagar: lo cubres tú al precio que se le dio y pasa a tu préstamo">🫵 Me lo cargo</button>` : '')
+                : `<button type="button" class="btn btn-sm btn-ghost" data-perder="${x.id}" data-falta="${x.por_cobrar}" data-cli="${esc(c.cliente)}" title="El faltante no se va a reponer: necesita la firma de los dos administradores">${pend['perdida:venta:' + x.id] ? '🔑 No pagará' : 'No pagará'}</button>`}</div>
           </div>${pend['credito:credito:' + x.id] && cf?.[x.id]?.me_toca ? `<div class="deu-perdida" data-firma-credito="${x.id}"></div>` : ''}${pend['perdida:venta:' + x.id] ? `<div class="deu-perdida" data-slot="perdida" data-venta="${x.id}" data-cli="${esc(c.cliente)}" data-falta="${x.por_cobrar}"></div>` : ''}`).join('')}
         </div>`).join('') : '<div class="empty">Nadie te debe. 🎉</div>';
       const perdidos = (d.perdidos || []).length ? `<details class="ajuste" style="margin-top:14px"><summary>Dados por perdidos (${d.perdidos.length}) · ${money0(d.perdidos.reduce((s, x) => s + +x.debe, 0))}</summary>
@@ -81,7 +99,7 @@
         <h2>💳 Deudores</h2>
         <div class="muted small" style="margin-bottom:12px">${d.clientes.length ? `Te deben <b>${money0(d.total)}</b> entre ${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'}. Cuando te paguen, toca <b>Cobrar</b> y el dinero entra al banco o a tu efectivo.` : 'Las ventas a crédito aparecen aquí hasta que se cobran.'}</div>
         ${meToca.length ? `<div class="deu-firmas">🔑 <span>${esc(meToca[0].propuso ? DobleLlave.nombre(meToca[0].propuso) : 'Tu compañero')} firmó ${meToca.length === 1 ? 'una decisión' : `${meToca.length} decisiones`} y falta la tuya. Están marcadas abajo.</span></div>` : ''}
-        ${cuerpo}${perdidos}${cobrados}`;
+        ${respaldo(d)}${cuerpo}${cargados(d)}${perdidos}${cobrados}`;
       if (Object.keys(pend).some((k) => k.startsWith('perdida_regresar:'))) $('details.ajuste', dlg)?.setAttribute('open', '');
       $$('[data-slot]', dlg).forEach((slot) => slot.append(anillo(slot.dataset.slot, slot.dataset, pend[`${slot.dataset.slot}:venta:${slot.dataset.venta}`])));
       $$('[data-firma-credito]', dlg).forEach((slot) => {
@@ -92,6 +110,7 @@
       $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => dlg.close()));
       $$('[data-cobrar]', dlg).forEach((b) => b.addEventListener('click', () => formCobro(b)));
       $$('[data-perder]', dlg).forEach((b) => b.addEventListener('click', () => formPerdida(b)));
+      $$('[data-cargar]', dlg).forEach((b) => b.addEventListener('click', () => formCargar(b)));
       $$('[data-regresar]', dlg).forEach((b) => b.addEventListener('click', () => {
         const fila = b.parentElement;
         if (fila.nextElementSibling?.classList.contains('deu-perdida')) { fila.nextElementSibling.remove(); return; }
@@ -133,6 +152,29 @@
         FX.error(); toast('Escribe por qué ya no va a pagar', true); f.m.focus(); return false;
       }));
       f.m.focus();
+    }
+
+    // 🫵 Me lo cargo: quien respalda el crédito lo cubre al precio que se le dio; pasa a su préstamo (se paga con ✂️ corte).
+    function formCargar(b) {
+      const fila = b.closest('.deu-v');
+      if (fila.nextElementSibling?.classList.contains('deu-form')) { fila.nextElementSibling.remove(); return; }
+      $$('.deu-form', dlg).forEach((f) => f.remove());
+      fila.insertAdjacentHTML('afterend', `<form class="deu-form deu-perdida">
+        <label class="field"><span>¿Por qué ${esc(b.dataset.cli)} ya no va a pagar ${money0(+b.dataset.falta)}?</span><input name="m" maxlength="200" placeholder="Ej. se fue y no contesta" required></label>
+        <span class="small muted">Tú respaldaste este crédito: ${money0(+b.dataset.falta)} pasan a tu préstamo al precio que se le dio (no al costo) y se pagan con ✂️ Corte contra tu utilidad. No se mueve dinero y no se puede deshacer.</span>
+        <div class="deu-form-a"><span></span><button class="btn btn-primary" type="submit">🫵 Me lo cargo</button></div></form>`);
+      const f = fila.nextElementSibling;
+      f.m.focus();
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (f.m.value.trim().length < 4) { FX.error(); return toast('Escribe por qué ya no va a pagar', true); }
+        let r = null;
+        await run($('button[type=submit]', f), async () => { r = await API.rpc('credito_cargar', { p_venta: +b.dataset.cargar, p_motivo: f.m.value.trim() }); });
+        if (!r) return;
+        FX.exito();
+        toast(`🫵 Te cargaste ${money0(r.monto)} de ${b.dataset.cli}. Tu préstamo: ${money0(r.prestamo_pendiente)}`);
+        await pintar(); alCambiar?.();
+      });
     }
 
     function formCobro(b) {

@@ -1885,3 +1885,29 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .corte-nums b { font-size: 20px; }
 .corte-res { margin: 10px 0; font-size: 14px; }
 #fcring { margin-top: 8px; }
+
+/* Deudores: quién respalda cada crédito (17 dic) */
+.deu-resp { display: flex; align-items: center; gap: 6px; }
+.deu-ava { display: inline-block; width: 20px; height: 20px; flex: 0 0 20px; border-radius: 50%; overflow: hidden; vertical-align: middle; }
+.deu-ava svg, .deu-ava .ava { width: 100%; height: 100%; display: block; }
+.deu-respaldo { display: grid; gap: 8px; margin: 0 0 14px; }
+.deu-rb { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.deu-rb .deu-ava { width: 32px; height: 32px; flex-basis: 32px; }
+.deu-rb > div { flex: 1; min-width: 0; }
+.deu-cupo { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
+.deu-cupo > i { display: block; height: 100%; border-radius: 3px; }
+
+/* ✂️ Corte de lote (17 dic) */
+.lote-aviso { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px 16px; margin: 0 0 14px; border-radius: 16px;
+  border: 1px solid rgba(255,181,71,.45); background: rgba(255,181,71,.1); color: inherit; cursor: pointer; font: inherit; }
+.lote-aviso.listo { border-color: rgba(69,255,176,.45); background: rgba(69,255,176,.08); }
+.lote-aviso b { display: block; }
+.lote-aviso .lote-ir { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.lote-semaforo { display: grid; gap: 10px; margin: 12px 0 16px; }
+.lote-paso { display: flex; gap: 12px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.lote-paso.ok { border-color: rgba(69,255,176,.35); }
+.lote-paso.no { border-color: rgba(255,79,115,.4); }
+.lote-paso .lote-luz { font-size: 1.2em; line-height: 1.2; }
+.lote-paso small { display: block; opacity: .8; margin-top: 2px; }
+.lote-quien { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lote-quien span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 99px; background: rgba(255,255,255,.06); font-size: .85em; }

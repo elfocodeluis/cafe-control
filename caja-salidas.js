@@ -191,7 +191,7 @@
 
   /* ───────────── Firmas pendientes (todas las decisiones de doble llave) ───────────── */
   const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤', almacen: '📦', solicitud: '⏳' };
-  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', corte: 'Firmar corte' };
+  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
   // acciones: solo esas (p. ej. ['almacen'] en la pantalla del almacén); sin acciones, todas
   async function firmas(box, alCambiar = () => {}, { acciones = null } = {}) {
     if (!box) return;

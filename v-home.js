@@ -192,7 +192,8 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
       // Por cobrar: lo que deben los clientes hoy (no depende del periodo). Abre el panel de Deudores, no el detalle.
       ...(d.deu ? [(() => {
         const n = d.deu.clientes.length, venc = d.plz.filter((x) => +x.dias < 0).length;
-        return { k: 'cobrar', t: 'Por cobrar', c: venc ? '#ff4f73' : '#ffb547', v: +d.deu.total, deudores: true,
+        const avs = (d.deu.respaldo || []).filter((x) => +x.monto > 0).map((x) => [`${x.nombre} respalda ${kx(x.monto)}`, /mclov|vicente/i.test(`${x.usuario} ${x.nombre}`) ? '#ff3fd8' : '#8f6bff']);
+        return { k: 'cobrar', t: 'Por cobrar', c: venc ? '#ff4f73' : '#ffb547', v: +d.deu.total, deudores: true, avs,
           sub: n ? `<span><b>${nx(n)}</b> cliente${n === 1 ? '' : 's'} te deben</span>${venc ? `<span style="color:#ff4f73"><b style="color:#ff4f73">${nx(venc)}</b> con plazo vencido</span>` : ''}` : '<span>nadie debe ✓</span>' };
       })()] : []),
     ];
@@ -208,12 +209,13 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
       ${b.bar ? `<div class="hm-bar2">${b.bar.map(([p, c]) => `<i style="width:${Math.max(0, p * 100)}%;background:${c};box-shadow:0 0 10px ${c}"></i>`).join('')}</div>` : ''}
       ${b.avs?.length ? `<div class="hm-avs">${b.avs.map(([l, c]) => `<span style="--a:${c}">${esc(l)}</span>`).join('')}</div>` : ''}</div></button>`;
     const vend = pv.filter((x) => +x.num > 0 || +x.en_poder > 0);
-    box.innerHTML = `${d.falta ? `<div class="hm-aviso">Algunos botones esperan la función nueva de la base (migración 20261211_0100). Lo demás ya es real.</div>` : ''}
+    box.innerHTML = `<div data-lote></div>${d.falta ? `<div class="hm-aviso">Algunos botones esperan la función nueva de la base (migración 20261211_0100). Lo demás ya es real.</div>` : ''}
       <div class="hm-grid4 dinero">${L.filter((b) => b.g).map(tarjeta).join('')}</div>
       <div class="hm-grid4">${L.filter((b) => !b.g).map(tarjeta).join('')}</div>
       ${vend.length ? `<div class="hm-vend">${vend.map((x) => `<button type="button" class="hm-card hm-vcard hm-press" data-vend="${esc(x.vendedor_id)}">
         <div class="hm-av" style="--a:${color(x)}">${esc(ini(x.nombre))}</div><div><div class="n">${esc(x.nombre)}</div><div class="m">${nx(x.num)} ventas · ${mx(x.total)} ${r.txt}</div></div>
         <div class="trae"><small>trae en efectivo</small><b>${mx(x.en_poder)}</b></div></button>`).join('')}</div>` : ''}`;
+    window.CorteLote?.aviso($('[data-lote]', box));   // ✂️ corte de lote pendiente (17 dic)
     L.forEach((b) => { const n = $(`[data-b="${b.k}"] .num`, box); if (b.txt == null) contar(n, b.v); });
     $$('[data-b]', box).forEach((el) => {
       const b = L.find((x) => x.k === el.dataset.b);

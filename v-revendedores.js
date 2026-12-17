@@ -1,5 +1,7 @@
 // Revendedores (solo administradores): ventas de mayoreo con precio especial y SIN comisión.
-// Precio mínimo = costo de adquisición + $200. A mano se puede cobrar más, nunca menos; el % de descuento tampoco baja de ese mínimo.
+// Precio de revendedor FIJO (Luis, 17 dic 2026): mín(público, máx(75 % del público, costo × 1.35)) en decenas. A mano se puede
+// cobrar más, nunca menos; ya no hay descuento extra en %. Con menos de 5 kg de un café (15 piezas en accesorios) no se le vende
+// a revendedores: se guarda para menudeo. Todo eso lo revisa la base (20261217_1100_revendedor_precio_fijo); aquí solo se explica.
 // La venta la hace un administrador con su inventario; lo que le falte sale del almacén. El "cliente" es el revendedor.
 // Rediseño (Luis, 17 dic 2026): identidad de Home/Bóveda/Ventas, tablero arriba, productos por categoría → producto → cantidad
 // (como en Ventas) en vez de la lista larga, y un botón flotante con el historial de entregas y sus precios.
@@ -27,27 +29,21 @@ VIEWS['revendedores'] = async (v) => {
   let admId = (datos.admins.find((a) => a.id === ME.id) || datos.admins.find((a) => +a.piezas > 0) || datos.admins[0])?.id;
   let cart = {};    // opcion_id -> cantidad
   let precios = {}; // opcion_id -> precio corregido a mano
-  let descPct = '';
   let tipo = 'tienda', metodo = 'efectivo', munId = null, efMix = '', plazo = 15;
 
   const adm = () => datos.admins.find((a) => a.id === admId);
   const invDe = (presId) => +(adm()?.inventario.find((i) => i.presentacion_id === presId)?.piezas || 0);
   const opDe = (id) => datos.catalogo.find((o) => o.opcion_id === +id);
   const usadas = (presId) => Object.entries(cart).reduce((s, [id, c]) => { const o = opDe(id); return s + (o.presentacion_id === presId ? c * o.piezas : 0); }, 0);
-  const minDe = (id) => +opDe(id).precio_revendedor; // costo + $200
+  const minDe = (id) => +opDe(id).precio_revendedor; // precio fijo de revendedor (se puede subir, nunca bajar)
   const manual = (id) => precios[id] !== undefined && precios[id] !== '';
   const pu = (id) => (manual(id) ? Math.max(minDe(id), +precios[id] || 0) : minDe(id));
   const productos = () => Object.entries(cart).reduce((s, [id, c]) => s + c * pu(id), 0);
-  const pct = () => Math.min(100, Math.max(0, +descPct || 0));
-  // el descuento de cada producto llega como mucho a su mínimo (si ya está en el mínimo, no aplica)
-  const descDe = (id) => { const sub = cart[id] * pu(id); return Math.min(Math.round(sub * pct()) / 100, Math.max(0, sub - cart[id] * minDe(id))); };
-  const descuento = () => Math.round(Object.keys(cart).reduce((s, id) => s + descDe(id), 0) * 100) / 100;
-  const descTopado = () => pct() > 0 && Object.keys(cart).some((id) => descDe(id) < Math.round(cart[id] * pu(id) * pct()) / 100 - 0.005);
-  const ahorro = () => Object.entries(cart).reduce((s, [id, c]) => s + c * (+opDe(id).precio - pu(id)), 0) + descuento();
+  const ahorro = () => Object.entries(cart).reduce((s, [id, c]) => s + c * (+opDe(id).precio - pu(id)), 0);
   const mun = () => municipios.find((m) => m.id === munId);
   const envio = () => (tipo === 'paqueteria' ? +(datos.envio_paqueteria ?? 100) : tipo === 'local' ? +datos.envio_local : 0); // lo que paga el cliente
   const costoPaq = () => (tipo === 'paqueteria' ? +(mun()?.precio || 0) : 0); // lo que se le paga a la paquetería
-  const total = () => productos() - descuento() + envio();
+  const total = () => productos() + envio();
   const costoVenta = () => Object.entries(cart).reduce((s, [id, c]) => s + c * +opDe(id).costo, 0);
   const piezasCart = () => Object.entries(cart).reduce((s, [id, c]) => s + c * opDe(id).piezas, 0);
   // existencias por presentación: lo que trae el administrador + lo que hay en almacén
@@ -57,7 +53,7 @@ VIEWS['revendedores'] = async (v) => {
   const pctOff = (pub, x) => (pub > 0 ? Math.round((1 - x / pub) * 100) : 0);
 
   v.innerHTML = `<div class="page-head rvx-head"><div><span class="eyebrow">Solo administradores · mayoreo</span><h1>Revendedores</h1>
-      <div class="muted small">Precio mínimo = costo + $200 · puedes cobrar más, nunca menos · sin comisión</div></div></div>
+      <div class="muted small">🔒 Precio de revendedor fijo · puedes cobrar más, nunca menos · sin descuento extra · sin comisión</div></div></div>
     <div id="rev-rec"></div>
     <section class="rvx-hero" id="rvx-hero" aria-label="Resumen del mes"><div class="rvx-kpis"><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div></div></section>
     <section class="card rvx-cred" id="rev-cred" hidden></section>
@@ -90,9 +86,7 @@ VIEWS['revendedores'] = async (v) => {
       <aside class="rev-side"><div class="card rev-res">
         <div class="rvx-res-h"><h2>Resumen</h2><span class="small muted" id="rpz"></span></div>
         <div id="rlin"></div>
-        <div class="rev-blk"><div class="rev-blk-h">🏷️ Descuento extra</div>
-          <div class="rev-desc"><div class="chips" id="rdchips">${[0, 5, 10, 15, 20].map((p) => `<button type="button" class="chip ${p === 0 ? 'on' : ''}" data-d="${p}">${p ? p + '%' : 'Sin'}</button>`).join('')}</div>
-            <label class="rev-pct"><input id="rdesc" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="0" aria-label="Descuento en porcentaje"><span>%</span></label></div></div>
+        <div class="small muted rvx-candado" style="margin:8px 0">🔒 Sin descuento extra: el precio de revendedor ya es el más bajo al que el negocio sigue ganando.</div>
         <div id="rtot"></div>
         <div class="rev-blk"><div class="rev-blk-h">💳 Pago</div>
           <div class="chips" id="rmet">
@@ -193,7 +187,8 @@ VIEWS['revendedores'] = async (v) => {
               ${n ? `<span class="rvx-op-n">${n}</span>` : ''}<b>${esc(nomOp(o))}</b><span>${money0(pu(o.opcion_id))}</span>
               ${+o.precio > minDe(o.opcion_id) ? `<s>${money0(o.precio)}</s>` : ''}
               <small>${max < 1 ? (n ? 'ya no queda más' : 'agotado') : o.piezas > 1 ? `${o.piezas} pz · alcanza ${max}` : `${max} ${max === 1 ? 'queda' : 'quedan'}`}</small></button>`; }).join('')}</div></div>`; }).join('') || '<div class="empty">No hay productos en esta categoría</div>'}
-        <div class="small muted rvx-leyenda">Precio grande = lo mínimo que se le puede dejar (costo + $200) · tachado = precio al público</div>
+        <div class="small muted rvx-leyenda">Precio grande = precio fijo de revendedor (se puede subir, nunca bajar) · tachado = precio al público<br>
+          Con menos de 5 kg de un café (15 piezas en accesorios) no se le vende a revendedores: se guarda para menudeo</div>
         </div>`;
       cerrarBtns();
       $$('.rvx-op', c).forEach((b) => b.addEventListener('click', () => { FX.tap(); cantidad(opDe(b.dataset.op)); }));
@@ -222,8 +217,8 @@ VIEWS['revendedores'] = async (v) => {
         const bajo = precio < min;
         const p = bajo ? min : precio;
         $('#hc-esc', c).innerHTML = `<div class="rvx-esc-bar"><i style="--a:${pub ? Math.min(100, (min / pub) * 100) : 0}%;--b:${pub ? Math.min(100, (p / pub) * 100) : 0}%"></i></div>
-          <div class="rvx-esc-t"><span>mínimo <b>${money0(min)}</b></span><span>público <b>${money0(pub)}</b></span></div>
-          ${bajo ? `<div class="rvx-bajo">No puede quedar abajo de ${money0(min)} (costo + $200)</div>` : pub > p ? `<div class="rvx-ah">El revendedor ahorra <b>${money0(pub - p)}</b> por pieza · ${pctOff(pub, p)}% menos que el público</div>` : ''}`;
+          <div class="rvx-esc-t"><span>🔒 fijo <b>${money0(min)}</b></span><span>público <b>${money0(pub)}</b></span></div>
+          ${bajo ? `<div class="rvx-bajo">🔒 Precio de revendedor fijo: ${money0(min)}. A menos de eso el negocio deja de ganar, después de pagar el producto, la gasolina, los envíos y la utilidad de los socios. Aplica igual para todos los administradores.</div>` : pub > p ? `<div class="rvx-ah">El revendedor ahorra <b>${money0(pub - p)}</b> por pieza · ${pctOff(pub, p)}% menos que el público</div>` : ''}`;
         $('#hc-ok', c).textContent = yaHay ? (n === yaHay && p === pu(id) ? 'Listo' : `Cambiar a ${n} · ${money0(n * p)}`) : `Agregar ${n} · ${money0(n * p)}`;
         $('#hc-ok', c).disabled = bajo;
         $('#hc-info', c).textContent = `Alcanza para ${max}`;
@@ -266,8 +261,6 @@ VIEWS['revendedores'] = async (v) => {
     const gan = total() - (tipo === 'paqueteria' ? costoPaq() : envio()) - costoVenta();
     $('#rtot', v).innerHTML = `
       <div class="bq-r"><span>Productos</span><b>${money0(productos())}</b></div>
-      ${descuento() ? `<div class="bq-r" style="color:var(--ok)"><span>Descuento ${pct()}%</span><b>−${money0(descuento())}</b></div>` : ''}
-      ${descTopado() ? `<div class="small" style="color:var(--warn);margin:-2px 0 6px">${descuento() ? 'El descuento solo se aplica hasta el mínimo de cada producto (costo + $200).' : 'No aplica: los productos ya están en su mínimo (costo + $200).'}</div>` : ''}
       ${envio() ? `<div class="bq-r"><span>Envío ${tipo === 'paqueteria' ? `· ${esc(mun()?.nombre || '')}` : 'local'}</span><b>${money0(envio())}</b></div>` : ''}
       <div class="bq-r fin"><span>Total</span><b class="rvx-total">${money0(total())}</b></div>
       ${ahorro() > 0 ? `<div class="rev-ahorro">El revendedor ahorra ${money0(ahorro())} vs. precio al público</div>` : ''}
@@ -284,7 +277,7 @@ VIEWS['revendedores'] = async (v) => {
     $('#rlin', v).innerHTML = lineas.length ? lineas.map(({ id, o, c }) => `<div class="rev-lin rvx-lin">
         <span class="rvx-lin-e stk-${o.categoria}">${CAT_ICO[o.categoria] || '📦'}</span>
         <div class="rvx-lin-i"><b>${esc(o.sku)} · ${esc(nomOp(o))}</b>
-          <small>${money0(pu(id))} c/u${+o.precio > pu(id) ? ` · <s>${money0(o.precio)}</s> <span class="rvx-off">−${pctOff(+o.precio, pu(id))}%</span>` : ''}${pu(id) > minDe(id) ? ' · arriba del mínimo' : ''}</small></div>
+          <small>${money0(pu(id))} c/u${+o.precio > pu(id) ? ` · <s>${money0(o.precio)}</s> <span class="rvx-off">−${pctOff(+o.precio, pu(id))}%</span>` : ''}${pu(id) > minDe(id) ? ' · arriba del precio fijo' : ''}</small></div>
         <div class="rvx-lin-q"><button type="button" class="icon-btn" data-menos="${id}" aria-label="Una menos">−</button><b>${c}</b><button type="button" class="icon-btn" data-mas="${id}" ${quedan(o.presentacion_id) >= o.piezas ? '' : 'disabled'} aria-label="Una más">+</button></div>
         <b class="rvx-lin-s">${money0(c * pu(id))}</b>
         <button type="button" class="rvx-lin-x" data-ed="${id}" aria-label="Cambiar precio">✎</button></div>`).join('')
@@ -307,17 +300,17 @@ VIEWS['revendedores'] = async (v) => {
       const r = metodo === 'credito' ? await API.rpc('registrar_venta_revendedor_credito', {
         p_admin: admId, p_revendedor: nombre, p_items: items, p_dias: plazo,
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
-        p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
+        p_nota: $('#rnota', v).value.trim() || null, p_descuento: 0,
       }) : await API.rpc('registrar_venta_revendedor', {
         p_admin: admId, p_revendedor: nombre, p_metodo: metodo, p_items: items,
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
-        p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: pct(),
+        p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: 0,
       });
       FX.caja(); FX.frase();
       toast(r.credito ? `Venta ${folio(r.venta_id)} a ${r.revendedor} a crédito · ${money0(r.total)} · paga en ${r.dias} días` : `Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
       Deudores.recordatorio($('#rev-rec', v));
       pintarCreditos();
-      cart = {}; precios = {}; descPct = ''; $('#rdesc', v).value = ''; $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.d === '0'));
+      cart = {}; precios = {};
       $('#rnom', v).value = ''; $('#rtel', v).value = ''; $('#rnota', v).value = '';
       datos = await API.rpc('revendedores_datos');
       hist = null;
@@ -585,15 +578,6 @@ VIEWS['revendedores'] = async (v) => {
     ponMetodo(b.dataset.m); if (metodo === 'mixto') $('#ref', v).focus(); pintarTotales();
   }));
   $('#ref', v).addEventListener('input', (e) => { efMix = e.target.value; pintarTotales(); });
-  $$('#rdchips .chip', v).forEach((b) => b.addEventListener('click', () => {
-    descPct = b.dataset.d === '0' ? '' : b.dataset.d; $('#rdesc', v).value = descPct;
-    $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x === b)); pintarTotales();
-  }));
-  $('#rdesc', v).addEventListener('input', (e) => {
-    descPct = e.target.value;
-    $$('#rdchips .chip', v).forEach((x) => x.classList.toggle('on', x.dataset.d === String(+descPct || 0)));
-    pintarTotales();
-  });
 
   Deudores.recordatorio($('#rev-rec', v));
   pintarAdmins(); pintarRevendedores(); pintarCats(); pintarResumen();
