@@ -207,6 +207,8 @@ VIEWS['almacen'] = async (v) => {
       </div>
       <h3>Se vende en</h3>
       <div class="chips" style="margin-bottom:14px">${p.presentaciones.map((pr) => `<span class="chip chip-static">${esc(pr.nombre)} · ${money0(pr.precio_pieza)}${pr.promo_3x2 ? ' · 3×2' : ''}</span>`).join('')}</div>
+      <h3>📜 ${p.modo === 'gramos' ? 'Los últimos 1,000 g que salieron' : 'Las últimas 50 piezas que salieron'}</h3>
+      <div id="ult-sal" class="small muted" style="margin-bottom:14px">Cargando…</div>
       <h3>Ajustar stock</h3><div class="muted small">Para corregir lo que no cuadra. Regalos y cambios van en sus botones de arriba. 🔑 Se hace cuando firman los dos administradores.</div>
       <form id="faj">
         <div class="seg" id="ajsig"><button type="button" class="on" data-s="-1">− Quitar</button><button type="button" data-s="1">+ Agregar</button></div>
@@ -215,6 +217,7 @@ VIEWS['almacen'] = async (v) => {
         <label class="field"><span>¿A quién se le dio o a dónde fue?</span><input name="n" required minlength="5" placeholder="Ej. bolsa rota al empacar, se tiró · regresó a KNOW con la entrega del 15"></label>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cerrar</button><button class="btn btn-primary">Proponer ajuste</button></div>
       </form>`);
+    ultimasSalidas(p, $('#ult-sal', dlg));
     let s = -1;
     $$('#ajsig button', dlg).forEach((x) => x.addEventListener('click', () => { s = +x.dataset.s; $$('#ajsig button', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
     const f = $('#faj', dlg);
@@ -227,6 +230,66 @@ VIEWS['almacen'] = async (v) => {
     });
   }));
 };
+
+/* ---------- trazabilidad: las últimas salidas de un producto, a quién, quién y para qué venta ---------- */
+async function ultimasSalidas(p, box) {
+  try {
+    const gr = p.modo === 'gramos', meta = gr ? 1000 : 50;
+    const ahora = Date.now(), dia = 864e5;
+    const movs = (await API.rpc('movimientos_lista', { p_desde: new Date(ahora - 120 * dia).toISOString(), p_hasta: new Date(ahora + dia).toISOString() }))
+      .filter((m) => m.sku === p.sku);
+    const prs = new Map(p.presentaciones.map((pr) => [pr.id, pr]));
+    // lo que salió de este movimiento (gramos o piezas, en positivo)
+    const salio = (m) => {
+      if (m.piezas != null && m.piezas < 0) return gr ? -m.piezas * (+(p.presentaciones.find((pr) => m.descripcion === `${p.sku} ${pr.nombre}`)?.gramos) || 0) : -m.piezas;
+      return m.cantidad != null && m.cantidad < 0 ? -m.cantidad : 0;
+    };
+    const sal = []; let suma = 0;
+    for (const m of movs) { // vienen de la más nueva a la más vieja
+      const q = salio(m); if (!q) continue;
+      sal.push({ ...m, q }); suma += q;
+      if (suma >= meta * 0.98) break; // lo que queda (unos gramos) no alcanza para otra bolsa
+    }
+    if (!sal.length) { box.innerHTML = 'No ha salido nada en los últimos 4 meses.'; return; }
+    const t0 = Math.min(...sal.map((m) => +new Date(m.fecha)));
+    const vs = (await API.rpc('ventas_de', { p_desde: new Date(t0 - 3 * dia).toISOString(), p_hasta: new Date(ahora + dia).toISOString(), p_vendedor: null, p_pendientes: false }))
+      .filter((v) => !v.anulada);
+    // lo que lleva cada venta de este producto, en gramos o piezas
+    const deVenta = (v) => (v.items || []).filter((i) => (i.descripcion || '').startsWith(p.sku + ' ')).reduce((a, i) => {
+      const pz = (+i.piezas || 0) + (+i.piezas_gratis || 0);
+      if (!gr) return a + pz;
+      const g = +prs.get(i.presentacion_id)?.gramos || (+(i.descripcion.match(/([\d.]+) ?g\b/) || [])[1] || 0) * (/3×2/.test(i.descripcion) ? 3 : 1);
+      return a + (+i.piezas || 0) * g;
+    }, 0);
+    const usadas = new Set(), porId = new Map(vs.map((v) => [v.id, v]));
+    for (const m of sal) { // la recarga automática ya dice de qué venta es
+      const n = +((m.nota || '').match(/venta #(\d+)/i) || [])[1];
+      if (n) { m.venta = porId.get(n) || { id: n }; usadas.add(n); }
+    }
+    // las demás: la venta del mismo vendedor con el mismo peso, la más cercana en hora (hasta 2 días antes o después)
+    const pares = [];
+    for (const m of sal.filter((x) => !x.venta)) for (const v of vs) {
+      if (usadas.has(v.id) || v.vendedor !== m.vendedor) continue;
+      const g = deVenta(v), dt = Math.abs(+new Date(v.fecha) - +new Date(m.fecha));
+      if (g && Math.abs(g - m.q) < (gr ? 0.6 : 0.01) && dt <= 2 * dia) pares.push({ m, v, dt });
+    }
+    pares.sort((a, b) => a.dt - b.dt).forEach(({ m, v }) => { if (!m.venta && !usadas.has(v.id)) { m.venta = v; m.aprox = true; usadas.add(v.id); } });
+    const TIPO_V = { tienda: 'revendedor/tienda', local: 'local', paqueteria: 'paquetería' };
+    const quedan = +p.stock;
+    const corto = (n) => esc(String(n || '').split(' (')[0]);
+    box.innerHTML = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Salió</th><th class="num">${gr ? 'g' : 'pz'}</th><th>Venta</th></tr></thead><tbody>
+      ${sal.map((m) => `<tr><td class="small">${fecha(m.fecha)}</td><td class="num"><b>${fnum(m.q, gr ? 1 : 0)}</b></td>
+        <td>${m.venta ? `<b>#${m.venta.id}</b>${m.venta.tipo ? ` <span class="small muted">${TIPO_V[m.venta.tipo] || esc(m.venta.tipo)}</span>` : ''}${m.aprox ? ' <span class="small muted" title="Ligada por vendedor, peso y hora">≈</span>' : ''}`
+          : `<span class="muted">${m.tipo === 'merma' ? 'Merma' : m.tipo === 'ajuste' ? 'Ajuste' : 'Sin venta todavía'}</span>`}
+          <div class="small muted">${m.vendedor ? `a <b>${corto(m.vendedor)}</b>` : esc(m.tipo)}${m.usuario ? ` · entregó <b>${corto(m.usuario)}</b>` : ''}${m.nota && !/venta #\d+/i.test(m.nota) ? ` · ${esc(m.nota)}` : ''}</div></td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="small" style="margin-top:6px">Salieron <b>${fnum(suma, gr ? 1 : 0)}${gr ? ' g' : ' pz'}</b> en ${sal.length} salidas · ${sal.filter((m) => m.venta).length} con venta · quedan <b>${cant(quedan, p.modo)}</b> en el almacén.
+        ${sal.some((m) => m.aprox) ? '<br><span class="muted">≈ = ligada por vendedor, peso y hora (la venta no lo dice escrito).</span>' : ''}</div>`;
+    box.classList.remove('muted');
+  } catch (e) {
+    box.textContent = 'No se pudo cargar: ' + (e.message || e);
+  }
+}
 
 /* ---------- producir y entregar ---------- */
 VIEWS['entregar'] = async (v, q) => {
