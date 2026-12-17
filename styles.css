@@ -1917,12 +1917,16 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
   background: rgba(24, 21, 36, .97); border: 1px solid rgba(255,181,71,.35); box-shadow: 0 14px 40px rgba(0,0,0,.5);
   font-size: .9rem; line-height: 1.4; animation: porque-in .16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .porque { animation: none; } }
+/* contraste fijo en cualquier tema (Vicente, 17 dic): el popover del navegador ponía su color y quedaba letra oscura sobre fondo oscuro */
+.porque, .porque:popover-open { background: #1b1728; color: #f4f0ff; }
+.porque-t b { color: #fff; }
+.porque-r { color: #e6def8; }
 @keyframes porque-in { from { opacity: 0; transform: translateY(-4px); } }
 .porque-t { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
 .porque-i { font-size: 1.3em; line-height: 1; }
-.porque-r { margin: 6px 0 10px 0; opacity: .82; }
+.porque-r { margin: 6px 0 10px 0; }
 .porque-f { display: flex; align-items: center; gap: 10px; }
-.porque-f small { flex: 1; font-size: .72rem; color: #b9a6ff; opacity: .8; }
+.porque-f small { flex: 1; font-size: .72rem; color: #c9b8ff; }
 .porque-ok { background: none; border: 0; color: #ffb547; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 2px; }
 .porque-ok:focus-visible { outline: 2px solid #ffb547; border-radius: 6px; }
 .porque-ancla { outline: 2px solid #ffb547; outline-offset: 2px; }
