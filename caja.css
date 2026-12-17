@@ -196,3 +196,9 @@
   .cj-hero::before, .cj-stack i, .cs-cat-b i, .cs-rk-b i, .cj-flujo i { animation: none; }
   .cj-a, .cs-tipo { transition: none; }
 }
+
+/* ventas que esperan verificación, en el aviso de «Todo lo que se debe» (17 dic) */
+.pp-esp-box { display: block; }
+.pp-esp-l { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.pp-esp-l li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.pp-esp-l small { opacity: .8; }

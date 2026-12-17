@@ -170,7 +170,9 @@ VIEWS['caja'] = async (v, q) => {
     // lo que se va a deber en cuanto se verifiquen las transferencias que faltan
     const espCom = {}, espPaq = { m: 0, n: 0 };
     let espN = 0;
+    const espVentas = [];   // las ventas que esperan, para verificarlas aquí mismo (Vicente, 17 dic)
     (sinVerif || []).filter((x) => !x.anulada && +x.pago_transfer + +x.extra > 0).forEach((x) => {
+      espVentas.push(x);
       const c = +x.comision - Math.min(+x.comision, Math.max(+x.pago_efectivo, 0)) + +x.extra;
       const e = x.metodo === 'transferencia' ? +x.envio_costo || 0 : 0;
       if (c > 0) { const g = espCom[x.vendedor_id] ||= { m: 0, n: 0 }; g.m += c; g.n++; }
@@ -178,7 +180,7 @@ VIEWS['caja'] = async (v, q) => {
       if (c > 0 || e > 0) espN++;
     });
     const espTot = Object.values(espCom).reduce((t, g) => t + g.m, 0) + espPaq.m;
-    const espTxt = (g) => g && g.m ? ` · <span class="pp-esp">⏳ ${money0(g.m)} ${+g.n === 1 ? 'de 1 venta' : `de ${g.n} ventas`} esperando que <a href="#/boveda">verifiques la transferencia</a></span>` : '';
+    const espTxt = (g) => g && g.m ? ` · <span class="pp-esp">⏳ ${money0(g.m)} ${+g.n === 1 ? 'de 1 venta' : `de ${g.n} ventas`} esperando que <a href="#cj-esp" data-ir-esp>se verifique la transferencia</a></span>` : '';
     const box = $('#cj', v);
     // proveedores con saldo, agrupados por nombre
     const provAb = [];
@@ -199,7 +201,12 @@ VIEWS['caja'] = async (v, q) => {
             <div class="cj-ley">${segs.map(([l, m, c]) => `<span class="${m > 0 ? '' : 'cero'}" style="--c:${c}"><i></i>${l} <b>${money0(m)}</b></span>`).join('')}</div></div>`; })()}
         <div class="debe-sec">Vendedores y paquetería · ${money0(totPorPagar)}</div>
         <div class="small muted" style="margin-bottom:10px">Las ventas por transferencia caen completas al banco, así que ahí se le debe la comisión al vendedor y el envío a la paquetería (cuentan en cuanto verificas la transferencia).</div>
-        ${espTot ? `<div class="pp-aviso">⏳ <b>${money0(espTot)}</b> más se van a sumar aquí cuando verifiques ${espN === 1 ? '1 transferencia' : `${espN} transferencias`}. <a class="btn btn-sm" href="#/boveda">Ir a verificar →</a></div>` : ''}
+        ${espTot ? `<div class="pp-aviso pp-esp-box" id="cj-esp">⏳ <b>${money0(espTot)}</b> más se van a sumar aquí cuando se ${espN === 1 ? 'verifique 1 transferencia' : `verifiquen ${espN} transferencias`}:
+          <ul class="pp-esp-l">${espVentas.map((x) => {
+            const propia = x.vendedor_id === ME?.id && !ME?.dueno;   // nadie verifica lo suyo (la base no lo deja)
+            return `<li><span>${folio(x.id)} · ${esc(x.cliente || 'Sin nombre')} · ${esc(x.vendedor || '')} · <b>${money0(+x.pago_transfer + +x.extra)}</b></span>
+              ${propia ? '<small>es tuya: la verifica Luis en Bóveda → Por verificar</small>' : `<button type="button" class="btn btn-sm btn-primary" data-verif-cj="${x.id}">Verificar</button>`}</li>`;
+          }).join('')}</ul></div>` : ''}
         <div class="pp-list">
           ${vs.map((x) => { const g = gp[x.vendedor_id]; const debe = +x.comision_pendiente + (g ? g.m : 0); return `<div class="pp ${debe ? '' : 'ok'}"><span class="mini-ava">${avatar(x)}</span>
             <div><b>Comisiones${+x.extra ? ' y extras' : ''}${g ? ' y gastos' : ''} de ${esc(x.nombre)}</b><div class="small muted">${+x.comision_pendiente ? `de transferencias ya verificadas, sin pagar` : g ? 'Sin comisiones por pagar' : espCom[x.vendedor_id] ? 'Todavía no se le debe' : 'No se le debe nada'}${gpTxt(x.vendedor_id)}${espTxt(espCom[x.vendedor_id])}${+x.extra ? ` · 🎁 extras ${esc(per)} ${money0(x.extra)} (${x.extra_num}) · <a href="#/ventas?v=${x.vendedor_id}">ver sus ventas</a>` : ''}${+x.comision_pagada ? ` · pagado ${esc(per)} ${money0(x.comision_pagada)}` : ''}</div></div>
@@ -316,6 +323,11 @@ VIEWS['caja'] = async (v, q) => {
     $$('[data-abonar]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { deuda: +b.dataset.abonar })));
     $$('[data-abonar-prov]', box).forEach((b) => b.addEventListener('click', () => formDinero('pago_proveedor', { prov: b.dataset.abonarProv })));
     $$('[data-op]', box).forEach((b) => b.addEventListener('click', () => formDinero(b.dataset.op)));
+    $$('[data-ir-esp]', box).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $('#cj-esp', box)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    $$('[data-verif-cj]', box).forEach((b) => b.addEventListener('click', async () => {
+      const x = espVentas.find((y) => String(y.id) === b.dataset.verifCj);
+      if (x && await verificarRecibido(x.id, +x.pago_transfer + +x.extra, x.cliente)) load();
+    }));
     $('#nueva-deuda', box)?.addEventListener('click', formDeuda);
     const provs = [...new Set(d.deudas.map((x) => String(x.proveedor || '').trim().toUpperCase()).filter(Boolean))];
     $$('[data-a-banco]', box).forEach((b) => b.addEventListener('click', () => {
