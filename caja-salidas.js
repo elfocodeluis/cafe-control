@@ -4,7 +4,8 @@
    lista de gastos del mes. Reemplaza a gastos-panel.js. Las reglas las vuelve a revisar la base; aquí solo se adelantan. */
 (function () {
   const BOT = {
-    gas: { e: '⛽', t: 'Gas', s: 'por los envíos del día', c: '#ffb547' },
+    gas: { e: '⛽', t: 'Gas', s: '$50 por paquete con guía', c: '#ffb547' },
+    mandado: { e: '🚗', t: 'Mandado', s: 'encargos del negocio · $500/semana', c: '#ffd27a' },
     taxi: { e: '🚕', t: 'Taxi / Uber', s: 'transporte, no gasolina', c: '#ff8a5c' },
     propina: { e: '🤝', t: 'Propinas', s: 'encargados de paquetería', c: '#ff7ab8' },
     ml: { e: '🛒', t: 'Mercado Libre', s: 'hasta $3,000 cada 15 días', c: '#ffe14d' },
@@ -12,7 +13,7 @@
     insumos: { e: '🧺', t: 'Insumos', s: 'hasta $5,000 por semana', c: '#45ffb0' },
     renta: { e: '🏠', t: 'Renta', s: 'se cobra sola cada lunes', c: '#8f6bff' },
   };
-  const ORDEN = ['gas', 'taxi', 'propina', 'ml', 'recarga', 'insumos', 'renta'];
+  const ORDEN = ['gas', 'mandado', 'taxi', 'propina', 'ml', 'recarga', 'insumos', 'renta'];
   const ML_CATS = [['bolsas', '🛍️ Bolsas'], ['empaque', '📦 Empaque'], ['insumos', '🧺 Insumos']];
   const botonDe = (g) => g.boton || (g.categoria === 'gasolina' ? 'gas' : g.categoria === 'taxis' ? 'taxi' : g.categoria === 'propinas' ? 'propina' : g.categoria === 'recarga' ? 'recarga' : g.categoria === 'renta' ? 'renta'
     : g.beneficiario === 'Mercado Libre' ? 'ml' : 'insumos');
@@ -27,8 +28,11 @@
     if (boton === 'gas') {
       const g = (R.gas || []).find((x) => x.id === ME?.id);
       if (!g) return null;
-      if (!+g.envios) return 'No tienes envíos hoy: no deberías registrar gasolina';
-      if (+g.propuesto + monto > +g.tope + 0.005) return `${g.envios} envío${+g.envios === 1 ? '' : 's'} hoy: el tope es ${money0(g.tope)}${+g.propuesto ? ` y ya llevas ${money0(g.propuesto)}` : ''}`;
+      if (g.auto) return `Tu gasolina de envíos se paga sola al cierre del día (${money0(g.por_paquete)} por paquete con guía). Si fue un encargo del negocio, usa 🚗 Mandado`;
+      if (!+g.envios) return 'Hoy no hay paquetes con guía: los envíos locales no llevan gasolina';
+      if (+g.propuesto + monto > +g.tope + 0.005) return `${g.envios} paquete${+g.envios === 1 ? '' : 's'} hoy: el tope es ${money0(g.tope)}${+g.propuesto ? ` y ya llevas ${money0(g.propuesto)}` : ''}`;
+    } else if (boton === 'mandado') {
+      if (R.mandado && +R.mandado.uso + monto > +R.mandado.tope + 0.005) return `Mandados: el tope es ${money0(R.mandado.tope)} por semana${+R.mandado.uso ? ` y ya llevas ${money0(R.mandado.uso)}` : ''}`;
     } else if (boton === 'ml') {
       if (+R.ml.uso + monto > +R.ml.tope + 0.005) return `Mercado Libre: ${money0(+R.ml.uso + monto)} en 15 días (tope ${money0(R.ml.tope)})`;
     } else if (boton === 'insumos') {
@@ -42,7 +46,8 @@
   // medidor de la regla de cada botón: [usado, tope, texto]
   function medidor(boton, R) {
     if (!R) return null;
-    if (boton === 'gas') { const g = (R.gas || []).find((x) => x.id === ME?.id); return g ? [+g.propuesto, +g.envios ? +g.tope : 0, +g.envios ? `${g.envios} envío${+g.envios === 1 ? '' : 's'} hoy · tope ${money0(g.tope)}` : 'sin envíos hoy'] : null; }
+    if (boton === 'gas') { const g = (R.gas || []).find((x) => x.id === ME?.id); return g ? [+g.propuesto, +g.envios ? +g.tope : 0, g.auto ? 'se paga sola al cierre del día' : +g.envios ? `${g.envios} paquete${+g.envios === 1 ? '' : 's'} hoy · tope ${money0(g.tope)}` : 'sin paquetes hoy'] : null; }
+    if (boton === 'mandado') return R.mandado ? [+R.mandado.uso, +R.mandado.tope, `${money0(R.mandado.uso)} de ${money0(R.mandado.tope)} esta semana`] : null;
     if (boton === 'ml') return [+R.ml.uso, +R.ml.tope, `${money0(R.ml.uso)} de ${money0(R.ml.tope)} en 15 días`];
     if (boton === 'insumos') return [+R.insumos.uso, +R.insumos.tope, `${money0(R.insumos.uso)} de ${money0(R.insumos.tope)} esta semana`];
     if (boton === 'recarga') return [+R.recarga.uso, +R.recarga.monto, +R.recarga.uso ? 'la de este mes ya está' : 'falta la de este mes'];
@@ -55,10 +60,12 @@
   /* ───────────── Registrar gasto ───────────── */
   // d: la tesorería ya cargada (vendedores con su efectivo y el banco) · alCambiar: recargar la pantalla
   async function formGasto(d, { boton = '', alCambiar = () => {} } = {}) {
-    let T = null;
-    try { [T] = await Promise.all([API.rpc('gastos_tablero', { p_desde: rangoHoy().desde, p_hasta: rangoHoy().hasta }), DobleLlave.lista('gasto')]); }
+    let T = null, MD = null;
+    try { [T, , MD] = await Promise.all([API.rpc('gastos_tablero', { p_desde: rangoHoy().desde, p_hasta: rangoHoy().hasta }), DobleLlave.lista('gasto'),
+      API.rpc('gasolina_mandado_uso').catch(() => null)]); }
     catch (e) { return toast(e.message, true); }
     const R = T.reglas;
+    R.mandado = MD;
     modal(`<div class="cs-form"><h2>🧾 Registrar gasto</h2>
       <div class="muted small">Se guarda con <b>doble llave</b>: tu firma lo propone y se hace cuando firma el otro administrador. Mientras, no toca el banco ni el efectivo.</div>
       <div class="cs-tipos" role="radiogroup" aria-label="Tipo de gasto">${ORDEN.map((k) => { const b = BOT[k]; const m = medidor(k, R); return `<button type="button" role="radio" aria-checked="${k === boton}" class="cs-tipo ${k === boton ? 'on' : ''}" data-b="${k}" style="--c:${b.c}">
@@ -92,7 +99,9 @@
       const bolsa = T.bolsa;
       const porQue = +bolsa.mi_efectivo > 0.005 ? `traes ${money0(bolsa.mi_efectivo)} del negocio: úsalo primero` : +bolsa.padawan > 0.005 ? `Padawan trae ${money0(bolsa.padawan)}: que pague él` : '';
       caja.innerHTML = `<form id="csform" autocomplete="off">
-        ${b === 'gas' ? `<div class="cs-info" style="--c:${BOT.gas.c}">⛽ ${esc(medidor('gas', R)?.[2] || 'Gasolina de los envíos de hoy')}</div>` : ''}
+        ${b === 'gas' ? `<div class="cs-info" style="--c:${BOT.gas.c}">⛽ ${esc(medidor('gas', R)?.[2] || 'Gasolina de los paquetes de hoy')} · los envíos locales no llevan gasolina</div>` : ''}
+        ${b === 'mandado' ? `<div class="cs-info" style="--c:${BOT.mandado.c}">🚗 Gasolina para un encargo del negocio · ${esc(medidor('mandado', R)?.[2] || '')}</div>
+          <label class="field"><span>¿A dónde fuiste y para qué?</span><textarea name="det" rows="2" maxlength="200" minlength="8" required placeholder="Ej. a la central de abastos por bolsas y cinta"></textarea></label>` : ''}
         ${b === 'ml' ? `<div class="field"><span>¿Qué compraste?</span><div class="chips" id="cscat">${ML_CATS.map(([k, l]) => `<button type="button" class="chip ${k === cat ? 'on' : ''}" data-k="${k}">${l}</button>`).join('')}</div></div>` : ''}
         ${b === 'insumos' ? `<label class="field"><span>¿A quién se le paga?</span><input name="ben" maxlength="120" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Nombre de la persona o negocio" required></label>
           <div class="row"><label class="field cs-cant"><span>¿Cuántas?</span><input name="cant" maxlength="20" inputmode="text" placeholder="Ej. 3 kg"></label>
@@ -129,6 +138,8 @@
         const r = reglaLocal(b, monto(), R);
         const w = $('#csregla', f);
         let err = '';
+        // gasolina y mandados: la regla es candado (la base no deja proponer por encima del tope)
+        if (r && ['gas', 'mandado'].includes(b)) err = r;
         const vo = !['banco', 'mixto', 'bolsa'].includes(origen) ? vx(origen) : null;
         if (vo && monto() > +vo.en_poder + 0.005) err = `${vo.nombre} solo trae ${money0(vo.en_poder)} en efectivo`;
         if (origen === 'mixto') { const ef = +f.ef.value || 0, mv = vx(mixV); if (ef && mv && ef > +mv.en_poder + 0.005) err = `${mv.nombre} solo trae ${money0(mv.en_poder)}`; else if (ef && ef >= monto()) err = 'En mixto el efectivo va menos que el total'; }
@@ -155,7 +166,7 @@
             p_boton: b, p_cuenta: esEf ? 'caja' : origen, p_monto: monto(),
             p_vendedor: esEf ? origen : origen === 'mixto' ? mixV : null, p_efectivo: origen === 'mixto' ? +f.ef.value : null,
             p_categoria: b === 'ml' ? cat : null,
-            p_concepto: ['ml', 'taxi', 'propina'].includes(b) ? f.det.value : b === 'insumos' ? f.que.value : null,
+            p_concepto: ['ml', 'taxi', 'propina', 'mandado'].includes(b) ? f.det.value : b === 'insumos' ? f.que.value : null,
             p_beneficiario: b === 'insumos' || b === 'propina' ? f.ben.value : null,
             p_cantidad: b === 'insumos' ? f.cant.value || null : null, p_descripcion: b === 'insumos' ? f.desc.value || null : null,
           };
@@ -272,7 +283,7 @@
               <span class="cs-cat-b"><i></i></span><b class="cs-cat-m">${money0(t)}</b></button>`; }).join('')}</div></section>
           <section class="cs-sec"><h3>Reglas <small>al momento</small></h3>
             <div class="cs-gs">${(R.gas || []).map((g) => { const malo = +g.propuesto > (+g.envios ? +g.tope : 0) + 0.005; return `<div class="cs-g ${malo ? 'malo' : ''}" style="--p:${+g.envios ? pct(+g.propuesto, +g.tope) : +g.propuesto ? 100 : 0};--c:${malo ? 'var(--err)' : BOT.gas.c}">
-                <div class="cs-g-r"><span class="mini-ava">${avatar(g)}</span></div><div><b>⛽ ${esc(corto(g.nombre))}</b><small>${+g.envios ? `${g.envios} envío${+g.envios === 1 ? '' : 's'} · ${money0(g.propuesto)} de ${money0(g.tope)}` : `sin envíos hoy${+g.propuesto ? ` · ${money0(g.propuesto)}` : ' · $0'}`}</small></div></div>`; }).join('')}
+                <div class="cs-g-r"><span class="mini-ava">${avatar(g)}</span></div><div><b>⛽ ${esc(corto(g.nombre))}</b><small>${+g.envios ? `${g.envios} paquete${+g.envios === 1 ? '' : 's'} · ${money0(g.propuesto)} de ${money0(g.tope)}` : `sin paquetes hoy${+g.propuesto ? ` · ${money0(g.propuesto)}` : ' · $0'}`}</small></div></div>`; }).join('')}
               ${gauge('ml', +R.ml.uso, +R.ml.tope, `${money0(R.ml.uso)} de ${money0(R.ml.tope)} · 15 días`)}
               ${gauge('insumos', +R.insumos.uso, +R.insumos.tope, `${money0(R.insumos.uso)} de ${money0(R.insumos.tope)} · semana`)}
               ${gauge('recarga', +R.recarga.uso, +R.recarga.monto, +R.recarga.uso ? '✓ la del mes ya está' : 'falta la del mes')}</div></section>
