@@ -61,6 +61,7 @@ VIEWS['revendedores'] = async (v) => {
     <div id="rev-rec"></div>
     <section class="rvx-hero" id="rvx-hero" aria-label="Resumen del mes"><div class="rvx-kpis"><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div></div></section>
     <section class="card rvx-cred" id="rev-cred" hidden></section>
+    <section class="card rvx-lista" id="rvx-lista" hidden></section>
     ${tabsHTML('rev', [['vender', '🛒 Vender'], ['panel', '👥 Revendedores']], 'vender')}
     <div data-panel="rev:vender"><div class="rev-grid">
       <div class="rev-main">
@@ -112,6 +113,7 @@ VIEWS['revendedores'] = async (v) => {
       <div id="rpanel"></div>
     </div>
     <div class="hoja hoja-cat" id="hoja-cat" hidden role="dialog" aria-modal="true" aria-label="Productos de la categoría"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hcat"></div></div></div>
+    <div class="hoja hoja-des" id="hoja-des" hidden role="dialog" aria-modal="true" aria-label="Desglose"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hdes"></div></div></div>
     <div class="hoja hoja-hist" id="hoja-hist" hidden role="dialog" aria-modal="true" aria-label="Historial de entregas"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hhist"></div></div></div>`;
 
   // botón flotante del historial: vive en <body> (las tarjetas de vidrio atrapan a los «fixed») y se va al salir de la vista
@@ -325,14 +327,15 @@ VIEWS['revendedores'] = async (v) => {
   $('#rcobrar', v).addEventListener('click', (e) => cobrar(e.currentTarget));
   $('#rnom', v).addEventListener('input', () => pintarTotales());
 
-  /* ---------- tablero de arriba: el mes en 4 cifras ---------- */
-  let credTot = 0, credN = 0;
+  /* ---------- tablero de arriba: el mes en 4 cifras; cada una se abre con su desglose (como en Home) ---------- */
+  let credTot = 0, credN = 0, creds = [], mes = null;
   async function pintarHero() {
     const box = $('#rvx-hero', v); // el tablero de arriba es siempre el mes en curso
     const h = diaMX(); const [y, m] = h.split('-');
     const desde = isoMX(`${y}-${m}-01`), hasta = isoMX(masDias(h, 1));
     let d;
     try { d = await API.rpc('revendedores_panel', { p_desde: desde, p_hasta: hasta }); } catch { box.hidden = true; return; }
+    mes = d;
     const act = d.revendedores.filter((r) => r.compras > 0);
     frecuentes = act.slice().sort((a, b) => b.compras - a.compras).map((r) => r.nombre);
     pintarRevendedores();
@@ -340,11 +343,103 @@ VIEWS['revendedores'] = async (v) => {
     const pub = tot + ah;
     box.hidden = false;
     box.innerHTML = `<div class="rvx-kpis">
-      <div class="rvx-k k-v"><span>Vendido este mes</span><b>${money0(tot)}</b><small>${act.length} ${act.length === 1 ? 'revendedor' : 'revendedores'} compraron</small></div>
-      <div class="rvx-k k-c"><span>Piezas entregadas</span><b>${pz}</b><small>${act.reduce((s, r) => s + r.compras, 0)} entregas</small></div>
-      <div class="rvx-k k-a ${credTot ? 'debe' : ''}"><span>Por cobrar a crédito</span><b>${money0(credTot)}</b><small>${credN ? `${credN} ${credN === 1 ? 'crédito activo' : 'créditos activos'}` : 'nadie debe'}</small></div>
-      <div class="rvx-k k-m"><span>Descuento dado</span><b>${money0(ah)}</b><small>${pub > 0 ? `${Math.round((ah / pub) * 100)}% menos que el público` : 'vs. precio al público'}</small></div>
+      <button type="button" class="rvx-k k-v" data-des="v"><span>Vendido este mes</span><b>${money0(tot)}</b><small>${act.length} ${act.length === 1 ? 'revendedor' : 'revendedores'} compraron</small><i class="rvx-k-ver">ver a quién ›</i></button>
+      <button type="button" class="rvx-k k-c" data-des="c"><span>Piezas entregadas</span><b>${pz}</b><small>${act.reduce((s, r) => s + r.compras, 0)} entregas</small><i class="rvx-k-ver">qué y a quién ›</i></button>
+      <button type="button" class="rvx-k k-a ${credTot ? 'debe' : ''}" data-des="a"><span>Por cobrar a crédito</span><b>${money0(credTot)}</b><small>${credN ? `${credN} ${credN === 1 ? 'crédito activo' : 'créditos activos'}` : 'nadie debe'}</small><i class="rvx-k-ver">quién debe ›</i></button>
+      <button type="button" class="rvx-k k-m" data-des="m"><span>Descuento dado</span><b>${money0(ah)}</b><small>${pub > 0 ? `${Math.round((ah / pub) * 100)}% menos que el público` : 'vs. precio al público'}</small><i class="rvx-k-ver">a quién y en qué ›</i></button>
     </div>`;
+    $$('[data-des]', box).forEach((b) => b.addEventListener('click', () => abrirDesglose(b.dataset.des)));
+    pintarLista();
+  }
+
+  /* lista de revendedores con lo que se les entregó este mes, siempre a la vista */
+  function pintarLista() {
+    const box = $('#rvx-lista', v);
+    if (!box || !mes) return;
+    const rs = mes.revendedores.filter((r) => r.compras > 0).sort((a, b) => +b.total - +a.total);
+    const maxT = Math.max(1, ...rs.map((r) => +r.total));
+    box.hidden = false;
+    box.innerHTML = `<div class="card-head"><h2>📦 Entregado este mes</h2><span class="small muted">${rs.length} ${rs.length === 1 ? 'revendedor' : 'revendedores'} · toca uno para ver su historial</span>
+        <button type="button" class="btn btn-sm" data-hist-todo>📜 Historial completo</button></div>
+      ${rs.length ? `<div class="rvx-lis">${rs.map((r) => { const ult = (r.ventas || []).find((x) => !x.anulada);
+        const its = ult ? (ult.items || []).map((i) => `${i.cantidad}× ${i.descripcion}`) : [];
+        return `<button type="button" class="rvx-li" data-hist="${esc(r.nombre)}"><span class="rvx-ini">${esc(r.nombre.trim().slice(0, 1).toUpperCase())}</span>
+          <span class="rvx-li-i"><b>${esc(r.nombre)}</b><small>${r.compras} ${r.compras === 1 ? 'entrega' : 'entregas'} · ${r.piezas} pz${r.ultima ? ` · última ${fecha(r.ultima)}` : ''}</small>
+            ${its.length ? `<span class="rvx-li-p">${its.slice(0, 3).map((t) => `<em>${esc(t)}</em>`).join('')}${its.length > 3 ? `<em>+${its.length - 3}</em>` : ''}</span>` : ''}
+            <span class="rvx-bar"><i style="width:${(+r.total / maxT) * 100}%"></i></span></span>
+          <span class="rvx-li-t"><b>${money0(r.total)}</b>${+r.ahorro ? `<small>ahorró ${money0(r.ahorro)}</small>` : ''}${+r.por_verificar ? `<small class="pv">${money0(r.por_verificar)} por verificar</small>` : ''}</span></button>`; }).join('')}</div>`
+        : '<div class="empty">Este mes todavía no se le ha entregado nada a ningún revendedor</div>'}`;
+    $('[data-hist-todo]', box).addEventListener('click', () => abrirHistorial(''));
+    $$('[data-hist]', box).forEach((b) => b.addEventListener('click', () => abrirHistorial(b.dataset.hist)));
+  }
+
+  // desglose de cada cifra del tablero, en una hoja
+  function abrirDesglose(k) {
+    const h = $('#hoja-des', v), c = $('#hdes', v);
+    if (!mes) return;
+    const rs = mes.revendedores.filter((r) => r.compras > 0);
+    const vivas = rs.flatMap((r) => r.ventas.filter((x) => !x.anulada).map((x) => ({ ...x, revendedor: r.nombre })));
+    // por producto: piezas, valor al público y lo que se cobró
+    const prods = new Map();
+    vivas.forEach((x) => lineasDe(x).forEach((l) => {
+      const p = prods.get(l.descripcion) || { n: l.descripcion, pz: 0, pub: 0, pago: 0, a: new Set() };
+      p.pz += +(l.piezas || l.cant); p.pub += l.pub * l.cant; p.pago += l.pago * l.cant; p.a.add(x.revendedor);
+      prods.set(l.descripcion, p);
+    }));
+    const P = [...prods.values()];
+    const barra = (x, max, cls = '') => `<span class="rvx-bar ${cls}"><i style="width:${max ? Math.max(3, (x / max) * 100) : 0}%"></i></span>`;
+    const fila = (r, der, sub, extra = '') => `<button type="button" class="rvx-dl" data-hist="${esc(r.nombre)}"><span class="rvx-ini">${esc(r.nombre.trim().slice(0, 1).toUpperCase())}</span>
+      <span class="rvx-dl-i"><b>${esc(r.nombre)}</b><small>${sub}</small>${extra}</span><span class="rvx-dl-t">${der}</span></button>`;
+    let t, ico, cuerpo;
+    const tot = rs.reduce((s, r) => s + +r.total, 0);
+    if (k === 'v') {
+      t = 'Vendido este mes'; ico = '💰';
+      const porM = {}; vivas.forEach((x) => { const m = x.metodo === 'efectivo' ? '💵 Efectivo' : x.metodo === 'mixto' ? '🔀 Mixto' : x.metodo === 'credito' ? '🤝 A crédito' : '🏦 Transferencia'; porM[m] = (porM[m] || 0) + +x.total; });
+      const L = rs.slice().sort((a, b) => +b.total - +a.total), mx = Math.max(1, ...L.map((r) => +r.total));
+      cuerpo = `<div class="rvx-dk"><b>${money0(tot)}</b><span>${vivas.length} entregas a ${rs.length} ${rs.length === 1 ? 'revendedor' : 'revendedores'}</span></div>
+        <div class="rvx-dm">${Object.entries(porM).map(([m, x]) => `<span>${m}<b>${money0(x)}</b></span>`).join('')}</div>
+        <div class="hc-guia"><b>›</b> A quién se le vendió</div>
+        ${L.map((r) => fila(r, `<b>${money0(r.total)}</b><small>${tot ? Math.round((+r.total / tot) * 100) : 0}%</small>`, `${r.compras} ${r.compras === 1 ? 'entrega' : 'entregas'} · ${r.piezas} pz`, barra(+r.total, mx))).join('')}`;
+    } else if (k === 'c') {
+      t = 'Piezas entregadas'; ico = '📦';
+      const L = rs.slice().sort((a, b) => +b.piezas - +a.piezas), mx = Math.max(1, ...L.map((r) => +r.piezas));
+      const PP = P.slice().sort((a, b) => b.pz - a.pz), mp = Math.max(1, ...PP.map((p) => p.pz));
+      cuerpo = `<div class="rvx-dk"><b>${rs.reduce((s, r) => s + +r.piezas, 0)} pz</b><span>en ${vivas.length} entregas</span></div>
+        <div class="hc-guia"><b>›</b> A quién</div>
+        ${L.map((r) => fila(r, `<b>${r.piezas} pz</b>`, `${r.compras} ${r.compras === 1 ? 'entrega' : 'entregas'}`, barra(+r.piezas, mx))).join('')}
+        <div class="hc-guia" style="margin-top:14px"><b>›</b> Qué productos</div>
+        ${PP.map((p) => `<div class="rvx-dp"><span class="rvx-dp-i"><b>${esc(p.n)}</b><small>a ${[...p.a].map(esc).join(', ')}</small>${barra(p.pz, mp, 'cian')}</span><b>${p.pz} pz</b></div>`).join('') || '<div class="empty">Sin piezas este mes</div>'}`;
+    } else if (k === 'a') {
+      t = 'Por cobrar a crédito'; ico = '🤝';
+      const fDia = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      const C = creds.slice().sort((a, b) => +a.dias - +b.dias);
+      cuerpo = `<div class="rvx-dk"><b>${money0(credTot)}</b><span>${credN ? `${credN} ${credN === 1 ? 'crédito' : 'créditos'} sin pagar` : 'nadie debe 🎉'}</span></div>
+        ${C.map((x) => { const d = +x.dias; const cls = d <= 0 ? 'c-vencido' : d <= 3 ? 'c-pronto' : 'c-bien';
+          return `<button type="button" class="rvx-dl ${cls}" data-hist="${esc(x.cliente)}"><span class="rvx-ini">${esc(String(x.cliente || '?').trim().slice(0, 1).toUpperCase())}</span>
+            <span class="rvx-dl-i"><b>${esc(x.cliente)}</b><small>${folio(x.venta_id)} · cobra ${esc(x.admin || '—')} · vence ${fDia(x.vence)}</small>
+              <small class="rvx-dl-d">${d < 0 ? `venció hace ${-d} día${d === -1 ? '' : 's'}` : d === 0 ? 'vence hoy' : `le quedan ${d} día${d === 1 ? '' : 's'}`}</small></span>
+            <span class="rvx-dl-t"><b>${money0(x.por_cobrar)}</b></span></button>`; }).join('')}
+        ${credN ? '<button type="button" class="btn btn-primary btn-block rvx-dcob" data-cobrar>Cobrar un crédito</button>' : ''}`;
+    } else {
+      t = 'Descuento dado'; ico = '🏷️';
+      const ah = rs.reduce((s, r) => s + +r.ahorro, 0), pub = tot + ah;
+      const L = rs.slice().sort((a, b) => +b.ahorro - +a.ahorro), mx = Math.max(1, ...L.map((r) => +r.ahorro));
+      const PP = P.slice().sort((a, b) => (b.pub - b.pago) - (a.pub - a.pago));
+      cuerpo = `<div class="rvx-dk"><b>${money0(ah)}</b><span>${pub > 0 ? `${Math.round((ah / pub) * 100)}% menos que el precio al público (${money0(pub)})` : ''}</span></div>
+        <div class="hc-guia"><b>›</b> A quién</div>
+        ${L.map((r) => fila(r, `<b>${money0(r.ahorro)}</b><small>${+r.total + +r.ahorro > 0 ? Math.round((+r.ahorro / (+r.total + +r.ahorro)) * 100) : 0}%</small>`, `pagó ${money0(r.total)} de ${money0(+r.total + +r.ahorro)} al público`, barra(+r.ahorro, mx, 'mag'))).join('')}
+        <div class="hc-guia" style="margin-top:14px"><b>›</b> En qué productos (por pieza, promedio)</div>
+        ${PP.map((p) => { const u = p.pz ? p.pub / p.pz : 0, q = p.pz ? p.pago / p.pz : 0; return `<div class="rvx-dp"><span class="rvx-dp-i"><b>${esc(p.n)}</b><small>público <s>${money0(u)}</s> → pagó ${money0(q)} · ${p.pz} pz</small></span>
+          <span class="rvx-dl-t"><b>−${money0(p.pub - p.pago)}</b><small>${pctOff(p.pub, p.pago)}%</small></span></div>`; }).join('') || '<div class="empty">Sin descuentos este mes</div>'}`;
+    }
+    c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">${ico}</span>${t}</div>
+        <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+      <div class="hoja-cuerpo rvx-des">${cuerpo}
+        <div class="small muted" style="margin-top:12px;text-align:center">Toca un revendedor para ver cada entrega con sus precios</div></div>`;
+    $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+    $$('[data-hist]', c).forEach((b) => b.addEventListener('click', () => { Hoja.cerrar(h); setTimeout(() => abrirHistorial(b.dataset.hist), 380); }));
+    $('[data-cobrar]', c)?.addEventListener('click', () => { Hoja.cerrar(h); setTimeout(() => Deudores.abrir(() => { pintarCreditos(); Deudores.recordatorio($('#rev-rec', v)); }), 380); });
+    Hoja.abrir(h);
   }
 
   /* ---------- créditos activos: tarjetas compactas en vez de tabla ---------- */
@@ -356,7 +451,7 @@ VIEWS['revendedores'] = async (v) => {
       API.rpc('creditos_con_plazo').catch(() => []),
       API.rpc('ventas_de', { p_desde: isoMX(masDias(hoy, -400)), p_hasta: isoMX(masDias(hoy, 1)), p_vendedor: null, p_pendientes: false }).catch(() => []),
     ]);
-    credTot = cr.reduce((t, x) => t + +x.por_cobrar, 0); credN = cr.length;
+    credTot = cr.reduce((t, x) => t + +x.por_cobrar, 0); credN = cr.length; creds = cr;
     pintarHero();
     if (!cr.length) { box.hidden = true; return; }
     const vta = {}; vs.forEach((x) => { vta[x.id] = x; });
