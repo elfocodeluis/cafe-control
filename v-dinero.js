@@ -1009,8 +1009,8 @@ VIEWS['caja'] = async (v, q) => {
     $('#fdeu', dlg).addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target;
       await run($('.btn-primary', f), async () => {
-        await API.rpc('registrar_deuda', { p_proveedor: f.p.value, p_concepto: f.c.value, p_monto: +f.m.value });
-        dlg.close(); toast('Deuda registrada'); load(); recargarHist();
+        const r = await API.rpc('registrar_deuda', { p_proveedor: f.p.value, p_concepto: f.c.value, p_monto: +f.m.value });
+        dlg.close(); toast(r?.pendiente ? (r.mensaje || 'Proveedor nuevo: espera la firma de los dos administradores') : 'Deuda registrada'); load(); recargarHist();
       });
     });
   }

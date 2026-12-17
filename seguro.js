@@ -155,7 +155,10 @@ window.pintarAcuses = async (v) => {
       <div><b>${esc(x.detalle)}</b><div class="small muted">Te entregó ${esc(x.entrego || '—')} · ${fecha(x.fecha)}</div></div>
       <b class="pp-m">${x.piezas} pz</b><div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-sicuadra="${x.id}">✓ Sí me cuadra</button><button type="button" class="btn btn-sm" data-nocuadra="${x.id}">⚠️ Algo no cuadra</button></div></div>`).join('')}`;
   v.prepend(box);
-  $$('[data-sicuadra]', box).forEach((b) => b.addEventListener('click', () => {
+  // blindaje (20261217_1500): la entrega de OTRO queda «por acusar»; «Sí me cuadra» la acusa en la base
+  const acusar = (id) => l.find((e) => String(e.id) === String(id))?.acuse === 'pendiente';
+  $$('[data-sicuadra]', box).forEach((b) => b.addEventListener('click', async () => {
+    if (acusar(b.dataset.sicuadra)) { try { await API.rpc('acuse_recibido', { p_entrega: +b.dataset.sicuadra }); } catch (e) { toast(e.message, true); return; } }
     store.set(CLAVE, [...new Set([...store.get(CLAVE, []).map(String), b.dataset.sicuadra])].slice(-200));
     b.closest('.pp').remove();
     if (!$('.pp', box)) box.remove();
@@ -173,6 +176,10 @@ window.pintarAcuses = async (v) => {
     let listo = false;
     await run(b, async () => {
       await API.rpc('chat_enviar', { p_texto: `⚠️ @${para}: no me cuadra la entrega #${x.id} (${x.detalle}, ${fecha(x.fecha)}): ${m}`.slice(0, 1000) });
+      if (x.acuse === 'pendiente') {   // queda en la base como «no coincide» para que Luis la resuelva en Almacén
+        const n = parseInt(await pedirTexto('¿Cuántas piezas te llegaron?', `Te anotaron ${x.piezas} pz. Luis lo resuelve en Almacén.`, 'Piezas que sí te llegaron', 'Guardar'), 10);
+        if (Number.isFinite(n) && n >= 0) await API.rpc('acuse_no_coincide', { p_entrega: x.id, p_piezas: n, p_nota: m });
+      }
       listo = true; toast(`Aviso enviado a ${para} por el chat`);
     });
     if (listo) b.parentElement.innerHTML = '<span class="small muted">✓ Aviso enviado</span>';

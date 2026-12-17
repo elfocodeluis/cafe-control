@@ -51,7 +51,27 @@
       r: 'Hoy no hay dos administradores activos: mejor esperar que decidir a ciegas.' }) },
     { re: /10 gastos esperando la otra firma/i, x: () => ({ i: '🔑', t: 'Ya hay 10 gastos esperando firma',
       r: 'Con tantos en fila se firma sin revisar. Que decidan los que ya están.' }) },
-    { re: /Monto inválido/i, x: () => ({ i: '🔢', t: 'Ese monto no es válido',
+    { re: /El banco se movió desde que se pidió el cuadre/i, x: () => ({ i: '🏦', t: 'El banco cambió: cuadra otra vez',
+      r: 'Entró o salió dinero mientras esperaba firma. Con la cifra nueva, la ganancia de los dos queda bien contada.' }) },
+    { re: /Cambiaron los pagos de su bolsa/i, x: () => ({ i: '👛', t: 'Cambiaron los pagos: pídelo otra vez',
+      r: 'Se firma exactamente lo que se pidió; así ningún peso sale sin que lo vean los dos.' }) },
+    { re: /ya espera la firma del otro administrador/i, x: () => ({ i: '🔑', t: 'Eso ya espera firma',
+      r: 'Ya está en «Esperando firma». Pedirlo dos veces podría pagarse dos veces.' }) },
+    // blindaje de depósitos y proveedores (20261217_1500)
+    { re: /no está en la lista de proveedores/i, x: () => ({ i: '🏷️', t: 'Proveedor nuevo: lo firman los dos',
+      r: 'Así nadie puede inventar un proveedor para sacar dinero; la deuda que firman los dos cuida la ganancia de ambos.' }) },
+    // revendedor = mayoreo de verdad (20261217_1600)
+    { re: /Eso es menudeo/, x: () => ({ i: '🧺', t: 'Eso es menudeo, no mayoreo',
+      r: 'Revendedor es desde 125 g de café o 5 accesorios. Lo chico a precio público deja más para los dos.' }) },
+    { re: /Con descuento, escribe el teléfono/, x: () => ({ i: '📱', t: 'Con descuento, falta el teléfono',
+      r: 'Así cada descuento queda a nombre de un cliente real y la ganancia de los dos se puede revisar.' }) },
+    { re: /ya es de otro revendedor \((.+?)\)/, x: (m) => ({ i: '📱', t: 'Ese teléfono ya tiene revendedor',
+      r: `Es de ${esc(m[1])}. Cada revendedor con su propio teléfono: así nadie cobra mayoreo a nombre de otro.` }) },
+    { re: /ya compró como cliente normal/, x: () => ({ i: '🔑', t: 'Cliente de menudeo: firman los dos',
+      r: 'Ese teléfono ya compró a precio público. Si de verdad compra mayoreo, con la otra firma queda listo.' }) },
+    { re: /revendedor.*(teléfono \(10 dígitos\)|10 dígitos)|necesita un teléfono de 10 dígitos/i, x: () => ({ i: '📱', t: 'El revendedor necesita su teléfono',
+      r: 'Con su teléfono se sabe que es mayoreo real; así el precio especial cuida la ganancia de los dos.' }) },
+    { re: /Monto inválido|_finito/i, x: () => ({ i: '🔢', t: 'Ese monto no es válido',
       r: 'Escribe una cantidad normal en pesos, mayor que cero.' }) },
   ];
 

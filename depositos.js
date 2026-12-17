@@ -148,8 +148,10 @@ async function pintarDepositos(box, alCambiar = () => {}) {
     let destino = null;
     if (dif > 0 && !yaVer) { destino = await elegirDestino(dif); if (!destino) return; }
     else if (!(await confirmar('Ligar depósito', `¿Este depósito es de la venta de ${b.dataset.cli}?${yaVer ? '\n(La venta ya estaba verificada: solo se liga, no mueve el banco.)' : '\nSe verifica y entra al banco con la hora del depósito.'}`, 'Sí, es esta'))) return;
-    await API.rpc('ligar_deposito', { p_deposito: +b.dataset.dep, p_venta: +b.dataset.ligar, p_destino: destino });
-    FX.exito(); toast(`Depósito ligado a la venta de ${b.dataset.cli}`);
+    const r = await API.rpc('ligar_deposito', { p_deposito: +b.dataset.dep, p_venta: +b.dataset.ligar, p_destino: destino });
+    // blindaje (20261217_1500): si no cuadra (monto ±$1, fecha ±2 días) queda esperando la firma de los dos
+    if (r?.pendiente) toast(r.mensaje || 'Queda esperando la firma de los dos administradores');
+    else { FX.exito(); toast(`Depósito ligado a la venta de ${b.dataset.cli}`); }
     refrescar();
   })));
   const confirmarEfectivo = (btn, dep, persona, nom) => run(btn, async () => {
@@ -171,12 +173,12 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   $$('[data-ingreso]', box).forEach((b) => b.addEventListener('click', async () => {
     const motivo = await pedirTexto('💼 Dinero del negocio', 'Entra al banco con la hora del depósito, sin venta. Úsalo solo si de verdad nadie tiene la venta.', '¿Por qué? (ej. nadie tiene la venta, cashback, rendimientos)');
     if (!motivo) return;
-    await run(null, async () => { await API.rpc('deposito_ingreso', { p_deposito: +b.dataset.ingreso, p_concepto: motivo }); toast('Anotado como dinero del negocio'); refrescar(); });
+    await run(null, async () => { const r = await API.rpc('deposito_ingreso', { p_deposito: +b.dataset.ingreso, p_concepto: motivo }); toast(r?.pendiente ? (r.mensaje || 'Espera la firma de los dos administradores') : 'Anotado como dinero del negocio'); refrescar(); });
   }));
   $$('[data-descartar]', box).forEach((b) => b.addEventListener('click', async () => {
     const motivo = await pedirTexto('Descartar depósito', 'No mueve dinero. Úsalo si se anotó por error o dos veces.', 'Motivo', 'Descartar');
     if (!motivo) return;
-    await run(null, async () => { await API.rpc('descartar_deposito', { p_deposito: +b.dataset.descartar, p_motivo: motivo }); toast('Depósito descartado'); refrescar(); });
+    await run(null, async () => { const r = await API.rpc('descartar_deposito', { p_deposito: +b.dataset.descartar, p_motivo: motivo }); toast(r?.pendiente ? (r.mensaje || 'Espera la firma de los dos administradores') : 'Depósito descartado'); refrescar(); });
   }));
 }
 

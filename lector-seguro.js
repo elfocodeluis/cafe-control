@@ -55,8 +55,8 @@ window.LectorSeguro = (() => {
     })));
     $$('[data-falso]', box).forEach((b) => b.addEventListener('click', () => run(b, async () => {
       if (!(await confirmar('✕ Depósito que no está en Mercado Pago', `Se descarta el depósito de ${money(+b.dataset.monto)} (no mueve dinero).\nSi no lo ves en Mercado Pago, alguien pudo usar la llave del lector: saca una llave nueva.`, 'Descartar', true))) return;
-      await API.rpc('descartar_deposito', { p_deposito: +b.dataset.falso, p_motivo: 'Retenido: no aparece en Mercado Pago' });
-      toast('Descartado. Considera sacar una llave nueva del lector.', true); refrescar();
+      const r = await API.rpc('descartar_deposito', { p_deposito: +b.dataset.falso, p_motivo: 'Retenido: no aparece en Mercado Pago' });
+      toast(r?.pendiente ? 'El descarte espera la otra firma. Considera sacar una llave nueva del lector.' : 'Descartado. Considera sacar una llave nueva del lector.', true); refrescar();
     })));
     $('#ls-recon', box).onclick = (e) => run(e.currentTarget, async () => {
       if (!(await confirmar('🔌 Reconectar Mercado Pago', 'La extensión del Chrome de la Mac va a apretar «Entrar con WhatsApp» en Mercado Pago.\nTe llegará un código por WhatsApp: lo escribes aquí, no en ningún otro lado.\n(Si la extensión está en modo ensayo, solo dirá qué apretaría.)', 'Reconectar'))) return;

@@ -2,6 +2,9 @@
 // Precio de revendedor FIJO (Luis, 17 dic 2026): mín(público, máx(75 % del público, costo × 1.35)) en decenas. A mano se puede
 // cobrar más, nunca menos; ya no hay descuento extra en %. Con menos de 5 kg de un café (15 piezas en accesorios) no se le vende
 // a revendedores: se guarda para menudeo. Todo eso lo revisa la base (20261217_1100_revendedor_precio_fijo); aquí solo se explica.
+// Mayoreo de verdad (Luis, 17 dic 2026, 20261217_1600): mínimo 125 g de café sin piezas de menos de 125 g, o 5 accesorios;
+// el revendedor lleva teléfono (10 dígitos, uno por revendedor) y, si ese teléfono ya compró como cliente normal, darlo de
+// alta lo firman los dos administradores (la venta no se registra hasta entonces). La base lo revisa; aquí se avisa antes.
 // La venta la hace un administrador con su inventario; lo que le falte sale del almacén. El "cliente" es el revendedor.
 // Rediseño (Luis, 17 dic 2026): identidad de Home/Bóveda/Ventas, tablero arriba, productos por categoría → producto → cantidad
 // (como en Ventas) en vez de la lista larga, y un botón flotante con el historial de entregas y sus precios.
@@ -51,9 +54,24 @@ VIEWS['revendedores'] = async (v) => {
   const quedan = (pid) => disp(pid) - usadas(pid);
   const nomOp = (o) => (o.presentacion === 'Pieza' ? (o.piezas > 1 ? o.opcion : '1 pieza') : o.piezas > 1 ? o.opcion : o.presentacion);
   const pctOff = (pub, x) => (pub > 0 ? Math.round((1 - x / pub) * 100) : 0);
+  // mayoreo mínimo (igual que _mayoreo_ok en la base): '' si sí es mayoreo; si no, qué le falta
+  const MAY_G = 125, MAY_PZ = 125, MAY_ACC = 5;
+  const mayoreoFalta = () => {
+    let cafe = 0, minPz = Infinity, acc = 0, hayCafe = false;
+    for (const [id, c] of Object.entries(cart)) {
+      const o = opDe(id), g = +o.gramos || 0;
+      if (g > 0) { hayCafe = true; cafe += g * o.piezas * c; minPz = Math.min(minPz, g); } else acc += o.piezas * c;
+    }
+    if (hayCafe && minPz < MAY_PZ - 0.0005) return `lleva piezas de ${minPz >= 10 ? Math.round(minPz) : Math.round(minPz * 10) / 10} g`;
+    if (hayCafe && cafe < MAY_G - 0.0005) return `lleva ${Math.round(cafe)} g de café`;
+    if (acc > 0 && acc < MAY_ACC) return `lleva ${acc} ${acc === 1 ? 'accesorio' : 'accesorios'}`;
+    return '';
+  };
+  const telOk = () => $('#rtel', v).value.replace(/\D/g, '').length >= 10;
 
   v.innerHTML = `<div class="page-head rvx-head"><div><span class="eyebrow">Solo administradores · mayoreo</span><h1>Revendedores</h1>
-      <div class="muted small">🔒 Precio de revendedor fijo · puedes cobrar más, nunca menos · sin descuento extra · sin comisión</div></div></div>
+      <div class="muted small">🔒 Precio de revendedor fijo · puedes cobrar más, nunca menos · sin descuento extra · sin comisión</div>
+      <div class="muted small">🧺 Mayoreo: desde 125 g de café (bolsas de 125 g o más) o 5 accesorios · el revendedor lleva teléfono</div></div></div>
     <div id="rev-rec"></div>
     <section class="rvx-hero" id="rvx-hero" aria-label="Resumen del mes"><div class="rvx-kpis"><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div><div class="rvx-k sk"></div></div></section>
     <section class="card rvx-cred" id="rev-cred" hidden></section>
@@ -68,7 +86,7 @@ VIEWS['revendedores'] = async (v) => {
           <div class="rev-2col">
             <label class="field"><span>Nombre del revendedor</span><input id="rnom" list="rlist" autocomplete="off" maxlength="80" placeholder="Ej. Juan Pérez">
               <datalist id="rlist"></datalist></label>
-            <label class="field"><span>Teléfono <i class="muted">(opcional)</i></span><input id="rtel" inputmode="tel" maxlength="20"></label>
+            <label class="field"><span>Teléfono <i class="muted">(obligatorio · 10 dígitos)</i></span><input id="rtel" type="tel" inputmode="tel" maxlength="20" placeholder="10 dígitos" autocomplete="off"></label>
           </div></div>
         <div class="card rvx-paso"><div class="rev-paso"><b>3</b> ¿Qué se lleva? <span class="muted small">· elige una categoría</span></div>
           <div class="rvx-dock cat-dock" id="catdock" role="group" aria-label="Categorías"></div>
@@ -188,7 +206,8 @@ VIEWS['revendedores'] = async (v) => {
               ${+o.precio > minDe(o.opcion_id) ? `<s>${money0(o.precio)}</s>` : ''}
               <small>${max < 1 ? (n ? 'ya no queda más' : 'agotado') : o.piezas > 1 ? `${o.piezas} pz · alcanza ${max}` : `${max} ${max === 1 ? 'queda' : 'quedan'}`}</small></button>`; }).join('')}</div></div>`; }).join('') || '<div class="empty">No hay productos en esta categoría</div>'}
         <div class="small muted rvx-leyenda">Precio grande = precio fijo de revendedor (se puede subir, nunca bajar) · tachado = precio al público<br>
-          Con menos de 5 kg de un café (15 piezas en accesorios) no se le vende a revendedores: se guarda para menudeo</div>
+          Con menos de 5 kg de un café (15 piezas en accesorios) no se le vende a revendedores: se guarda para menudeo<br>
+          Mayoreo: desde 125 g de café sin bolsas de 14 g, o 5 accesorios; menos que eso va como venta normal</div>
         </div>`;
       cerrarBtns();
       $$('.rvx-op', c).forEach((b) => b.addEventListener('click', () => { FX.tap(); cantidad(opDe(b.dataset.op)); }));
@@ -268,8 +287,10 @@ VIEWS['revendedores'] = async (v) => {
     $('#rnotas', v).textContent = `Sin comisión · sale del inventario de ${adm()?.nombre || '—'} (lo que falte, del almacén)${metodo === 'credito' && total() ? ` · 🤝 a crédito: paga ${money0(total())} en ${plazo} días (vence ${vence}); te lo recuerdo a ti` : metodo !== 'efectivo' && total() ? ` · ${money0(total() - ef)} por transferencia, queda por verificar` : ''}`;
     const nom = $('#rnom', v).value.trim();
     const b = $('#rcobrar', v);
-    b.disabled = !Object.keys(cart).length;
-    b.textContent = !Object.keys(cart).length ? 'Agrega productos' : !nom ? `Registrar · ${money0(total())} · falta el revendedor` : `Registrar venta a ${nom} · ${money0(total())}`;
+    const menudeo = Object.keys(cart).length ? mayoreoFalta() : '';
+    if (menudeo) $('#rnotas', v).textContent = `🧺 Eso es menudeo (${menudeo}): para precio de revendedor, mínimo 125 g de café (sin bolsas de 14 g) o 5 accesorios. Regístralo como venta normal en Ventas.`;
+    b.disabled = !Object.keys(cart).length || !!menudeo;
+    b.textContent = !Object.keys(cart).length ? 'Agrega productos' : menudeo ? 'Es menudeo: va como venta normal' : !nom ? `Registrar · ${money0(total())} · falta el revendedor` : `Registrar venta a ${nom} · ${money0(total())}`;
     $('#rpz', v).textContent = piezasCart() ? `${piezasCart()} ${piezasCart() === 1 ? 'pieza' : 'piezas'}` : '';
   };
   const pintarResumen = () => {
@@ -292,6 +313,10 @@ VIEWS['revendedores'] = async (v) => {
   async function cobrar(btn) {
     const nombre = $('#rnom', v).value.trim();
     if (!nombre) { toast('Escribe el nombre del revendedor', true); $('#rnom', v).focus(); return; }
+    llenarTel(false);
+    if (!telOk()) { toast('Escribe el teléfono del revendedor (10 dígitos)', true); $('#rtel', v).focus(); return; }
+    const menudeo = mayoreoFalta();
+    if (menudeo) { toast(`Eso es menudeo (${menudeo}): para precio de revendedor, mínimo 125 g de café (sin bolsas de 14 g) o 5 accesorios. Regístralo como venta normal.`, true); return; }
     if (tipo === 'paqueteria' && !munId) { toast('Elige el municipio de destino', true); return; }
     if (metodo === 'mixto' && !(+efMix > 0 && +efMix < total())) { toast(`Escribe cuánto paga en efectivo (menos de ${money0(total())})`, true); $('#ref', v).focus(); return; }
     if (metodo === 'credito' && !(plazo >= 1 && plazo <= 365)) { toast('Elige en cuántos días paga (1 a 365)', true); return; }
@@ -306,6 +331,8 @@ VIEWS['revendedores'] = async (v) => {
         p_tipo: tipo, p_municipio: tipo === 'paqueteria' ? munId : null, p_telefono: $('#rtel', v).value.trim() || null,
         p_efectivo: metodo === 'mixto' ? +efMix || 0 : null, p_nota: $('#rnota', v).value.trim() || null, p_descuento: 0,
       });
+      // teléfono que ya compró como cliente normal: no hay venta; el alta espera la firma de los dos (el carrito se queda)
+      if (!r.venta_id) { toast(r.mensaje || 'La venta no se registró', true); return; }
       FX.caja(); FX.frase();
       toast(r.credito ? `Venta ${folio(r.venta_id)} a ${r.revendedor} a crédito · ${money0(r.total)} · paga en ${r.dias} días` : `Venta ${folio(r.venta_id)} a ${r.revendedor} · ${money0(r.total)}${+r.por_verificar ? ` · ${money0(r.por_verificar)} por verificar en Ventas` : ''}`);
       Deudores.recordatorio($('#rev-rec', v));

@@ -336,7 +336,8 @@ VIEWS['ventas'] = async (v, q) => {
     if (el && h && !h.contains(el) && Hoja.abierta(h)) Hoja.cerrar(h);
     setTimeout(() => { el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }, 300);
   }
-  const necesitaTel = () => metodo === 'credito' || hayTr() || cart.some((l) => opDe(l.opcion_id)?.paquete);
+  // con descuento también (20261217_1600): así cada descuento queda a nombre de un cliente
+  const necesitaTel = () => metodo === 'credito' || hayTr() || cart.some((l) => opDe(l.opcion_id)?.paquete) || descuento() > 0;
   function pedirTel() {
     $('#hp-telbox', v)?.classList.remove('hidden');
     const t = $('#tel2', v); t.value = $('#telefono', v).value; t.focus();
@@ -979,7 +980,7 @@ VIEWS['ventas'] = async (v, q) => {
   function pintarCarrito() {
     const box = $('#carrito', v);
     const tn = $('#tel-nota', v);
-    if (tn) { const req = cart.some((l) => opDe(l.opcion_id)?.paquete), cred = metodo === 'credito'; tn.textContent = cred ? '(obligatorio para crédito)' : req ? '(obligatorio: lleva Pack o 3×2)' : '(opcional)'; tn.classList.toggle('tel-req', req || cred); }
+    if (tn) { const req = cart.some((l) => opDe(l.opcion_id)?.paquete), cred = metodo === 'credito', dsc = descuento() > 0; tn.textContent = cred ? '(obligatorio para crédito)' : req ? '(obligatorio: lleva Pack o 3×2)' : dsc ? '(obligatorio: lleva descuento)' : '(opcional)'; tn.classList.toggle('tel-req', req || cred || dsc); }
     const pz = cart.reduce((s, l) => s + piezasLinea(l), 0);
     box.classList.toggle('llena', !!cart.length);
     box.innerHTML = `<div class="cesta-h"><span class="cesta-ico" id="cesta-ico">🛒${pz ? `<i>${pz}</i>` : ''}</span>
@@ -1046,7 +1047,7 @@ VIEWS['ventas'] = async (v, q) => {
       const nt = necesitaTel(), tel = $('#telefono', v).value.replace(/\D/g, '').length >= 10;
       const tb = $('#hp-telbox', v);   // se pide solo si hace falta y no lo escribió arriba; una vez visible, se queda
       tb.classList.toggle('hidden', !nt || (tel && tb.classList.contains('hidden')));
-      $('#hp-telnota', v).textContent = metodo === 'credito' ? '(obligatorio para crédito)' : hayTr() ? '(obligatorio por transferencia)' : '(obligatorio: lleva Pack o 3×2)';
+      $('#hp-telnota', v).textContent = metodo === 'credito' ? '(obligatorio para crédito)' : hayTr() ? '(obligatorio por transferencia)' : cart.some((l) => opDe(l.opcion_id)?.paquete) ? '(obligatorio: lleva Pack o 3×2)' : '(obligatorio: lleva descuento)';
     }
     // con descuento la nota se abre sola: «¿por qué?», la leen Luis y Vicente al firmar
     const nb = $('#notabox', v);
@@ -1083,6 +1084,11 @@ VIEWS['ventas'] = async (v, q) => {
     if (cart.some((l) => opDe(l.opcion_id)?.paquete) && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
       pedirTel();
       return toast('Para vender Pack 28 g o 3×2 escribe el teléfono del cliente (10 dígitos)', true);
+    }
+    // con descuento la base pide el teléfono (20261217_1600)
+    if (descuento() > 0 && $('#telefono', v).value.replace(/\D/g, '').length < 10) {
+      pedirTel();
+      return toast('Con descuento, escribe el teléfono del cliente (10 dígitos): así el descuento queda a nombre de alguien', true);
     }
     // en este navegador se entró con otra cuenta en otra pestaña: no registrar a nombre equivocado
     if (await API.usuarioId().catch(() => ME.id) !== ME.id) {
