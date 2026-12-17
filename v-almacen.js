@@ -35,47 +35,132 @@ VIEWS['almacen'] = async (v) => {
   prods.forEach((p) => { const k = p.categoria || 'otro'; let c = cats.find((x) => x.k === k); if (!c) cats.push(c = { k, items: [], costo: 0, pub: 0 }); c.items.push(p); c.costo += p.costo; c.pub += p.pub.min; });
   const maxCat = Math.max(1, ...cats.map((c) => c.pub || c.costo));
   const pctM = (c, pu) => pu > 0 ? Math.round(((pu - c) / pu) * 100) : 0;
+  // Rediseño (Luis, 17 dic 2026): identidad de Home/Bóveda, silos con el nivel real, cifras que abren su desglose,
+  // estantería por categoría, lo que traen los vendedores en tarjetas y los movimientos como línea de tiempo.
+  v.classList.add('bvx', 'vx', 'pvx', 'alx');
+  if (!document.querySelector('link[data-letras-home]')) {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.letrasHome = '1';
+    l.href = 'https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;500;600&family=Inter+Tight:wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+  }
+  if (!v.dataset.onda) {
+    v.dataset.onda = '1';
+    v.addEventListener('pointerdown', (e) => {
+      const b = e.target.closest('button, .chip, a.btn, .al-acc');
+      if (!b || b.disabled) return;
+      const o = document.createElement('span'); o.className = 'vx-onda';
+      o.style.left = `${e.clientX}px`; o.style.top = `${e.clientY}px`;
+      document.body.appendChild(o); setTimeout(() => o.remove(), 520);
+      FX.tap();
+    });
+  }
+  const kgTxt = (g) => (Math.abs(g) >= 1000 ? `${fnum(g / 1000, 2)} kg` : `${fnum(g, 0)} g`);
+  const cafeG = prods.filter((p) => p.modo !== 'piezas').reduce((t, p) => t + Math.max(0, +p.stock), 0);
+  const accPz = prods.filter((p) => p.modo === 'piezas').reduce((t, p) => t + Math.max(0, +p.stock), 0);
+  const sanos = prods.filter((p) => +p.stock > 0 && !p.n.bajo).length;
+  const salud = prods.length ? Math.round((sanos / prods.length) * 100) : 100;
+  const [sem, resto = ''] = hoyTxt().split(', ');
+  const C = 2 * Math.PI * 52;
+  const kp = (id, c, t, val, sub, ver, cls = '') => `<button type="button" class="px-k ${cls}" data-des="${id}" style="--c:${c}"><span>${t}</span><b>${val}</b><small>${sub}</small><i>${ver} ›</i></button>`;
+  const silo = (p, i) => { const h = Math.max(0, Math.min(100, p.n.pct));
+    return `<div class="px-silo ${+p.stock <= 0 ? 'vacio' : p.n.bajo ? 'bajo' : ''}" style="--h:${h}%;--i:${i}" title="${esc(p.sku)}: ${cant(p.stock, p.modo)}">
+      <div class="px-silo-v ${p.modo === 'piezas' ? 'pz' : ''}"><i class="px-liq"><s></s></i></div><b>${esc(p.sku)}</b><small>${+p.stock > 0 ? cant(p.stock, p.modo) : 'vacío'}</small></div>`; };
   v.innerHTML = `
-    <div class="page-head"><div><h1>Almacén</h1><div class="muted small">${prods.length} productos${bajos.length ? ` · <span style="color:var(--warn)">${bajos.length} con poco stock</span>` : ''}${agotados.length ? ` · <span style="color:var(--err)">${agotados.length} sin stock</span>` : ''}</div></div>
-      <div class="tools">${adm ? '<button class="btn" data-ctl="regalo">🎁 Regalo</button><button class="btn" data-ctl="cambio">🔄 Cambio por defecto</button><button class="btn" data-ctl="conteo">📋 Conteo</button>' : ''}<a class="btn btn-primary" href="#/entregar">☕ Producir y entregar</a></div></div>
+    <section class="px-hero al-hero">
+      <div class="px-hero-t"><span class="px-eyebrow">Almacén · ${esc(sem)} ${esc(resto)}</span>
+        <h1>Almacén</h1><p>Todo lo que hay en la bodega, cuánto vale y quién trae qué. Toca cualquier cifra para ver de dónde sale.</p></div>
+      <div class="al-salud ${salud < 60 ? 'mal' : salud < 85 ? 'medio' : ''}" role="img" aria-label="${salud}% de los productos con buen stock">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="al-s-f" cx="60" cy="60" r="52"/><circle class="al-s-v" cx="60" cy="60" r="52" style="--d:${(C * salud) / 100} ${C}"/></svg>
+        <div><b>${salud}%</b><small>bien surtido</small></div></div>
+      <div class="al-accs">
+        ${adm ? `<button type="button" class="al-acc" data-ctl="regalo" style="--c:#ff3fd8"><span>🎁</span><b>Regalo</b><small>muestra o cortesía</small></button>
+        <button type="button" class="al-acc" data-ctl="cambio" style="--c:#3fe4ff"><span>🔄</span><b>Cambio por defecto</b><small>salió malo, se repone</small></button>
+        <button type="button" class="al-acc" data-ctl="conteo" style="--c:#45ffb0"><span>📋</span><b>Conteo</b><small>contar lo que hay de verdad</small></button>` : ''}
+        <a class="al-acc al-acc-main" href="#/entregar" style="--c:#ffb547"><span>☕</span><b>Producir y entregar</b><small>surtir a un vendedor</small></a>
+      </div>
+      <div class="px-kpis">
+        ${adm ? `${kp('costo', '#8f6bff', 'Valor a costo', money0(total), 'lo que pagaste por lo que hay', 'por producto')}
+        ${kp('pub', '#3fe4ff', 'Valor al público', money0(pubMin), pubMax > pubMin + 1 ? `hasta ${money0(pubMax)} en piezas chicas` : 'a precio de venta', 'cuánto vale cada uno')}
+        ${kp('gan', gan >= 0 ? '#45ffb0' : '#ff4f73', 'Ganancia esperada', money0(gan), `${pctM(total, pubMin)}% de margen`, 'dónde se gana más')}`
+        : `${kp('cafe', '#ffb547', 'Café en almacén', kgTxt(cafeG), `${prods.filter((p) => p.modo !== 'piezas' && +p.stock > 0).length} cafés con existencia`, 'cuál hay')}
+        ${kp('acc', '#3fe4ff', 'Accesorios', `${fnum(accPz)} pz`, `${prods.filter((p) => p.modo === 'piezas').length} productos`, 'cuáles')}
+        ${kp('emp', '#8f6bff', 'Ya empacado', `${fnum(alm.empacado.reduce((t, e) => t + +e.piezas, 0))} pz`, 'piezas que regresaron', 'qué hay')}`}
+        ${kp('alertas', '#ffb547', 'Alertas', `${agotados.length + bajos.length}`, `${agotados.length} sin stock · ${bajos.length} con poco`, 'qué falta', agotados.length + bajos.length ? 'alerta' : '')}
+      </div>
+    </section>
     ${adm ? '<div id="ctl-aviso"></div><div id="alm-firmas"></div><div id="ctl-malas"></div>' : ''}
-    <details class="card fold"><summary><h2 style="display:inline">Movimientos del almacén</h2> <span class="muted small">entradas, producción, merma, devoluciones</span></summary>
-      <div style="margin-top:12px">${rangoHTML('hoy')}</div><div id="movs"></div></details>
-    ${adm ? `<div class="kpis kpis-g4 alm-kpis">
-      ${kpi('Valor a costo', money0(total), 'lo que pagaste por lo que hay')}
-      ${kpi('Valor al público', money0(pubMin), pubMax > pubMin + 1 ? `hasta <b>${money0(pubMax)}</b> si se vende en piezas o paquetes chicos` : 'precio de venta', { cls: 'hl' })}
-      ${kpi('Ganancia esperada', money0(gan), `${pctM(total, pubMin)}% de margen${pubMax > pubMin + 1 ? ` · hasta ${money0(pubMax - total)}` : ''}`, { cls: gan >= 0 ? 'ok' : 'bad' })}
-      ${kpi('Alertas', `${agotados.length + bajos.length}`, `${agotados.length} sin stock · ${bajos.length} poco stock`, { cls: agotados.length + bajos.length ? 'warn' : '' })}
-    </div>
-    <div class="card alm-cats"><div class="card-head"><h2>Valor por categoría</h2><span class="small muted"><i class="lg lg-c"></i> costo <i class="lg lg-p"></i> público</span></div>
-      ${cats.map((c) => `<div class="ac-row stk-${c.k}"><span class="ac-n">${EMO_CAT[c.k] || '📦'} ${esc(CAT[c.k] || c.k)}</span>
-        <span class="ac-bars"><i class="ac-p" style="width:${(c.pub / maxCat) * 100}%"></i><i class="ac-c" style="width:${(c.costo / maxCat) * 100}%"></i></span>
-        <span class="ac-v"><b>${money0(c.pub)}</b><small>costo ${money0(c.costo)}</small></span></div>`).join('')}
-    </div>` : ''}
-    <div id="invv"></div>
-    ${cats.map((c) => `<section class="alm-sec">
-      <div class="alm-sec-h"><h2>${EMO_CAT[c.k] || '📦'} ${esc(CAT[c.k] || c.k)}</h2>${adm ? `<span class="small muted">costo <b>${money0(c.costo)}</b> · público <b>${money0(c.pub)}</b></span>` : ''}</div>
-      <div class="prod-grid">${c.items.map((p) => {
-      const n = p.n;
+    ${cats.map((c, ci) => `<section class="al-sec" style="--i:${ci}">
+      <div class="al-sec-h"><h2><span>${EMO_CAT[c.k] || '📦'}</span>${esc(CAT[c.k] || c.k)}</h2>${adm ? `<span class="al-sec-v">costo <b>${money0(c.costo)}</b> · público <b>${money0(c.pub)}</b></span>` : ''}
+        ${adm ? `<span class="al-sec-bar" title="costo contra público"><i style="width:${(c.pub / maxCat) * 100}%"></i><i class="c" style="width:${(c.costo / maxCat) * 100}%"></i></span>` : ''}</div>
+      <div class="al-grid">${c.items.map((p, i) => {
       const pz14 = p.modo === 'gramos' && p.presentaciones.some((pr) => es14(pr.gramos)) ? Math.floor(p.stock / GRAMOS_14) : 0;
       const sin = +p.stock <= 0;
-      return `<div class="pcard stk-${c.k} ${sin ? 'agotado' : n.bajo ? 'bajo' : ''}">
-        <div class="pcard-h"><span class="pcard-e">${EMO_CAT[p.categoria] || '📦'}</span><div><b>${esc(p.sku)}</b>${p.nombre !== p.sku ? `<div class="small muted">${esc(p.nombre)}</div>` : ''}</div>
-          ${sin ? '<span class="badge b-err">Sin stock</span>' : n.bajo ? '<span class="badge b-warn">Poco</span>' : ''}</div>
-        <div class="pcard-n">${cant(p.stock, p.modo)}</div>
-        <div class="bar"><i style="width:${n.pct}%"></i></div>
-        <div class="small muted pcard-s">${p.modo === 'gramos' && p.gramos_por_unidad != 1000 ? `${fnum(p.stock / p.gramos_por_unidad, 2)} bolsas · ` : ''}${pz14 ? `alcanza para ~${fnum(pz14)} piezas de 14 g` : p.modo === 'piezas' ? 'piezas sueltas' : ''}</div>
-        ${adm && !sin ? `<div class="pcard-m">
-          <div><small>Costo</small><b>${money0(p.costo)}</b></div>
-          <div><small>Público</small><b>${money0(p.pub.min)}</b></div>${p.pub.max > p.pub.min + 1 ? `<div class="pm-max"><small>${p.modo === 'piezas' ? 'En paquetes chicos' : 'En piezas chicas'}</small><b>hasta ${money0(p.pub.max)}</b></div>` : ''}
-          <div><small>Ganancia</small><b class="${p.pub.min - p.costo >= 0 ? 'pos' : 'neg'}">${money0(p.pub.min - p.costo)}</b><em>${pctM(p.costo, p.pub.min)}%</em></div>
-        </div>` : ''}
-        <div class="pcard-a"><button class="btn btn-sm btn-primary" data-ent="${p.id}">+ Entrada</button><button class="btn btn-sm" data-det="${p.id}">Detalles</button></div>
-      </div>`;
+      return `<article class="al-p ${sin ? 'agotado' : p.n.bajo ? 'bajo' : ''}" style="--i:${i}">
+        ${silo(p, i)}
+        <div class="al-p-i">
+          <div class="al-p-h"><b>${esc(p.sku)}</b>${sin ? '<span class="al-tag mal">Sin stock</span>' : p.n.bajo ? '<span class="al-tag poco">Poco</span>' : ''}</div>
+          ${p.nombre !== p.sku ? `<small class="al-p-n">${esc(p.nombre)}</small>` : ''}
+          <div class="al-p-q">${cant(p.stock, p.modo)}</div>
+          <small class="al-p-s">${[p.modo === 'gramos' && p.gramos_por_unidad != 1000 && `${fnum(p.stock / p.gramos_por_unidad, 2)} bolsas`, pz14 ? `alcanza para ~${fnum(pz14)} piezas de 14 g` : p.modo === 'piezas' && 'piezas sueltas'].filter(Boolean).join(' · ')}</small>
+          ${adm && !sin ? `<div class="al-p-m"><span><small>Costo</small><b>${money0(p.costo)}</b></span><span><small>Público</small><b>${money0(p.pub.min)}</b></span>
+            <span><small>Ganancia</small><b class="${p.pub.min - p.costo >= 0 ? 'pos' : 'neg'}">${money0(p.pub.min - p.costo)}</b><em>${pctM(p.costo, p.pub.min)}%</em></span></div>
+            ${p.pub.max > p.pub.min + 1 ? `<small class="al-p-max">${p.modo === 'piezas' ? 'en paquetes chicos' : 'en piezas chicas'} hasta <b>${money0(p.pub.max)}</b></small>` : ''}` : ''}
+          <div class="al-p-a"><button class="btn btn-sm btn-primary" data-ent="${p.id}">＋ Entrada</button><button class="btn btn-sm" data-det="${p.id}">Detalles</button></div>
+        </div></article>`;
     }).join('')}</div></section>`).join('')}
-    ${alm.empacado.length ? `<div class="card"><div class="card-head"><h2>📦 Piezas empacadas que regresaron</h2><a class="btn btn-sm" href="#/entregar?o=empacado">Entregar a vendedor</a></div>
-      <div class="chips">${alm.empacado.map((e) => `<span class="chip chip-static"><b>${e.piezas}</b> × ${esc(e.descripcion)}</span>`).join('')}</div></div>` : ''}
+    ${alm.empacado.length ? `<section class="card al-emp"><div class="card-head"><h2>📦 Piezas empacadas que regresaron</h2><a class="btn btn-sm" href="#/entregar?o=empacado">Entregar a vendedor</a></div>
+      <div class="al-emp-l">${alm.empacado.map((e) => `<span><b>${fnum(e.piezas)}</b>${esc(e.descripcion)}</span>`).join('')}</div></section>` : ''}
+    <div id="invv"></div>
+    <section class="card al-movs"><div class="card-head"><h2>🕒 Movimientos del almacén</h2><span class="muted small">entradas, producción, merma, devoluciones</span></div>
+      <div style="margin-top:4px">${rangoHTML('hoy')}</div><div id="movs"></div></section>
+    <div class="hoja" id="hoja-al" hidden role="dialog" aria-modal="true" aria-label="Desglose"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hal"></div></div></div>
 `;
+  // desglose de cada cifra del encabezado
+  const barraD = (x, mx, col) => `<span class="px-db"><i style="width:${mx ? Math.max(3, (x / mx) * 100) : 0}%;--c:${col}"></i></span>`;
+  const filaD = (p, sub, der, extra = '', acc = '') => `<div class="px-dl"><span class="px-dl-e">${EMO_CAT[p.categoria] || '📦'}</span><span class="px-dl-i"><b>${esc(p.sku)}</b><small>${sub}</small>${extra}</span><b class="px-dl-m">${der}</b>${acc ? `<span class="px-dl-acc">${acc}</span>` : ''}</div>`;
+  function abrirDesglose(k) {
+    const h = $('#hoja-al', v), c = $('#hal', v);
+    let t, ico, cuerpo;
+    const conStock = prods.filter((p) => +p.stock > 0);
+    if (k === 'costo') {
+      t = 'Valor a costo'; ico = '🧾';
+      const L = conStock.slice().sort((a, b) => b.costo - a.costo), mx = Math.max(1, ...L.map((p) => p.costo));
+      cuerpo = `<div class="px-dk"><b>${money0(total)}</b><span>lo que se pagó por lo que hay hoy en la bodega</span></div>
+        ${cats.map((ct) => `<div class="hc-guia" style="margin-top:8px"><b>›</b> ${EMO_CAT[ct.k] || '📦'} ${esc(CAT[ct.k] || ct.k)} · ${money0(ct.costo)}</div>
+          ${L.filter((p) => (p.categoria || 'otro') === ct.k).map((p) => filaD(p, `${cant(p.stock, p.modo)} · ${costoTxt(p)}`, money0(p.costo), barraD(p.costo, mx, '#8f6bff'))).join('')}`).join('')}`;
+    } else if (k === 'pub') {
+      t = 'Valor al público'; ico = '🏷️';
+      const L = conStock.slice().sort((a, b) => b.pub.min - a.pub.min), mx = Math.max(1, ...L.map((p) => p.pub.max));
+      cuerpo = `<div class="px-dk"><b>${money0(pubMin)}</b><span>si todo se vende al precio más bajo${pubMax > pubMin + 1 ? `; vendido en piezas chicas llega hasta ${money0(pubMax)}` : ''}</span></div>
+        ${L.map((p) => filaD(p, `${cant(p.stock, p.modo)}${p.pub.max > p.pub.min + 1 ? ` · hasta ${money0(p.pub.max)}` : ''}`, money0(p.pub.min), barraD(p.pub.min, mx, '#3fe4ff'))).join('')}`;
+    } else if (k === 'gan') {
+      t = 'Ganancia esperada'; ico = '📈';
+      const L = conStock.map((p) => ({ p, g: p.pub.min - p.costo, m: pctM(p.costo, p.pub.min) })).sort((a, b) => b.g - a.g), mx = Math.max(1, ...L.map((x) => Math.abs(x.g)));
+      cuerpo = `<div class="px-dk"><b>${money0(gan)}</b><span>${pctM(total, pubMin)}% de margen: lo que queda después de pagar el producto, si se vende todo</span></div>
+        ${L.map(({ p, g, m }) => filaD(p, `costo ${money0(p.costo)} → público ${money0(p.pub.min)} · margen ${m}%`, money0(g), barraD(Math.abs(g), mx, g >= 0 ? '#45ffb0' : '#ff4f73'))).join('')}`;
+    } else if (k === 'alertas') {
+      t = 'Lo que falta'; ico = '⚠️';
+      cuerpo = `<div class="px-dk"><b>${agotados.length + bajos.length}</b><span>${agotados.length + bajos.length ? 'productos que se acabaron o están por acabarse' : 'todo tiene buen stock 🎉'}</span></div>
+        ${agotados.length ? `<div class="hc-guia" style="margin-top:8px"><b>›</b> Se acabaron</div>${agotados.map((p) => filaD(p, 'hay que comprar', '0', '', adm ? `<button type="button" class="btn btn-sm btn-primary" data-ent-h="${p.id}">＋ Entrada</button>` : '')).join('')}` : ''}
+        ${bajos.length ? `<div class="hc-guia" style="margin-top:8px"><b>›</b> Quedan pocos</div>${bajos.map((p) => filaD(p, `queda el ${Math.round(p.n.pct)}% de lo normal`, cant(p.stock, p.modo), barraD(p.n.pct, 100, '#ffb547'), `<button type="button" class="btn btn-sm btn-primary" data-ent-h="${p.id}">＋ Entrada</button>`)).join('')}` : ''}`;
+    } else if (k === 'emp') {
+      t = 'Ya empacado'; ico = '📦';
+      cuerpo = `<div class="px-dk"><b>${fnum(alm.empacado.reduce((s, e) => s + +e.piezas, 0))} pz</b><span>piezas cerradas que regresaron; se entregan tal cual</span></div>
+        ${alm.empacado.map((e) => `<div class="px-dl"><span class="px-dl-e">📦</span><span class="px-dl-i"><b>${esc(e.descripcion)}</b></span><b class="px-dl-m">${fnum(e.piezas)} pz</b></div>`).join('') || '<div class="empty">No hay piezas empacadas</div>'}`;
+    } else {
+      const caf = k === 'cafe';
+      t = caf ? 'Café en almacén' : 'Accesorios'; ico = caf ? '☕' : '🧩';
+      const L = prods.filter((p) => (p.modo !== 'piezas') === caf).sort((a, b) => b.stock - a.stock), mx = Math.max(1, ...L.map((p) => +p.stock));
+      cuerpo = `<div class="px-dk"><b>${caf ? kgTxt(cafeG) : `${fnum(accPz)} pz`}</b><span>${caf ? 'café a granel, listo para empacar' : 'piezas sueltas en la bodega'}</span></div>
+        ${L.map((p) => filaD(p, +p.stock > 0 ? (p.n.bajo ? 'queda poco' : 'bien') : 'se acabó', cant(Math.max(0, p.stock), p.modo), barraD(Math.max(0, +p.stock), mx, caf ? '#ffb547' : '#3fe4ff'))).join('')}`;
+    }
+    c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">${ico}</span>${t}</div><button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+      <div class="hoja-cuerpo px-des">${cuerpo}</div>`;
+    $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+    $$('[data-ent-h]', c).forEach((b) => b.addEventListener('click', () => { Hoja.cerrar(h); setTimeout(() => $(`[data-ent="${b.dataset.entH}"]`, v)?.click(), 340); }));
+    Hoja.abrir(h);
+  }
+  $$('[data-des]', v).forEach((b) => b.addEventListener('click', () => abrirDesglose(b.dataset.des)));
   if (window.pintarListaAcuses) window.pintarListaAcuses(v);   // Café Seguro: entregas sin confirmar o que no coinciden
 
   // Lo que trae cada vendedor, sumado por producto: el peso total de todas sus presentaciones (o las piezas)
@@ -98,13 +183,20 @@ VIEWS['almacen'] = async (v) => {
       c.det.push(`${fnum(it.piezas)}×${esc(it.presentacion)}`);
     }));
     const lista = [...filas.values()].sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999) || a.sku.localeCompare(b.sku));
-    if (!lista.length) { box.innerHTML = '<div class="card"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2></div><div class="small muted">Ningún vendedor trae producto ahora.</div></div>'; return; }
-    box.innerHTML = `<div class="card"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2><a class="btn btn-sm" href="#/vendedores">Ver detalle</a></div>
-      <div class="small muted" style="margin-bottom:10px">Todas las presentaciones de cada producto, sumadas: el café en peso total y lo demás en piezas.</div>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Producto</th>${alm.vendedores.map((x) => `<th class="num">${esc(x.nombre)}</th>`).join('')}<th class="num">Total</th></tr></thead>
+    if (!lista.length) { box.innerHTML = '<section class="card al-trae"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2></div><div class="small muted">Ningún vendedor trae producto ahora.</div></section>'; return; }
+    const tot = (vid, modo) => lista.reduce((t, f) => t + (f.modo === modo && f.por[vid] ? f.por[vid].t : 0), 0);
+    const maxG = Math.max(1, ...alm.vendedores.map((x) => tot(x.id, 'gramos')));
+    box.innerHTML = `<section class="card al-trae"><div class="card-head"><h2>🧑‍🤝‍🧑 Lo que traen los vendedores</h2><a class="btn btn-sm" href="#/vendedores">Ver detalle</a></div>
+      <div class="small muted" style="margin-bottom:12px">Todas las presentaciones de cada producto, sumadas: el café en peso total y lo demás en piezas.</div>
+      <div class="al-vs">${alm.vendedores.map((x, i) => { const g = tot(x.id, 'gramos'), pz = tot(x.id, 'piezas'); const suyos = lista.filter((f) => f.por[x.id]);
+        return `<article class="al-v ${suyos.length ? '' : 'vacio'}" style="--i:${i}"><div class="al-v-h"><span class="al-v-a">${avatar(x)}</span><div><b>${esc(String(x.nombre).split(' (')[0])}</b>
+          <small>${suyos.length ? `${g ? `${cant(g, 'gramos')} de café` : ''}${g && pz ? ' · ' : ''}${pz ? `${fnum(pz)} pz` : ''}` : 'no trae producto'}</small></div></div>
+          ${g ? `<span class="px-db"><i style="width:${(g / maxG) * 100}%;--c:#ffb547"></i></span>` : ''}
+          <div class="al-v-l">${suyos.map((f) => `<span title="${f.por[x.id].det.join(' · ')}">${CAT_ICO[f.cat] || '📦'} <b>${esc(f.sku)}</b> ${cant(f.por[x.id].t, f.modo)}</span>`).join('')}</div></article>`; }).join('')}</div>
+      <details class="al-tabla"><summary>Ver como tabla</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Producto</th>${alm.vendedores.map((x) => `<th class="num">${esc(x.nombre)}</th>`).join('')}<th class="num">Total</th></tr></thead>
       <tbody>${lista.map((f) => `<tr><td>${CAT_ICO[f.cat] || '📦'} <b>${esc(f.sku)}</b></td>
         ${alm.vendedores.map((x) => { const c = f.por[x.id]; return `<td class="num">${c ? `<b>${cant(c.t, f.modo)}</b><div class="small muted">${c.det.join(' · ')}</div>` : '<span class="muted">—</span>'}</td>`; }).join('')}
-        <td class="num"><b>${cant(f.total, f.modo)}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+        <td class="num"><b>${cant(f.total, f.modo)}</b></td></tr>`).join('')}</tbody></table></div></details></section>`;
   })();
   const TIPOS = { entrada: ['Entrada', 'b-ok'], ajuste: ['Ajuste', 'b-warn'], retiro: ['A producción', 'b-info'], merma: ['Merma', 'b-err'], devolucion: ['Devolución', 'b-brand'], entrega_empacado: ['Entrega empacado', 'b-info'], pase: ['Pase entre vendedores', 'b-warn'] };
   let movN = 0;
@@ -112,11 +204,13 @@ VIEWS['almacen'] = async (v) => {
     const yo = ++movN;
     const m = await API.rpc('movimientos_lista', { p_desde: r.desde, p_hasta: r.hasta });
     if (yo !== movN) return;
-    $('#movs', v).innerHTML = m.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fecha</th><th>Tipo</th><th>Producto</th><th class="num">Cantidad</th>${adm ? '<th class="num">Costo</th>' : ''}<th>Detalle</th></tr></thead><tbody>
-      ${m.map((x) => `<tr><td class="small">${fecha(x.fecha)}</td><td><span class="badge ${TIPOS[x.tipo][1]}">${TIPOS[x.tipo][0]}</span></td><td>${esc(x.descripcion)}</td>
-        <td class="num">${x.piezas != null ? `${x.piezas > 0 ? '+' : ''}${x.piezas} pz` : `${x.cantidad > 0 ? '+' : ''}${cant(x.cantidad, x.modo)}`}</td>
-        ${adm ? `<td class="num">${x.costo == null ? '—' : money(x.costo)}</td>` : ''}<td class="small muted">${[x.vendedor && esc(x.vendedor), x.nota && esc(x.nota), x.usuario && `por ${esc(x.usuario)}`].filter(Boolean).join(' · ')}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="empty">Sin movimientos en este periodo</div>';
+    const ICO = { entrada: '📥', ajuste: '⚖️', retiro: '🏭', merma: '💔', devolucion: '↩️', entrega_empacado: '📦', pase: '🔁' };
+    $('#movs', v).innerHTML = m.length ? `<ol class="al-tl">${m.map((x, i) => { const q = x.piezas != null ? +x.piezas : +x.cantidad;
+      return `<li class="al-tl-i t-${x.tipo}" style="--i:${Math.min(i, 12)}"><span class="al-tl-e">${ICO[x.tipo] || '•'}</span>
+        <div class="al-tl-b"><div class="al-tl-h"><span class="al-tl-tag">${(TIPOS[x.tipo] || [x.tipo])[0]}</span><b>${esc(x.descripcion)}</b></div>
+          <small>${fecha(x.fecha)}${[x.vendedor && esc(x.vendedor), x.nota && esc(x.nota), x.usuario && `por ${esc(x.usuario)}`].filter(Boolean).map((t) => ` · ${t}`).join('')}${adm && x.costo != null ? ` · costo ${money(x.costo)}` : ''}</small></div>
+        <b class="al-tl-q ${q < 0 ? 'sale' : 'entra'}">${x.piezas != null ? `${q > 0 ? '+' : ''}${x.piezas} pz` : `${q > 0 ? '+' : ''}${cant(x.cantidad, x.modo)}`}</b></li>`; }).join('')}</ol>`
+      : '<div class="empty">Sin movimientos en este periodo</div>';
   };
   const leer = bindRango($('#movs', v).parentElement, loadMovs);
   loadMovs(leer());

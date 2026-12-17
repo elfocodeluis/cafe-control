@@ -1,0 +1,141 @@
+/* =====================================================================
+   ALMACÉN · rediseño 17 dic 2026 (misma identidad que Home, Bóveda y Producir)
+   Reutiliza .px-hero, .px-k, .px-silo y .px-dl de producir-cosmos.css
+   ===================================================================== */
+.alx .al-hero { grid-template-columns: minmax(0, 1fr) auto; }
+.alx .al-hero .px-hero-t h1 { margin: 4px 0 6px; }
+
+/* anillo de salud */
+.al-salud { position: relative; width: 132px; height: 132px; display: grid; place-items: center; align-self: center; animation: px-sube .8s cubic-bezier(.2,.9,.25,1) both .15s; }
+.al-salud svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.al-salud circle { fill: none; stroke-width: 10; }
+.al-s-f { stroke: rgba(255,255,255,.07); }
+.al-s-v { stroke: var(--okc); stroke-linecap: round; stroke-dasharray: 0 999; animation: al-anillo 1.4s cubic-bezier(.2,.9,.25,1) forwards .35s; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--okc) 60%, transparent)); }
+.al-salud.medio .al-s-v { stroke: var(--amber); filter: drop-shadow(0 0 8px rgba(255,181,71,.55)); }
+.al-salud.mal .al-s-v { stroke: var(--bad); filter: drop-shadow(0 0 8px rgba(255,79,115,.55)); }
+@keyframes al-anillo { to { stroke-dasharray: var(--d); } }
+.al-salud div { position: relative; text-align: center; display: grid; }
+.al-salud b { font-family: var(--display); font-weight: 500; font-size: 28px; letter-spacing: -.03em; }
+.al-salud small { font-size: 11px; color: var(--muted-in); text-transform: uppercase; letter-spacing: .08em; }
+
+/* acciones rápidas */
+.al-accs { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.al-acc { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 12px 14px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
+  box-shadow: 0 4px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); transition: transform .18s cubic-bezier(.2,.9,.25,1.3), box-shadow .18s, border-color .2s;
+  animation: px-sube .6s cubic-bezier(.2,.9,.25,1) both; }
+.al-acc:nth-child(2) { animation-delay: .06s } .al-acc:nth-child(3) { animation-delay: .12s } .al-acc:nth-child(4) { animation-delay: .18s }
+.al-acc span { grid-row: 1 / 3; width: 40px; height: 40px; display: grid; place-items: center; font-size: 20px; border-radius: 13px;
+  background: color-mix(in srgb, var(--c) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); }
+.al-acc b { font-size: 14px; color: var(--ink); }
+.al-acc small { font-size: 12px; color: var(--muted-in); }
+.al-acc:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: 0 6px 0 rgba(0,0,0,.35), 0 14px 34px -14px var(--c); }
+.al-acc:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.35); transition-duration: .05s; }
+.al-acc:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.al-acc-main { background: linear-gradient(135deg, rgba(255,181,71,.22), rgba(255,63,216,.12)); border-color: rgba(255,181,71,.35); }
+
+/* estantería por categoría */
+.al-sec { margin: 26px 0 8px; animation: px-sube .7s cubic-bezier(.2,.9,.25,1) both; animation-delay: calc(.07s * var(--i)); }
+.al-sec-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 12px; }
+.al-sec-h h2 { margin: 0; display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 500; font-size: 19px; letter-spacing: -.01em; }
+.al-sec-h h2 span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: rgba(255,255,255,.06); border: 1px solid var(--line); font-size: 17px; }
+.al-sec-v { font-size: 12.5px; color: var(--muted-in); } .al-sec-v b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.al-sec-bar { position: relative; flex: 1 1 140px; max-width: 260px; height: 8px; border-radius: 8px; background: rgba(255,255,255,.06); overflow: hidden; }
+.al-sec-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 8px; background: linear-gradient(90deg, var(--cyan), var(--violet)); transform-origin: left; animation: al-barra 1s cubic-bezier(.2,.9,.25,1) both .3s; }
+.al-sec-bar i.c { background: rgba(255,255,255,.55); height: 4px; top: 2px; }
+@keyframes al-barra { from { transform: scaleX(0); } }
+
+.al-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.al-p { position: relative; overflow: hidden; display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; padding: 16px; border-radius: 22px;
+  border: 1px solid var(--line); background: linear-gradient(165deg, rgba(255,255,255,.065), rgba(255,255,255,.015) 60%), rgba(12,10,26,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 40px -28px rgba(0,0,0,.9);
+  transition: transform .25s cubic-bezier(.2,.9,.25,1.2), border-color .25s, box-shadow .25s;
+  animation: px-sube .6s cubic-bezier(.2,.9,.25,1) both; animation-delay: calc(.05s * var(--i) + .1s); }
+.al-p::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(400px 120px at 0% 0%, rgba(143,107,255,.18), transparent 60%); }
+.al-p:hover { transform: translateY(-3px); border-color: rgba(143,107,255,.45); box-shadow: 0 22px 44px -24px rgba(143,107,255,.55); }
+.al-p:hover::after { opacity: 1; }
+.al-p.bajo { border-color: rgba(255,181,71,.35); }
+.al-p.agotado { border-color: rgba(255,79,115,.35); }
+.al-p.agotado .al-p-q { color: var(--bad); }
+.al-p .px-silo { align-self: start; animation: none; }
+.al-p .px-silo-v { width: 46px; height: 112px; }
+.al-p .px-silo b, .al-p .px-silo small { display: none; }
+.al-p-i { display: grid; gap: 3px; min-width: 0; position: relative; z-index: 1; }
+.al-p-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.al-p-h b { font-size: 15px; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-p-n { font-size: 12px; color: var(--muted-in); }
+.al-p-q { font-family: var(--display); font-weight: 500; font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.al-p-s { font-size: 12px; color: var(--muted-in); }
+.al-tag { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 99px; }
+.al-tag.poco { color: var(--amber); background: rgba(255,181,71,.12); box-shadow: inset 0 0 0 1px rgba(255,181,71,.35); }
+.al-tag.mal { color: var(--bad); background: rgba(255,79,115,.12); box-shadow: inset 0 0 0 1px rgba(255,79,115,.35); animation: al-late 2s ease-in-out infinite; }
+@keyframes al-late { 50% { box-shadow: inset 0 0 0 1px rgba(255,79,115,.35), 0 0 14px rgba(255,79,115,.45); } }
+.al-p-m { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.al-p-m span { display: grid; gap: 1px; padding: 7px 9px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.05); min-width: 0; }
+.al-p-m small { font-size: 10.5px; color: var(--faint-in); text-transform: uppercase; letter-spacing: .05em; }
+.al-p-m b { font-size: 13.5px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.al-p-m b.pos { color: var(--okc); } .al-p-m b.neg { color: var(--bad); }
+.al-p-m em { font-style: normal; font-size: 11px; color: var(--muted-in); }
+.al-p-max { font-size: 11.5px; color: var(--muted-in); margin-top: 2px; } .al-p-max b { color: var(--cyan); }
+.al-p-a { display: flex; gap: 8px; margin-top: 10px; }
+.al-p-a .btn { flex: 1; border-radius: 12px; box-shadow: 0 3px 0 rgba(0,0,0,.35); transition: transform .12s, box-shadow .12s; }
+.al-p-a .btn:active { transform: translateY(3px); box-shadow: none; }
+
+/* empacado */
+.al-emp-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.al-emp-l span { display: inline-flex; align-items: baseline; gap: 7px; padding: 8px 12px; border-radius: 14px; background: rgba(143,107,255,.1); border: 1px solid rgba(143,107,255,.25); font-size: 13px; }
+.al-emp-l b { font-family: var(--display); font-weight: 500; font-size: 16px; color: var(--violet); }
+
+/* lo que traen los vendedores */
+.al-vs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.al-v { display: grid; gap: 9px; padding: 14px; border-radius: 18px; border: 1px solid var(--line); background: rgba(255,255,255,.035);
+  animation: px-sube .6s cubic-bezier(.2,.9,.25,1) both; animation-delay: calc(.06s * var(--i)); }
+.al-v.vacio { opacity: .55; }
+.al-v-h { display: flex; align-items: center; gap: 10px; }
+.al-v-a { width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; box-shadow: 0 0 0 2px rgba(255,255,255,.12); }
+.al-v-a > * { width: 100%; height: 100%; }
+.al-v-h b { display: block; font-size: 14.5px; } .al-v-h small { font-size: 12px; color: var(--muted-in); }
+.al-v-l { display: flex; flex-wrap: wrap; gap: 6px; }
+.al-v-l span { font-size: 12px; padding: 4px 8px; border-radius: 10px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.06); color: var(--muted-in); }
+.al-v-l span b { color: var(--ink); }
+.al-tabla { margin-top: 12px; } .al-tabla summary { cursor: pointer; font-size: 13px; color: var(--muted-in); }
+
+/* movimientos: línea de tiempo */
+.al-tl { list-style: none; margin: 10px 0 0; padding: 0 0 0 4px; position: relative; }
+.al-tl::before { content: ""; position: absolute; left: 21px; top: 6px; bottom: 6px; width: 2px; background: linear-gradient(var(--violet), transparent); opacity: .5; }
+.al-tl-i { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 0;
+  animation: px-sube .5s cubic-bezier(.2,.9,.25,1) both; animation-delay: calc(.035s * var(--i)); }
+.al-tl-e { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; font-size: 16px; position: relative; z-index: 1;
+  background: #15122b; border: 1px solid var(--line); }
+.al-tl-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.al-tl-h b { font-size: 14px; }
+.al-tl-b small { font-size: 12px; color: var(--muted-in); }
+.al-tl-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 7px; border-radius: 99px; background: rgba(255,255,255,.07); color: var(--muted-in); }
+.t-entrada .al-tl-tag { color: var(--okc); background: rgba(69,255,176,.1); }
+.t-merma .al-tl-tag { color: var(--bad); background: rgba(255,79,115,.1); }
+.t-ajuste .al-tl-tag, .t-pase .al-tl-tag { color: var(--amber); background: rgba(255,181,71,.1); }
+.t-retiro .al-tl-tag, .t-entrega_empacado .al-tl-tag { color: var(--cyan); background: rgba(63,228,255,.1); }
+.t-devolucion .al-tl-tag { color: var(--magenta); background: rgba(255,63,216,.1); }
+.al-tl-q { font-family: var(--display); font-weight: 500; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.al-tl-q.entra { color: var(--okc); } .al-tl-q.sale { color: var(--ink); }
+
+@media (max-width: 760px) {
+  .alx .al-hero { grid-template-columns: minmax(0, 1fr) auto; }
+  .al-salud { width: 96px; height: 96px; }
+  .al-salud b { font-size: 21px; }
+  .al-accs { grid-template-columns: 1fr 1fr; }
+  .al-acc { grid-template-columns: 34px 1fr; padding: 10px 11px; }
+  .al-acc span { width: 34px; height: 34px; font-size: 17px; }
+  .al-acc small { display: none; }
+  .al-grid { grid-template-columns: 1fr; }
+  .al-p { grid-template-columns: 50px minmax(0, 1fr); padding: 14px; }
+  .al-p .px-silo-v { width: 40px; height: 96px; }
+  .al-tl-i { grid-template-columns: 32px minmax(0, 1fr); }
+  .al-tl-q { grid-column: 2; justify-self: start; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .al-salud, .al-acc, .al-sec, .al-p, .al-v, .al-tl-i { animation: none; }
+  .al-s-v { animation: none; stroke-dasharray: var(--d); }
+  .al-sec-bar i, .al-tag.mal { animation: none; }
+}
