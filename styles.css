@@ -1912,18 +1912,17 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .lote-quien { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .lote-quien span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 3px; border-radius: 99px; background: rgba(255,255,255,.06); font-size: .85em; }
 
-/* «¿Por qué no me deja?»: tarjeta que explica una regla de dinero junto al botón (por-que.js, 17 dic) */
-.porque { position: fixed; inset: auto; margin: 0; z-index: 10000; padding: 16px 16px 12px; border-radius: 18px; color: inherit;
-  background: rgba(22, 20, 34, .97); border: 1px solid rgba(255,181,71,.5); box-shadow: 0 18px 50px rgba(0,0,0,.55);
-  font-size: .92rem; line-height: 1.45; max-height: calc(100vh - 24px); overflow: auto; animation: porque-in .18s ease-out; }
+/* «¿Por qué no me deja?»: tarjeta corta junto al botón (por-que.js, 17 dic) */
+.porque { position: fixed; inset: auto; margin: 0; z-index: 10000; padding: 14px 16px 10px; border-radius: 16px; color: inherit;
+  background: rgba(24, 21, 36, .97); border: 1px solid rgba(255,181,71,.35); box-shadow: 0 14px 40px rgba(0,0,0,.5);
+  font-size: .9rem; line-height: 1.4; animation: porque-in .16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .porque { animation: none; } }
 @keyframes porque-in { from { opacity: 0; transform: translateY(-4px); } }
-.porque-t { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; margin-bottom: 8px; }
-.porque-i { font-size: 1.5em; line-height: 1; }
-.porque p { margin: 4px 0 8px; }
-.porque-k { display: block; opacity: .65; margin-top: 4px; }
-.porque-h { border-top: 1px solid rgba(255,255,255,.1); padding-top: 6px; }
-.porque-h p { color: #45ffb0; }
-.porque-f { display: flex; align-items: flex-end; gap: 12px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 10px; }
-.porque-f small { opacity: .55; font-size: .75rem; flex: 1; }
+.porque-t { display: flex; align-items: center; gap: 10px; font-size: 1rem; }
+.porque-i { font-size: 1.3em; line-height: 1; }
+.porque-r { margin: 6px 0 10px 0; opacity: .82; }
+.porque-f { display: flex; align-items: center; gap: 10px; }
+.porque-f small { flex: 1; font-size: .72rem; color: #b9a6ff; opacity: .8; }
+.porque-ok { background: none; border: 0; color: #ffb547; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 2px; }
+.porque-ok:focus-visible { outline: 2px solid #ffb547; border-radius: 6px; }
 .porque-ancla { outline: 2px solid #ffb547; outline-offset: 2px; }
