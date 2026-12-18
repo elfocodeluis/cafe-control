@@ -34,13 +34,37 @@
         <label class="field"><span>¿Qué se le dio a cambio?</span><select name="p" required><option value="">Elige…</option>${optsProd(alm)}</select></label>
         <label class="field"><span id="camu">Cantidad</span><input name="c" type="number" step="any" min="0" required inputmode="decimal"></label>
         <label class="field"><span>Nota (opcional)</span><input name="n" placeholder="Ej. la pieza mala la guarda Vicente"></label>
+        <label class="field"><span>WhatsApp del cliente (para avisarle del envío)</span><input name="t" type="tel" inputmode="tel" placeholder="Sale solo al escribir la venta"></label>
+        <div class="muted small">📦 El envío del cambio cuesta <b>$100</b> y el cliente se lo paga en efectivo a quien se lo entregue.</div>
         <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Proponer cambio</button></div>
       </form>`);
     const f = $('#fcam', dlg);
     f.p.addEventListener('change', () => { $('#camu', dlg).textContent = unidadDe(alm, f.p.value); });
+    // La venta de lo que salió malo trae el nombre y el WhatsApp del cliente (últimos 6 meses).
+    let venta = null;
+    f.v.addEventListener('change', async () => {
+      venta = null;
+      const id = +f.v.value;
+      if (!id) return;
+      const hoy = new Date();
+      const vs = await API.rpc('ventas_de', { p_desde: new Date(hoy - 183 * 86400000).toISOString(), p_hasta: new Date(+hoy + 86400000).toISOString(), p_vendedor: null, p_pendientes: false }).catch(() => []);
+      venta = (Array.isArray(vs) ? vs : []).find((x) => +x.id === id) || null;
+      if (venta?.telefono && !f.t.value) f.t.value = venta.telefono;
+    });
     f.addEventListener('submit', (e) => { e.preventDefault(); run($('.btn-primary', f), async () => {
       await API.rpc('proponer_salida', { p_tipo: 'cambio', p_producto: +f.p.value, p_cantidad: +f.c.value, p_para: f.n.value, p_venta: +f.v.value, p_malo: f.m.value });
-      dlg.close(); route();
+      const prod = alm.productos.find((p) => p.id === +f.p.value)?.sku || 'tu producto';
+      const tel = String(f.t.value || '').replace(/\D/g, '').slice(-10);
+      const nom = String(venta?.cliente || '').trim().split(/\s+/)[0] || '';
+      const txt = `Hola${nom ? ` ${nom}` : ''} 👋 Te escribimos de Café por tu compra #${+f.v.value}. Ya preparamos tu cambio (${prod}) por lo que salió mal. `
+        + 'El envío del cambio cuesta $100 y se lo pagas en efectivo a quien te lo entregue. ¡Gracias por avisarnos! ☕';
+      modal(`<h2>🔄 Cambio propuesto</h2><div class="muted">🔑 Sale del almacén cuando firme el otro administrador.</div>
+        <p>Avísale al cliente que el envío cuesta <b>$100</b> y que se los paga en efectivo a quien se lo entregue.</p>
+        ${tel.length === 10 ? `<p><a class="btn btn-primary" target="_blank" rel="noopener" href="https://wa.me/52${tel}?text=${encodeURIComponent(txt)}">📲 Avisar al cliente por WhatsApp</a></p>`
+          : '<p class="muted small">No hay WhatsApp del cliente: copia el mensaje y mándaselo tú.</p>'}
+        <textarea readonly rows="4" style="width:100%">${esc(txt)}</textarea>
+        <div class="modal-actions"><button type="button" class="btn" data-close>Listo</button></div>`);
+      route();
     }); });
   }
 
