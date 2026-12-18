@@ -22,7 +22,7 @@
   const plazoTxt = (d) => d < 0 ? `venció hace ${-d} día${d === -1 ? '' : 's'}` : d === 0 ? 'vence hoy' : d === 1 ? 'vence mañana' : `vence en ${d} días`;
   async function recordatorio(el) {
     if (!el || ME?.rol !== 'admin') return;
-    const l = (await API.rpc('creditos_con_plazo').catch(() => [])).filter((x) => x.admin_id === ME.id && +x.dias <= 3);
+    const l = (await API.rpc('creditos_con_plazo').catch(() => [])).filter((x) => (x.resp_id ?? x.admin_id) === ME.id && +x.dias <= 3);   // solo lo que yo respaldo (20261217_2330)
     if (!l.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<button type="button" class="deu-aviso" data-rec-abrir style="margin-bottom:12px">
       <span class="deu-ico" aria-hidden="true">🔔</span>
@@ -62,9 +62,10 @@
   async function abrir(alCambiar) {
     modal('<h2>💳 Deudores</h2><div class="muted small">Cargando…</div>', true);
     const pintar = async () => {
-      const [d, plz, dl, cf] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => []),
+      const [d, plz, dl, cf, pide, adms] = await Promise.all([API.rpc('deudores').catch((e) => { toast(e.message, true); return null; }), API.rpc('creditos_con_plazo').catch(() => []),
         window.DobleLlave ? DobleLlave.lista().catch(() => null) : null,
-        API.rpc('creditos_firma').catch(() => ({}))]);   // créditos con doble firma (migración 20261213_2100)
+        API.rpc('creditos_firma').catch(() => ({})),   // créditos con doble firma (migración 20261213_2100)
+        API.rpc('credito_respaldo_mios').catch(() => []), API.rpc('credito_respaldo_opciones').catch(() => [])]);   // ¿quién lo respalda? (20261217_2330)
       if (!d || !dlg.open) return;
       // decisiones de doble llave esperando la firma del otro: 'perdida:venta:123' → la firma pendiente
       const pend = Object.fromEntries((dl?.lista || []).filter((x) => x.estado === 'pendiente' && ['perdida', 'perdida_regresar', 'credito'].includes(x.accion)).map((x) => [`${x.accion}:${x.clave}`, x]));
@@ -77,7 +78,7 @@
             <div class="deu-debe">${money0(c.debe)}</div></div>
           ${c.ventas.map((x) => `<div class="deu-v">
             <div class="deu-v-i"><span>${folio(x.id)} · ${fecha(x.fecha)}${x.vendedor ? ` · ${esc(x.vendedor)}` : ''}</span>
-              ${resp(x)}
+              ${resp(x)}${+x.total > 0 && adms.length > 1 ? `<small class="deu-resp-pedir">🙋 <select data-resp-pedir="${x.id}" aria-label="Quién lo respalda"><option value="">Cambiar quién lo respalda…</option>${adms.filter((a) => a.id !== x.responsable_id).map((a) => `<option value="${a.id}">${a.id === ME?.id ? 'Yo lo respaldo' : `Pedirle a ${esc(a.nombre)} (con su firma)`}</option>`).join('')}</select></small>` : ''}
               <small>${esc(x.productos || '')}</small>
               ${x.nota ? `<small class="muted">📝 ${esc(x.nota)}</small>` : ''}
               <small>Total ${money0(x.total)}${+x.pagado > 0 ? ` · ya pagó ${money0(x.pagado)}` : ''} · <b>falta ${money0(x.por_cobrar)}</b></small>
@@ -99,6 +100,9 @@
         <h2>💳 Deudores</h2>
         <div class="muted small" style="margin-bottom:12px">${d.clientes.length ? `Te deben <b>${money0(d.total)}</b> entre ${d.clientes.length} cliente${d.clientes.length === 1 ? '' : 's'}. Cuando te paguen, toca <b>Cobrar</b> y el dinero entra al banco o a tu efectivo.` : 'Las ventas a crédito aparecen aquí hasta que se cobran.'}</div>
         ${meToca.length ? `<div class="deu-firmas">🔑 <span>${esc(meToca[0].propuso ? DobleLlave.nombre(meToca[0].propuso) : 'Tu compañero')} firmó ${meToca.length === 1 ? 'una decisión' : `${meToca.length} decisiones`} y falta la tuya. Están marcadas abajo.</span></div>` : ''}
+        ${pide.length ? `<div class="deu-firmas deu-pide">🙋 <span>Te piden respaldar ${pide.length === 1 ? 'un crédito' : `${pide.length} créditos`}. Si aceptas, pasa a tu nombre (y a tu cupo); si no, se queda con quien lo tiene.</span></div>
+          ${pide.map((p) => `<div class="deu-v deu-pide-v"><div class="deu-v-i"><span><b>${folio(p.venta_id)}</b> · ${esc(p.cliente || 'Sin nombre')} · falta <b>${money0(p.por_cobrar)}</b></span><small>Te lo pide ${esc(p.pidio)}</small></div>
+            <div class="deu-v-b"><button type="button" class="btn btn-sm btn-primary" data-resp-si="${p.id}">Acepto respaldarlo</button><button type="button" class="btn btn-sm btn-ghost" data-resp-no="${p.id}">No</button></div></div>`).join('')}` : ''}
         ${respaldo(d)}${cuerpo}${cargados(d)}${perdidos}${cobrados}`;
       if (Object.keys(pend).some((k) => k.startsWith('perdida_regresar:'))) $('details.ajuste', dlg)?.setAttribute('open', '');
       $$('[data-slot]', dlg).forEach((slot) => slot.append(anillo(slot.dataset.slot, slot.dataset, pend[`${slot.dataset.slot}:venta:${slot.dataset.venta}`])));
@@ -107,6 +111,17 @@
         slot.append(DobleLlave.crear({ accion: 'credito', clave: p.clave, params: p.params, resumen: p.resumen, pendiente: p,
           etiqueta: 'Firmar este crédito', alHecho: async () => { toast('Crédito firmado'); await pintar(); alCambiar?.(); } }));
       });
+      $$('[data-resp-pedir]', dlg).forEach((sel) => sel.addEventListener('change', async () => {
+        if (!sel.value) return;
+        sel.disabled = true;
+        try { const r = await API.rpc('credito_respaldo_pedir', { p_venta: +sel.dataset.respPedir, p_admin: sel.value }); toast(r.mensaje || 'Listo'); await pintar(); alCambiar?.(); }
+        catch (e) { toast(e.message, true); sel.disabled = false; sel.value = ''; }
+      }));
+      $$('[data-resp-si], [data-resp-no]', dlg).forEach((b) => b.addEventListener('click', async () => {
+        const si = 'respSi' in b.dataset; b.disabled = true;
+        try { await API.rpc('credito_respaldo_contestar', { p_solicitud: +(b.dataset.respSi || b.dataset.respNo), p_acepta: si }); toast(si ? 'Listo: ahora tú lo respaldas' : 'Le dijiste que no: se queda con quien lo tiene'); await pintar(); alCambiar?.(); }
+        catch (e) { toast(e.message, true); b.disabled = false; }
+      }));
       $$('[data-close]', dlg).forEach((b) => b.addEventListener('click', () => dlg.close()));
       $$('[data-cobrar]', dlg).forEach((b) => b.addEventListener('click', () => formCobro(b)));
       $$('[data-perder]', dlg).forEach((b) => b.addEventListener('click', () => formPerdida(b)));

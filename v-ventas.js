@@ -35,6 +35,7 @@ VIEWS['ventas'] = async (v, q) => {
   }
   let clientes = [];
   API.rpc('clientes_lista').then((c) => { clientes = c; pintarClientes(); }).catch(() => {});
+  if (admin) API.rpc('credito_respaldo_opciones').then((o) => { respaldoOps = o || []; }).catch(() => {});   // 20261217_2330
 
   // el admin que también vende arranca vendiendo como él mismo
   let vendId = admin ? (q.v || store.get('ventas.vend', '') || ME.id) : ME.id;
@@ -50,6 +51,7 @@ VIEWS['ventas'] = async (v, q) => {
   let cart = []; // {opcion_id, promo, cantidad}
   let tipo = 'local', metodo = '', ajuste = { modo: 'desc', valor: '' };
   let abono = '', abonoCta = 'banco'; // venta a crédito (solo admin): lo que paga hoy y a dónde entra
+  let respaldoCred = '', respaldoOps = [];   // ¿quién lo respalda? (20261217_2330): por defecto el dueño; otro admin lo acepta con su firma
   municipios.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   let munId = null; // municipio de destino (paquetería)
   // Pedido que armó el bot de WhatsApp (public.pedidos_bot_buscar): se encuentra por teléfono o nombre del cliente.
@@ -200,7 +202,8 @@ VIEWS['ventas'] = async (v, q) => {
           <div class="row" style="margin-top:10px">
             <label class="field"><span>¿Paga algo hoy? <i class="muted">(opcional)</i></span><input id="abono" type="number" min="0" step="any" inputmode="decimal" placeholder="0" value="${esc(abono)}"></label>
             <div class="field"><span>¿Cómo lo pagó?</span><div class="seg seg-sm" id="abcta"><button type="button" data-c="banco" class="${abonoCta === 'banco' ? 'on' : ''}">🏦 Transferencia</button><button type="button" data-c="caja" class="${abonoCta === 'caja' ? 'on' : ''}">💵 Efectivo</button></div></div>
-          </div></div>` : ''}
+          </div>
+          ${respaldoOps.length > 1 ? `<label class="field" style="margin-top:10px"><span>¿Quién lo respalda?</span><select id="respcred">${respaldoOps.map((a) => `<option value="${a.id}" ${(respaldoCred || respaldoOps.find((o) => o.dueno)?.id) === a.id ? 'selected' : ''}>${a.id === ME?.id ? `Yo (${esc(a.nombre)})` : esc(a.nombre)}${a.dueno ? ' · por defecto' : ' · lo acepta con su firma'}</option>`).join('')}</select></label>` : ''}</div>` : ''}
         <div class="row ${metodo === 'mixto' ? '' : 'hidden'}" id="mixbox" style="margin-top:12px">
           <label class="field"><span>💵 ¿Cuánto pagó en efectivo?</span><input id="efmix" type="number" min="1" step="any" inputmode="decimal" placeholder="Ej. 200" value="${esc(efMix)}"></label>
           <div class="field"><span>🏦 El resto por transferencia</span><div class="mix-resto" id="mixresto">—</div></div>
@@ -277,6 +280,7 @@ VIEWS['ventas'] = async (v, q) => {
     }));
     $('#efmix', box).addEventListener('input', (e) => { efMix = e.target.value; totales(); });
     $('#abono', box)?.addEventListener('input', (e) => { abono = e.target.value; totales(); });
+    $('#respcred', box)?.addEventListener('change', (e) => { respaldoCred = e.target.value; });
     $$('#abcta [data-c]', box).forEach((b) => b.addEventListener('click', () => { abonoCta = b.dataset.c; $$('#abcta [data-c]', box).forEach((x) => x.classList.toggle('on', x === b)); FX.tap(); totales(); }));
     const pintaExtra = () => {
       $('#extrabtn', box).classList.toggle('on', !!extraN());
@@ -1140,6 +1144,14 @@ VIEWS['ventas'] = async (v, q) => {
         });
       });
       if (!rc) return;
+      // ¿quién lo respalda?: si se eligió a alguien distinto del de por defecto, se pide (a uno mismo queda al momento; a otro, con su firma)
+      const quiere = respaldoCred && respaldoOps.find((o) => o.id === respaldoCred);
+      const defecto = respaldoOps.find((o) => o.dueno);
+      if (quiere && defecto && quiere.id !== defecto.id) {
+        try { const rr = await API.rpc('credito_respaldo_pedir', { p_venta: rc.venta_id, p_admin: quiere.id }); toast(rr.mensaje || 'Listo'); }
+        catch (e) { toast(`La venta quedó registrada, pero el respaldo no: ${e.message}`, true); }
+      }
+      respaldoCred = '';
       cart = []; metodo = ''; ajuste.valor = ''; descV.valor = 0; tipo = 'local'; munId = null; limpiarForm = true; efMix = ''; extra = ''; extraAbierto = false; abono = ''; abonoCta = 'banco';
       Hoja.cerrar($('#hoja-pago', v), { inmediato: true });
       FX.venta();
