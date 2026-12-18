@@ -503,12 +503,14 @@ VIEWS['caja'] = async (v, q) => {
       <div class="cs-firmas-l">${L.map((g) => `<article class="cs-fc" data-g="${g.id}">
         <div class="cs-fc-i"><span class="cs-fc-e">${ico(g)}</span><div><b>${esc(g.concepto || '')} · ${money0(g.monto)}</b>
           <small>Pidió ${esc(g.solicitante)} · ${fecha(g.creado)} · ${g.cuenta === 'banco' ? 'sale del banco' : 'sale del efectivo'}</small>
-          ${g.motivo_cola ? `<span class="cs-fc-r">⚠ ${esc(g.motivo_cola)}</span>` : ''}</div></div>
+          ${g.motivo_cola ? `<span class="cs-fc-r">⚠ ${esc(g.motivo_cola)}</span>` : ''}
+          ${g.boton === 'prestamo' && g.cuenta === 'banco' ? `<span class="cs-fc-r">🏦 Al aprobar baja el <b>banco</b> ${money0(g.monto)}. El efectivo que trae ${esc(g.solicitante)} <b>no cambia</b>.</span>` : ''}
+          ${g.boton === 'prestamo' && g.cuenta === 'banco' && /efectivo|traigo|traes|trae|en mano|cash/i.test(g.concepto || '') ? `<span class="cs-fc-r" style="color:var(--warn)">⚠️ La nota habla de efectivo, pero esto sale del banco. Si era de su efectivo, recházalo y regístralo con «💵 De su efectivo».</span>` : ''}</div></div>
         <div class="cs-fc-a">${ME?.dueno ? `<button type="button" class="btn btn-sm btn-primary" data-gok>✓ Aprobar</button><button type="button" class="btn btn-sm btn-ghost cs-no" data-gno>✕ Rechazar</button>` : ''}</div></article>`).join('')}</div></section>`;
     L.forEach((g) => {
       const card = $(`[data-g="${g.id}"]`, box);
       $('[data-gok]', card)?.addEventListener('click', (e) => run(e.currentTarget, async () => {
-        if (!confirm(`¿Apruebas ${g.concepto} por ${money0(g.monto)}? ${g.cuenta === 'banco' ? 'Sale del banco' : 'Se registra'} ahora.`)) return;
+        if (!confirm(`¿Apruebas ${g.concepto} por ${money0(g.monto)}? ${g.cuenta === 'banco' ? `Sale del BANCO ahora; el efectivo de ${g.solicitante} no cambia.` : 'Se registra ahora.'}`)) return;
         await API.rpc('aprobar_gasto', { p_id: g.id }); toast(`Aprobado: ${g.concepto} · ${money0(g.monto)}`); load();
       }));
       $('[data-gno]', card)?.addEventListener('click', async () => {
@@ -529,15 +531,19 @@ VIEWS['caja'] = async (v, q) => {
     const debeDe = (id) => +(admins.find((a) => a.id === id)?.prestamo_pendiente || 0);
     // 14 dic (Luis): puede salir del banco o del efectivo que trae quien lo toma (prestamo_efectivo)
     const traeDe = (id) => +((d?.vendedores || []).find((x) => x.vendedor_id === id)?.en_poder || 0);
-    let origen = 'banco';
+    // 18 dic (Luis): sin origen por defecto. Vicente pidió «quítalo de lo que traigo en efectivo» con «Del banco» marcado
+    // (venía elegido solo) y eso habría sacado $5,000 del banco sin bajar su efectivo. Ahora se elige a propósito y la
+    // burbuja #rmov dice, antes de registrar, qué cuenta baja, de cuánto a cuánto, y cuál NO se mueve.
+    let origen = null;
     modal(`<h2>🏦 Préstamo personal</h2><div class="muted">Sale del banco o del efectivo que trae, y queda como deuda hasta que se devuelve.</div>
       <form id="fret">
         ${lista.length > 1 ? `<div class="field"><span>¿Quién lo toma?</span><div class="pick-row" id="rq">${lista.map((a) => `<button type="button" class="pick ${a.id === quien ? 'on' : ''}" data-q="${a.id}"><span class="mini-ava">${avatar(a)}</span>${esc(a.nombre)}<small>${+a.prestamo_pendiente ? `debe ${money0(a.prestamo_pendiente)}` : 'no debe'}</small></button>`).join('')}</div></div>` : ''}
         <div class="field"><span>¿De dónde sale?</span><div class="pick-row" id="rorg">
-          <button type="button" class="pick on" data-o="banco"><span class="mini-ava">🏦</span>Del banco<small id="rob"></small></button>
+          <button type="button" class="pick" data-o="banco"><span class="mini-ava">🏦</span>Del banco<small id="rob"></small></button>
           <button type="button" class="pick" data-o="caja"><span class="mini-ava">💵</span>De su efectivo<small id="roc"></small></button></div></div>
         <div class="row"><label class="field"><span>¿Cuánto?</span><input name="m" type="number" min="1" step="any" inputmode="decimal" required placeholder="Ej. 1500"></label>
           <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="c" maxlength="200" placeholder="Ej. lo devuelvo el viernes"></label></div>
+        <div class="pp-aviso" id="rmov" style="display:block;line-height:1.45"></div>
         <div class="pp-aviso" id="rtope" hidden></div>
         <div class="small" id="rwarn" style="color:var(--warn)" hidden></div>
         <div class="small muted" id="rinfo"></div>
@@ -546,30 +552,39 @@ VIEWS['caja'] = async (v, q) => {
     const f = $('#fret', dlg);
     const pasa = () => !ME?.dueno && debeDe(quien) + (+f.m.value || 0) > TOPE_PRESTAMO + 0.005;
     const pinta = () => {
-      const m = +f.m.value || 0, debe = debeDe(quien), trae = traeDe(quien), ef = origen === 'caja';
+      const m = +f.m.value || 0, debe = debeDe(quien), trae = traeDe(quien), ef = origen === 'caja', bco = +d.banco || 0;
       const nom = admins.find((a) => a.id === quien)?.nombre || '';
       $('#rob', f).textContent = `hay ${money0(d.banco)}`;
       $('#roc', f).textContent = `trae ${money0(trae)}`;
       const t = $('#rtope', f);
       t.hidden = !!ME?.dueno;
       if (!ME?.dueno) t.innerHTML = pasa()
-        ? (ef ? `Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Del efectivo no se puede pasar del tope: elige <b>Del banco</b> y se le manda a Luis para aprobar.`
+        ? (ef ? `Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Del efectivo no se puede pasar del tope sin Luis. <b>No elijas «Del banco» para esto</b>: eso saca dinero del banco y tu efectivo se queda igual. Pídele a Luis que lo registre él desde tu efectivo.`
               : `⏳ Con este préstamo deberías <b>${money0(debe + m)}</b> (tope ${money0(TOPE_PRESTAMO)}). Se le manda a Luis para aprobar; el dinero no se mueve hasta entonces.`)
         : `Debes ${money0(debe)}. Puedes tomar hasta <b>${money0(Math.max(0, TOPE_PRESTAMO - debe))}</b> sin aprobación.`;
+      // Burbuja: de dónde sale el dinero, de cuánto a cuánto, y qué NO se mueve.
+      const mv = $('#rmov', f);
+      if (!origen) mv.innerHTML = `👆 <b>Elige de dónde sale el dinero.</b> 🏦 <b>Banco</b> y 💵 <b>el efectivo que trae ${esc(nom)}</b> son cuentas distintas: solo baja la que elijas.`;
+      else if (ef) mv.innerHTML = `💵 <b>Sale del efectivo que trae ${esc(nom)}</b>: ${money0(trae)} → <b>${money0(trae - m)}</b>.<br>🏦 El banco <b>no se mueve</b> (sigue en ${money0(bco)}).`;
+      else mv.innerHTML = `🏦 <b>Sale del BANCO</b>: ${money0(bco)} → <b>${money0(bco - m)}</b>.<br>💵 El efectivo que trae ${esc(nom)} <b>NO baja</b>: sigue en ${money0(trae)}.<br><span class="muted">¿Querías descontarlo de lo que traes en la mano? Elige 💵 <b>De su efectivo</b>.</span>`;
+      // La nota dice «efectivo / lo que traigo» pero eligió banco: es el error del 18 dic.
+      const notaEf = /efectivo|traigo|traes|trae|en mano|cash/i.test(f.c.value || '');
       const w = $('#rwarn', f);
-      w.hidden = !(m > 0 && m > (ef ? trae : +d.banco));
-      w.textContent = ef ? `${nom} solo trae ${money0(trae)} en efectivo.` : `Ojo: es más de lo que hay en el banco según la app (${money0(d.banco)}).`;
-      $('#rinfo', f).textContent = ef
-        ? `Se le descuenta del efectivo que trae ${nom}. El banco no se mueve.`
-        : `En el banco hay ${money0(d.banco)} según la app.`;
+      const sinAlcance = m > 0 && m > (ef ? trae : bco);
+      w.hidden = !(sinAlcance || (origen === 'banco' && notaEf));
+      w.innerHTML = origen === 'banco' && notaEf
+        ? `⚠️ Tu nota habla de efectivo, pero elegiste <b>Del banco</b>: así sale del banco y <b>tu efectivo no baja</b>. Si es de lo que traes, elige 💵 <b>De su efectivo</b>.`
+        : ef ? `${esc(nom)} solo trae ${money0(trae)} en efectivo.` : `Ojo: es más de lo que hay en el banco según la app (${money0(bco)}).`;
+      $('#rinfo', f).textContent = '';
       const b = $('#rgo', f);
-      b.disabled = ef && (m > trae + 0.005 || pasa());
-      b.textContent = !m ? 'Registrar préstamo' : pasa() && !ef ? `Pedir ${money0(m)} a Luis` : `Tomar ${money0(m)}${ef ? ' de su efectivo' : ''}`;
+      b.disabled = !origen || (ef && (m > trae + 0.005 || pasa()));
+      b.textContent = !origen ? 'Elige de dónde sale' : !m ? 'Registrar préstamo'
+        : pasa() && !ef ? `Pedir ${money0(m)} del banco a Luis` : `Tomar ${money0(m)} ${ef ? 'de su efectivo' : 'del banco'}`;
     };
     $$('#rorg .pick', f).forEach((b) => b.addEventListener('click', () => { origen = b.dataset.o; $$('#rorg .pick', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
     $$('#rq .pick', f).forEach((b) => b.addEventListener('click', () => { quien = b.dataset.q; $$('#rq .pick', f).forEach((y) => y.classList.toggle('on', y === b)); pinta(); }));
-    f.m.addEventListener('input', pinta); pinta(); f.m.focus();
-    f.addEventListener('submit', (e) => { e.preventDefault(); run($('#rgo', f), async () => {
+    f.m.addEventListener('input', pinta); f.c.addEventListener('input', pinta); pinta(); f.m.focus();
+    f.addEventListener('submit', (e) => { e.preventDefault(); if (!origen) return; run($('#rgo', f), async () => {
       const ef = origen === 'caja';
       const r = ef
         ? await API.rpc('prestamo_efectivo', { p_monto: +f.m.value, p_concepto: f.c.value || null, p_admin: quien })
