@@ -34,6 +34,7 @@
       yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, entMas, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), origen: origenVentas(entMas.filter((e) => e.vendedor_id === id), ventas),
       ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
+      todos: { total: +res.ventas.total || 0, piezas: suma(gente, (x) => x.piezas), cuadra: Math.abs(suma(gente, (x) => x.total) - (+res.ventas.total || 0)) < 1 },
       partes: partesUtilidad(res, cred),
       prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
@@ -192,6 +193,14 @@
       <p class="crib-n">«Para la venta» sale cuando la app ligó la entrega a una venta. Lo demás se sumó a lo que traes: si era para un cliente, solo se sabe si quien entregó lo anotó. En lo devuelto, la entrega que sigue es del mismo producto; la app no distingue bolsa por bolsa.</p>`;
   }
 
+  // Qué parte de todo lo vendido (todos los vendedores, mismo periodo) es mío: en dinero y en piezas (Vicente, 18 dic).
+  function miParteHTML(t, todos, clave) {
+    if (!(todos.total > 0)) return '';
+    const pc = (a, b) => { const n = (a / b) * 100; return n > 0 && n < 1 ? '<1 %' : `${Math.round(n)} %`; };
+    const piezas = todos.cuadra && todos.piezas > 0 ? ` · ${pc(t.piezas, todos.piezas)} de las piezas` : '';
+    return `<b>${pc(t.total, todos.total)}</b> de todo lo vendido${clave === 'todo' ? ' desde el 10 nov' : ''}${piezas}`;
+  }
+
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
     const t = totalesVentas(ventas), mi20 = d.neta * SOCIO, parte = mi20 - d.cortado;
@@ -206,7 +215,7 @@
     return `<div class="kpis kpis-g4 crib-k">
         ${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
         ${kpi('Mis comisiones', cuenta(t.comision), `ganadas ${per} · ${comDeben ? `por pagarme hoy ${money0(comDeben)}` : 'hoy no me deben ninguna ✓'}`, { click: 'comisiones' })}
-        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, { click: 'ventas' })}
+        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, { click: 'ventas', det: miParteHTML(t, d.todos, r.clave) })}
         ${kpi('Mi inventario', cuenta(pz, 'n') + ' pz', `hoy · vale ${money0(valor)} al público`, { click: 'inventario' })}
         ${kpi('Me deben', cuenta(deben), 'hoy · sin contar mis utilidades', { click: 'deben' })}
         ${kpi('Mis préstamos', cuenta(d.prestamo), d.prestamo ? 'hoy · lo que falta devolver' : 'hoy · no debes préstamos', { cls: d.prestamo ? 'warn' : '', click: 'debo' })}
