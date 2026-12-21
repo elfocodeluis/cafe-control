@@ -93,10 +93,17 @@
     el.className = 'porque';
     el.setAttribute('role', 'alertdialog');
     el.setAttribute('aria-label', tarjeta.t);
+    // 🧭 con pasos (guias.js, 20 dic): «No puedes hacerlo así» + «Se hace así» y un botón que lleva al lugar correcto
+    const guia = Array.isArray(tarjeta.pasos) && tarjeta.pasos.length;
     el.innerHTML = `<div class="porque-t"><span class="porque-i" aria-hidden="true">${tarjeta.i}</span><b>${esc(tarjeta.t)}</b></div>
-      <p class="porque-r">${tarjeta.r}</p>
-      <div class="porque-f"><small>✦ ${esc(FIRMA)}</small><button type="button" class="porque-ok">Entendido</button></div>`;
-    $('button', el).onclick = cerrar;
+      <p class="porque-r">${guia ? '<b class="porque-no">❌ No puedes hacerlo así:</b> ' : ''}${tarjeta.r}</p>
+      ${guia ? `<div class="porque-pasos"><b class="porque-si">✅ Se hace así:</b><ol>${tarjeta.pasos.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>` : ''}
+      <div class="porque-f"><small>${guia ? (tarjeta.ir ? '' : '🧭 Se hace así') : `✦ ${esc(FIRMA)}`}</small>
+        ${guia && tarjeta.ir ? `<button type="button" class="porque-ir">${esc(tarjeta.ir.texto)}</button>` : ''}
+        <button type="button" class="porque-ok">Entendido</button></div>`;
+    $('.porque-ok', el).onclick = cerrar;
+    const irBtn = $('.porque-ir', el);
+    if (irBtn) irBtn.onclick = () => { cerrar(); if (dlg.open) dlg.close(); window.Hoja?.cerrarTodas?.({ inmediato: true }); tarjeta.ir.hacer(); };
     const ancla = boton && boton.isConnected && Date.now() - cuando < 15000 ? boton : null;
     // dentro de la ventana abierta (si la hay) para que no quede inerte; con popover sube a la capa de arriba
     (dlg.open ? dlg : document.body).append(el);
@@ -117,7 +124,7 @@
     }
     abierta = el;
     if (window.FX) FX.error();
-    setTimeout(() => $('button', el)?.focus(), 50);
+    setTimeout(() => $('.porque-ok', el)?.focus(), 50);
     return true;
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierta) cerrar(); });

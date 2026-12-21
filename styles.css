@@ -1930,3 +1930,13 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .porque-ok { background: none; border: 0; color: #ffb547; font: inherit; font-weight: 600; cursor: pointer; padding: 4px 2px; }
 .porque-ok:focus-visible { outline: 2px solid #ffb547; border-radius: 6px; }
 .porque-ancla { outline: 2px solid #ffb547; outline-offset: 2px; }
+/* 🧭 «No puedes hacerlo así · Se hace así» (guias.js, 20 dic) */
+.porque-no { color: #ff8f8f; }
+.porque-pasos { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06); }
+.porque-si { color: #7ee2a8; }
+.porque-pasos ol { margin: 6px 0 0; padding-left: 1.2em; color: #e6def8; }
+.porque-pasos li + li { margin-top: 4px; }
+.porque-f:has(.porque-ir) small { display: none; }
+.porque-f:has(.porque-ir) { justify-content: flex-end; flex-wrap: wrap; }
+.porque-ir { background: #ffb547; color: #1b1728; border: 0; border-radius: 10px; font: inherit; font-weight: 700; padding: 6px 10px; cursor: pointer; }
+.porque-ir:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
