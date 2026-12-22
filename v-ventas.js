@@ -1442,12 +1442,12 @@ VIEWS['ventas'] = async (v, q) => {
     const quien = admin ? esc(vend().nombre) : 'tú';
     const puedePedir = !admin || ME?.rol === 'vendedor';
     const accion = (f) => !f.pedir ? '<span class="small muted">✓ Bien</span>'
-      : puedePedir ? `<button type="button" class="btn btn-sm btn-primary" data-sol="${f.o.presentacion_id}" data-pz="${f.pedir}">Pedir ${f.pedir}</button>`
+      : puedePedir ? `<button type="button" class="btn btn-sm btn-primary" data-sol="${f.o.presentacion_id}" data-pz="${f.pedir}">Pedir ${f.pedir} ›</button>`
       : `<a class="btn btn-sm btn-primary" href="#/entregar?v=${id}&sku=${encodeURIComponent(f.o.sku)}">Entregar ${f.pedir}</a>`;
     const recs = filas.filter((f) => f.pedir > 0);
     box.innerHTML = `<div class="card-head"><h2>📦 Solicitar producto</h2>${puedePedir ? '<a class="btn btn-sm" href="#/pedir">Pedido a mano</a>' : ''}</div>
       <div class="pp-aviso" style="margin-bottom:12px">${intro}</div>
-      ${recs.length ? `<div class="small" style="margin-bottom:10px">🤖 <b>Recomendación para ${quien}:</b> ${recs.slice(0, 4).map((f) => `<b>${f.pedir} × ${esc(f.o.descripcion)}</b>`).join(', ')}${recs.length > 4 ? ` y ${recs.length - 4} más` : ''}. Alcanza para cubrir los próximos 7 días.</div>`
+      ${recs.length ? `<div class="small" style="margin-bottom:10px">🤖 <b>Recomendación para ${quien}:</b> ${recs.slice(0, 4).map((f) => `<b>${f.pedir} × ${esc(f.o.descripcion)}</b>`).join(', ')}${recs.length > 4 ? ` y ${recs.length - 4} más` : ''}. Alcanza para cubrir los próximos 7 días.${puedePedir ? ' Toca «Pedir» y elige cuántas: puedes pedir menos o más.' : ''}</div>`
         : '<div class="small" style="margin-bottom:10px">✓ Con lo que trae y lo que ya pidió, le alcanza para los próximos 7 días.</div>'}
       ${filas.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Producto</th><th class="num">Le quedan</th><th class="num">Vende al día</th><th>Le alcanza</th><th class="num">Sugerido</th><th></th></tr></thead><tbody>
         ${filas.map((f) => `<tr><td><b>${esc(f.o.descripcion)}</b>${f.ya ? `<div class="small muted">ya pidió ${f.ya}</div>` : ''}</td>
@@ -1455,13 +1455,51 @@ VIEWS['ventas'] = async (v, q) => {
           <td class="num small">${fnum(f.rs, 1)} entre semana<br><b>${fnum(f.rf, 1)} vie–dom</b></td>
           <td>${urgTxt(f)}</td><td class="num"><b>${f.pedir || '—'}</b></td><td class="actions">${accion(f)}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="empty">Todavía no hay ventas para calcular recomendaciones.</div>'}
-      <div class="small muted" style="margin-top:8px">Se calcula con las ventas de las últimas 4 semanas, separando lun–jue de vie–dom, más 20 % de colchón.</div>`;
-    $$('[data-sol]', box).forEach((b) => b.addEventListener('click', async () => {
-      await run(b, async () => {
-        await API.rpc('crear_solicitud', { p_presentacion: +b.dataset.sol, p_piezas: +b.dataset.pz, p_nota: 'Recomendado por la app' });
-        FX.exito(); toast('Solicitud enviada a producción'); pintarSolicitar(cargaN);
-      });
-    }));
+      <div class="small muted" style="margin-top:8px">Se calcula con las ventas de las últimas 4 semanas, separando lun–jue de vie–dom, más 20 % de colchón.</div>
+      <div class="hoja hoja-cat hoja-sol" id="hoja-sol" hidden role="dialog" aria-modal="true" aria-label="¿Cuántas pides?"><div class="hoja-panel"><div class="hoja-asa"></div><div id="hsol"></div></div></div>`;
+    // «Pedir N» ya no manda lo sugerido de golpe (Rola, 22 dic): abre una hoja para decidir cuántas, con el sugerido
+    // ya puesto, y muestra en vivo hasta qué día le alcanza con esa cantidad.
+    const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+    const diasCon = (f, total) => { let n = 0, r = total; while (n < 30) { const d = masDias(hoy, n); const x = esFinde(d) ? f.rf : f.rs; if (r < x) break; r -= x; n++; } return n; };
+    const abrirPedir = (f) => {
+      const h = $('#hoja-sol', box), c = $('#hsol', box);
+      const sug = f.pedir, tope = Math.max(sug * 3, sug + 20);
+      let n = sug;
+      c.innerHTML = `<div class="hoja-cab hc-cab"><div class="hc-t"><span class="cat-e">📦</span>Pedir producto</div>
+          <button type="button" class="hoja-x" data-hoja-cerrar aria-label="Cerrar">✕</button></div>
+        <div class="hoja-cuerpo hc-cant"><div class="hc-guia"><b>?</b> ¿Cuántas pides?</div>
+          <div class="hc-sel"><span class="cat-e">☕</span><div><b>${esc(f.o.descripcion)}</b>
+            <div class="muted small">te quedan ${f.q}${f.ya ? ` · ya pediste ${f.ya}` : ''} · la app sugiere <b>${sug}</b></div></div></div>
+          <div class="hc-step"><button type="button" data-n="-1" aria-label="Una menos">−</button><output id="hs-n" aria-live="polite">${n}</output><button type="button" data-n="1" aria-label="Una más">+</button></div>
+          <div class="hc-rapidos">${[...new Set([Math.ceil(sug / 4), Math.ceil(sug / 2), Math.ceil(sug * 3 / 4), sug].filter((x) => x > 0))]
+            .map((x) => `<button type="button" class="chip" data-fijo="${x}">${x === sug ? `${x} · sugerido` : x}</button>`).join('')}</div>
+          <div class="sol-dias" id="hs-dias" aria-hidden="true">${prox.map((d) => `<span class="${esFinde(d) ? 'fin' : ''}"><i></i><small>${DIAS[dow(d)]}</small></span>`).join('')}</div>
+          <div class="hc-info small" id="hs-info"></div></div>
+        <div class="hoja-pie"><button type="button" class="btn btn-primary btn-lg hp-ok" id="hs-ok">Pedir</button></div>`;
+      const pinta = () => {
+        const o2 = $('#hs-n', c); o2.textContent = n; o2.classList.toggle('bump', false); void o2.offsetWidth; o2.classList.add('bump');
+        const dd = diasCon(f, f.q + f.ya + n);
+        $$('#hs-dias span', c).forEach((x, i) => x.classList.toggle('ok', i < dd));
+        $('#hs-info', c).innerHTML = n === 0 ? 'Elige al menos 1'
+          : dd >= 7 ? `✓ Con ${n} te alcanza <b>toda la semana</b>${dd >= 30 ? ' y más' : ` (${dd} días)`}`
+          : `Con ${n} te alcanza <b>${dd === 0 ? 'menos de un día' : dd === 1 ? 'hasta hoy' : `hasta el ${DIAS[dow(masDias(hoy, dd - 1))]} (${dd} días)`}</b>${n < sug ? ' · el sugerido cubre los 7 días' : ''}`;
+        $('#hs-ok', c).textContent = n ? `Pedir ${n} ${n === 1 ? 'pieza' : 'piezas'}${n === sug ? '' : n < sug ? ` · ${sug - n} menos` : ` · ${n - sug} más`}` : 'Pedir';
+        $('#hs-ok', c).disabled = n < 1;
+        $('[data-n="-1"]', c).disabled = n <= 1; $('[data-n="1"]', c).disabled = n >= tope;
+        $$('[data-fijo]', c).forEach((b) => b.classList.toggle('on', +b.dataset.fijo === n));
+      };
+      $$('[data-n]', c).forEach((b) => b.addEventListener('click', () => { n = Math.min(tope, Math.max(1, n + +b.dataset.n)); (+b.dataset.n > 0 ? FX.add : FX.quitar)?.(); pinta(); }));
+      $$('[data-fijo]', c).forEach((b) => b.addEventListener('click', () => { n = +b.dataset.fijo; FX.tap(); pinta(); }));
+      $('[data-hoja-cerrar]', c).onclick = () => Hoja.cerrar(h);
+      $('#hs-ok', c).addEventListener('click', (e) => run(e.currentTarget, async () => {
+        await API.rpc('crear_solicitud', { p_presentacion: f.o.presentacion_id, p_piezas: n,
+          p_nota: n === sug ? 'Recomendado por la app' : `Recomendado por la app: sugería ${sug}, pidió ${n}` });
+        Hoja.cerrar(h); FX.exito(); toast(`Pediste ${n} × ${f.o.descripcion}: le llega a producción`); pintarSolicitar(cargaN);
+      }));
+      pinta();
+      Hoja.abrir(h);
+    };
+    $$('[data-sol]', box).forEach((b) => b.addEventListener('click', () => { FX.tap(); abrirPedir(filas.find((f) => f.o.presentacion_id === +b.dataset.sol)); }));
   }
 
   async function cargarTodo() {

@@ -167,3 +167,12 @@ html.hoja-lock, html.hoja-lock body { overflow: hidden; overscroll-behavior: non
   #nueva .cart-s { grid-area: s; font-size: 17px; }
 }
 .hc-rapidos .chip.on { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--h-vio), var(--h-mag)); }
+
+/* Pedir producto: los 7 días que cubre la cantidad elegida (Rola, 22 dic) */
+.sol-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 16px 4px 0; }
+.sol-dias span { display: grid; justify-items: center; gap: 4px; }
+.sol-dias i { width: 100%; height: 10px; border-radius: 6px; background: rgba(127,127,127,.18); transition: background .25s, box-shadow .25s; }
+.sol-dias span.fin i { height: 14px; }
+.sol-dias span.ok i { background: linear-gradient(90deg, var(--h-vio, #8f6bff), var(--h-mag, #ff3fd8)); box-shadow: 0 0 10px rgba(255,63,216,.35); }
+.sol-dias small { font-size: 11px; opacity: .7; }
+.sol-dias span.fin small { font-weight: 700; opacity: 1; }
