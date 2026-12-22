@@ -20,7 +20,7 @@ function pedirTexto(titulo, texto, etiqueta, ok = 'Guardar', { opcional = false 
     $('[data-si]', dlg).onclick = () => { const v = inp.value.trim(); if (!v && !opcional) { inp.focus(); return toast('Escribe el motivo', true); } done(v); };
     $('[data-no]', dlg).onclick = () => done(null);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('[data-si]', dlg).click(); });
-    dlg.addEventListener('close', () => done(null), { once: true });
+    alCerrarse(() => done(null));
   });
 }
 
@@ -32,7 +32,7 @@ function elegirDestino(sobra) {
     let fin = false;
     const done = (v) => { if (fin) return; fin = true; dlg.close(); resolve(v); };
     $$('[data-d]', dlg).forEach((b) => { b.onclick = () => done(b.dataset.d || null); });
-    dlg.addEventListener('close', () => done(null), { once: true });
+    alCerrarse(() => done(null));
   });
 }
 
@@ -217,7 +217,7 @@ function bindEnvio(box, envios, recargar) {
         $('#eg', dlg).focus();
         $('[data-si]', dlg).onclick = () => done($('#eg', dlg).value.trim());
         $('[data-no]', dlg).onclick = () => done(undefined);
-        dlg.addEventListener('close', () => done(undefined), { once: true });
+        alCerrarse(() => done(undefined));
       });
       if (guia === undefined) return;
     }

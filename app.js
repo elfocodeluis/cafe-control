@@ -88,6 +88,12 @@ function modal(html, ancho = false) {
 }
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener('cancel', (e) => { e.preventDefault(); dlg.close(); });
+// Cuando se cierre la ventana que está abierta AHORA. Si se abrió encima de otra, el aviso de que ESA se cerró llega tarde:
+// no cuenta (antes cerraba la nueva sola, sin contestar; ej. ↩ Revertir en la lista de gastos).
+function alCerrarse(f) {
+  const h = () => { if (dlg.open) return; dlg.removeEventListener('close', h); f(); };
+  dlg.addEventListener('close', h);
+}
 function confirmar(titulo, texto, ok = 'Confirmar', peligro = false) {
   return new Promise((resolve) => {
     modal(`<h2>${esc(titulo)}</h2><div class="muted" style="margin:8px 0 18px;white-space:pre-line">${esc(texto)}</div>
@@ -104,7 +110,7 @@ function confirmar(titulo, texto, ok = 'Confirmar', peligro = false) {
     };
     $('[data-si]', dlg).onclick = () => done(true);
     $('[data-no]', dlg).onclick = () => done(false);
-    dlg.addEventListener('close', () => done(false), { once: true });
+    alCerrarse(() => done(false));
   });
 }
 
