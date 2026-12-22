@@ -602,7 +602,7 @@ VIEWS['caja'] = async (v, q) => {
     const debe = +u.prestamo_pendiente, disp = Math.max(0, +u.disponible), todo = Math.min(debe, disp);
     if (todo <= 0) return toast(`${a.nombre} no tiene utilidad por cobrar para el corte`, true);
     modal(`<h2>✂️ Corte de préstamo</h2>
-      <div class="muted">${esc(a.nombre)} paga su préstamo con su parte de la utilidad (${Math.round(+u.parte * 100)} %). No se mueve dinero: baja lo que debe y baja lo mismo su utilidad por cobrar. <b>Necesita la firma de los dos y no se puede deshacer.</b></div>
+      <div class="muted">${esc(a.nombre)} paga su préstamo con su parte de la utilidad${+u.contador_total > 0 ? ' (sin contar el contador del 5 %, que va aparte)' : ''}. No se mueve dinero: baja lo que debe y baja lo mismo su utilidad por cobrar. <b>Necesita la firma de los dos y no se puede deshacer.</b></div>
       <form id="fcorte">
         <div class="corte-nums"><div><span>Debe de préstamos</span><b>${money0(debe)}</b></div><div><span>Utilidad por cobrar</span><b>${money0(disp)}</b></div></div>
         <div class="field"><span>¿Cuánto se corta?</span><div class="pick-row" id="fcq">

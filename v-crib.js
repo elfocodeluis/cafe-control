@@ -10,7 +10,6 @@
   ICON.crib = '<path d="M3 18V9l4.5 4L12 5l4.5 8L21 9v9z"/><path d="M3 21h18"/>';
   NAV_ADMIN.splice(NAV_ADMIN.findIndex(([k]) => k === 'home') + 1, 0, ['crib', 'McLovin Crib', 'crib', puede]);
 
-  const SOCIO = 0.2;   // la parte de Vicente; la misma que enseña Home en «Utilidad socios»
   const TODO = { p_desde: '2000-01-01T06:00:00Z', p_hasta: '2100-01-01T06:00:00Z' }, INICIO = '2026-11-10';   // INICIO = primer día de ventas
   const suma = (l, f) => l.reduce((t, x) => t + (+f(x) || 0), 0);
   const uno = (n, s, p) => `${fnum(n)} ${+n === 1 ? s : p}`;
@@ -48,6 +47,7 @@
       retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
       cortado: +(us?.socios?.find((a) => a.id === id)?.cobrada_periodo || 0),
+      reparto: us?.rango || null, us, noCuadra: us?.cuadra === false ? us.problema : '',   // mi parte, bolsa por bolsa (Adenda 2)
       creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
     };
   }
@@ -301,7 +301,8 @@
 
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
-    const t = totalesVentas(ventas), mi20 = d.neta * SOCIO, parte = mi20 - d.cortado;
+    const t = totalesVentas(ventas), rp = d.reparto, mia = +rp?.socio || 0, cont = +rp?.contador || 0, parte = mia - d.cortado;
+    const pts = rp?.partes || [], una = pts.length <= 1, mi = una ? `mi ${pts[0] ? REPARTO.socio(pts[0]).replace('%', ' %') || 'parte' : 'parte'}` : 'mi parte';
     const comDeben = Math.max(0, +yo.comision_pendiente || 0), bolsa = suma(d.bolsa, (g) => g.monto), trae = Math.max(0, +yo.en_poder || 0);
     const deben = d.prov.saldo + comDeben + bolsa, debo = d.prestamo + trae;
     const pz = suma(d.inv, (i) => i.piezas), valor = suma(d.inv, (i) => i.valor_publico);
@@ -312,7 +313,8 @@
     const cred = suma(d.creditos, (x) => x.por_cobrar), cmp = comparar(d, r, t), cli = d.historia?.length ? clientes(d.historia) : null, vista = store.get('crib.vista', 'dia');
     const hoy = `${kpi('A mi favor', cuenta(deben), 'comisiones y gastos de mi bolsa · sin contar utilidades', { click: 'deben' })}
       ${kpi('Debo', cuenta(debo), `préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}`;
-    const periodo = `${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
+    const periodo = `${rp ? kpi('Utilidades no pagadas', cuenta(parte), `${per} · ${mi} de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad', det: Math.abs(cont) > 0.004 ? `Aparte: <b>${money0(cont)}</b> en mi contador del 5 %` : '' })
+      : kpi('Utilidades no pagadas', '—', 'falta la migración del reparto por bolsas', { cls: 'hl', click: 'utilidad' })}
       ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz · mi comisión <b>${money0(t.comision)}</b>`, { click: 'ventas', det: [cmp?.filas[0].cambio && `<b>${cmp.filas[0].cambio}</b> contra ${cmp.que}`, miParteHTML(t, d.todos, r.clave)].filter(Boolean).join('<br>') })}`;
     const detHoy = `
       ${sec('deben', '🤝 A mi favor', `<b class="crib-t">${money0(deben)}</b>`, `
@@ -333,11 +335,14 @@
     const detPer = `
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
         ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
-        ${fila('Mi 20 %', per, mi20, '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>')}
+        ${d.noCuadra ? `<div class="alert alert-warn">${esc(d.noCuadra)}</div>` : ''}
+        ${(pts.length ? pts : [null]).map((p, i) => { const x = p && REPARTO.socio(p).replace('%', ' %');
+          return fila(x ? `Mi ${x}` : 'Mi parte', una ? per : `${REPARTO.nombre(p)} · de ${money0(p.neta)}`, p ? +p.socio : 0, i ? '' : '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>'); }).join('')}
+        ${Math.abs(cont) > 0.004 ? fila('Mi contador del 5 %', 'es mío y se cuenta aparte (acta, §F2-2) · no está sumado arriba', cont) : ''}
         ${d.cortado ? fila('✂️ Cobrado con cortes', `${per} · pagó préstamos con su utilidad`, -d.cortado) : ''}
         ${d.cortado ? fila('Por pagarme', 'todavía no me la pagan', parte) : ''}
         ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
-        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. Lo único que se le resta son los cortes ✂️ (préstamos pagados con utilidad, con la firma de los dos).</p>`)}
+        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. Cada venta va en la bolsa de sus piezas y lo viejo sale primero. ${[REPARTO.quedan(d.us), REPARTO.generales(d.us)].filter(Boolean).join(' ')} Lo único que se le resta son los cortes ✂️ (préstamos pagados con utilidad, con la firma de los dos).</p>`)}
       ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
         ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
         ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}
@@ -432,7 +437,7 @@
         }));
         $('[data-prov]', cuerpo)?.addEventListener('click', () => HistorialProveedor.abrir(d.prov.clave, 'McLovin'));
         $('[data-prest]', cuerpo)?.addEventListener('click', () => HistorialPrestamos.abrir(d.id, d.yo.nombre));
-        $('[data-util]', cuerpo)?.addEventListener('click', () => HistorialUtilidad.abrir(r, SOCIO, d.neta * SOCIO));
+        $('[data-util]', cuerpo)?.addEventListener('click', () => HistorialUtilidad.abrir(r, d.reparto ? +d.reparto.socio : null));
         $('[data-efec]', cuerpo)?.addEventListener('click', () => HistorialEfectivo.abrir(d.yo.usuario, d.yo.nombre, d.yo.en_poder));
         $('[data-midep]', cuerpo)?.addEventListener('click', () => window.avisarMiDeposito(d.yo.en_poder, cargar));
         $('[data-devprest]', cuerpo)?.addEventListener('click', () => devolverPrestamo(d, cargar));

@@ -167,6 +167,8 @@
 .cs-li-t b { display: block; font-size: 13.5px; }
 .cs-li-t small { color: var(--muted); font-size: 12px; }
 .cs-li-m { font-variant-numeric: tabular-nums; }
+.cs-li-b { display: flex; gap: 4px; }
+@media (max-width: 520px) { .cs-li-b { flex-direction: column; } }
 .cs-dl { color: #ff3fd8; font-weight: 600; }
 
 /* ───────── cuentas de vendedores ───────── */

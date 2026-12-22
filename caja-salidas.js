@@ -345,11 +345,19 @@
   async function listaMes(cat0 = '', rg = rangoMes()) {
     modal(`<div class="cs-lista"><h2>📋 Gastos · ${esc(rg.etiqueta)}</h2><div data-cl><div class="empty">Cargando…</div></div></div>`, true);
     let lista;
-    try { lista = (await API.rpc('gastos_periodo', { p_desde: rg.desde, p_hasta: rg.hasta })).gastos; }
+    let rep = new Map();   // en qué bolsa va cada gasto (Adenda 2): solo se enseña si en la lista hay alguno de después del 21 dic, 16:29
+    const leeRep = async () => { rep = new Map((await API.rpc('gastos_reparto', { p_desde: rg.desde, p_hasta: rg.hasta }).catch(() => [])).map((x) => [+x.id, x])); };
+    try { [lista] = await Promise.all([API.rpc('gastos_periodo', { p_desde: rg.desde, p_hasta: rg.hasta }).then((x) => x.gastos), leeRep()]); }
     catch (e) { $('[data-cl]', dlg).innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; return; }
     let cat = cat0, quien = '', txt = '';
     const caja = $('[data-cl]', dlg);
     const gente = [...new Map(lista.map((g) => [g.registro_id || '?', { id: g.registro_id || '?', nombre: g.registro || 'Automático', usuario: g.registro_usuario }])).values()];
+    const nuevo = (x) => x.fijo || x.general || x.bolsas.some((b) => b !== 'lote1');
+    const tag = (g) => { const x = rep.get(+g.id); if (!x || ![...rep.values()].some(nuevo)) return '';
+      const l = Math.round(+x.parte * 100) || 0;   // de un gasto general, lo que cargan los Leftovers; el resto, el Lote 2
+      const t = x.fijo ? 'fijo 80/20' : x.general ? (x.abierto ? 'por ahora ' : '') + [[l, 'leftovers'], [100 - l, 'lote2']].filter(([p]) => p > 0).map(([p, b]) => `${p < 100 ? `${p} % ` : ''}${REPARTO.BOLSA[b]}`).join(' y ')
+        : x.bolsas.map((b) => REPARTO.BOLSA[b]).join(' y ') + (x.de_venta ? ', como su venta' : '');
+      return ` · ⚖️ ${t}`; };
     const pinta = () => {
       const ver = lista.filter((g) => (!cat || botonDe(g) === cat) && (!quien || (g.registro_id || '?') === quien)
         && (!txt || `${g.concepto} ${g.beneficiario || ''} ${g.registro || ''}`.toLowerCase().includes(txt)));
@@ -363,14 +371,25 @@
         ${ver.length ? `<div class="cs-ll">${ver.map((g) => { const k = botonDe(g); const dl = String(g.concepto || '').includes('🔑'); return `<div class="cs-li" style="--c:${BOT[k].c}">
           <span class="cs-li-e">${BOT[k].e}</span>
           <div class="cs-li-t"><b>${esc(limpiar(g.concepto) || BOT[k].t)}${g.beneficiario && k !== 'ml' ? ` <span class="muted">→ ${esc(g.beneficiario)}</span>` : ''}</b>
-            <small>${fecha(g.fecha)} · ${g.cuenta === 'caja' ? `efectivo de ${esc(g.efectivo_de || '—')}` : 'banco'} · ${g.registro ? `registró ${esc(corto(g.registro))}` : 'automático'}${dl ? ' · <span class="cs-dl">🔑 firmado por los dos</span>' : g.confirmado ? ' · ✓ confirmado' : ''}</small></div>
+            <small>${fecha(g.fecha)} · ${g.cuenta === 'caja' ? `efectivo de ${esc(g.efectivo_de || '—')}` : 'banco'} · ${g.registro ? `registró ${esc(corto(g.registro))}` : 'automático'}${dl ? ' · <span class="cs-dl">🔑 firmado por los dos</span>' : g.confirmado ? ' · ✓ confirmado' : ''}${tag(g)}</small></div>
           <b class="cs-li-m">${money0(g.monto)}</b>
-          ${ME?.dueno ? `<button type="button" class="btn btn-sm btn-ghost" data-rev="${g.id}" title="Revertir este gasto">↩</button>` : ''}</div>`; }).join('')}</div>` : '<div class="empty">No hay gastos con este filtro</div>'}`;
+          ${ME?.dueno ? `<span class="cs-li-b">${rep.get(+g.id)?.general ? `<button type="button" class="btn btn-sm btn-ghost" data-fijo="${g.id}" title="Dejarlo fijo en 80/20">⚖️</button>` : ''}<button type="button" class="btn btn-sm btn-ghost" data-rev="${g.id}" title="Revertir este gasto">↩</button></span>` : ''}</div>`; }).join('')}</div>` : '<div class="empty">No hay gastos con este filtro</div>'}`;
       $$('[data-c]', caja).forEach((b) => b.addEventListener('click', () => { cat = b.dataset.c; FX.tap(); pinta(); }));
       $$('[data-q]', caja).forEach((b) => b.addEventListener('click', () => { quien = quien === b.dataset.q ? '' : b.dataset.q; FX.tap(); pinta(); }));
       const s = $('.cs-buscar', caja);
       s.addEventListener('input', () => { txt = s.value.trim().toLowerCase(); const p = s.selectionStart; pinta(); const s2 = $('.cs-buscar', caja); s2.focus(); s2.setSelectionRange(p, p); });
       $$('[data-rev]', caja).forEach((b) => b.addEventListener('click', () => revertir(lista.find((x) => x.id === +b.dataset.rev))));
+      $$('[data-fijo]', caja).forEach((b) => b.addEventListener('click', () => fijar(lista.find((x) => x.id === +b.dataset.fijo))));
+    };
+    // Los casos que acordaron aparte (Adenda 2: PS5 + GTA, gasolina vieja): 80/20 aunque se paguen después del 21 dic
+    const fijar = async (g) => {
+      const motivo = await pedirTexto('⚖️ Dejar en 80/20', `${limpiar(g.concepto)} · ${money0(g.monto)}\nTú pones el 80 % y Vicente el 20 %, sin importar de qué bolsa sean las ventas. No se puede deshacer desde la app.`, 'Por qué', 'Dejar en 80/20');
+      if (!motivo) return;
+      try {
+        await API.rpc('gasto_reparto_fijo', { p_movimiento: g.id, p_motivo: motivo });
+        toast(`Listo: ${money0(g.monto)} va 80/20`);
+        [lista] = await Promise.all([API.rpc('gastos_periodo', { p_desde: rg.desde, p_hasta: rg.hasta }).then((x) => x.gastos), leeRep()]); pinta();
+      } catch (e) { toast(e.message, true); }
     };
     const revertir = async (g) => {
       const motivo = await pedirTexto('↩ Revertir gasto', `${limpiar(g.concepto)} · ${money0(g.monto)}\nEl dinero regresa ${g.cuenta === 'caja' ? `al efectivo de ${g.efectivo_de || 'quien lo pagó'}` : 'al banco'}.`, 'Motivo', 'Revertir');

@@ -5,7 +5,7 @@
 // (cobros y pagos) y respeta el botón de sonido de la app.
 // No toca app.js: se monta sola cuando aparece el encabezado (renderShell).
 window.Campanita = (() => {
-  const CADA = 60000;
+  const CADA = 20000; // cada 20 s (antes 60 s): Luis la quiere «en vivo», 22 dic
   let todos = [], avisos = [], total = 0, abierta = false, timer = null, rojosVistos = null, cargando = false, sinFuncion = false;
 
   const css = `

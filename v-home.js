@@ -2,6 +2,24 @@
    Solo para administradores. Es la primera pantalla: la vieja «Finanzas» se quitó el 10 dic 2026 (Luis). Fase 1: el visor de Alfred es solo lectura. */
 // Lo que de verdad queda: ventas de producto menos café, comisiones, envíos, gastos, merma y lo que todavía deben.
 // R = resumen, C = creditos_periodo (puede faltar). La usan Home y McLovin Crib para que siempre den lo mismo.
+// Reparto por bolsas (Adenda 2, 21 dic 2026): cada venta va con el porcentaje de la bolsa de sus piezas: 📦 Lote 1, 🟤 Leftovers o
+// 🟢 Lote 2. Los montos salen de la base (utilidad_socios → rango.partes); aquí solo se escriben. pct() pone el porcentaje
+// únicamente si de verdad da ese monto.
+const REPARTO = {
+  BOLSA: { lote1: '📦 Lote 1', leftovers: '🟤 Leftovers', lote2: '🟢 Lote 2', fijo: '📌 Fijo por acuerdo' },
+  QUE: { lote1: 'lo pagado hasta el 21 dic a las 16:29', leftovers: 'lo que ya traían los vendedores el 21 dic a las 16:29', lote2: 'lo que sale del almacén desde la recarga 2' },
+  p100: (n) => `${Math.round(+n * 100)}%`,
+  pct: (monto, neta, ...partes) => { const p = partes.find((x) => Math.abs(+neta * +x - +monto) < 0.02); return p == null ? '' : `${Math.round(+p * 100)}%`; },
+  luis: (p) => REPARTO.pct(p.dueno, p.neta, p.parte_dueno),
+  socio: (p) => REPARTO.pct(p.socio, p.neta, p.parte_socio, +p.parte_socio + +p.parte_contador),
+  nombre: (p) => REPARTO.BOLSA[p.bolsa] || p.nombre || '',
+  regla: (p) => `${REPARTO.nombre(p)}${REPARTO.QUE[p.bolsa] ? `, ${REPARTO.QUE[p.bolsa]}` : ''}: ${REPARTO.p100(p.parte_dueno)} Luis y ${REPARTO.p100(p.parte_socio)} Vicente${+p.parte_contador ? `, más ${REPARTO.p100(p.parte_contador)} al contador de Vicente` : ''}`,
+  // Dos renglones que cambian con el corte: cuánto falta por venderse de lo viejo y cómo van los gastos generales
+  quedan: (us) => { const l = us?.leftovers; return +l?.piezas ? `De los Leftovers quedan ${fnum(+l.quedan)} de ${fnum(+l.piezas)} piezas (${money0(l.costo_quedan)} de ${money0(l.costo)} a costo).` : ''; },
+  generales: (us) => { const g = us?.generales; return !+g?.gasto ? ''
+    : g.sin_ganancia ? `Los gastos generales de este corte (${money0(g.gasto)}) van por ahora en el Lote 2; se acomodan solos con las ventas y son provisionales hasta el ✂️ corte de lote.`
+    : `Los gastos generales de este corte (${money0(g.gasto)}) se parten según lo que dejaron las ventas de cada bolsa: hoy ${REPARTO.p100(g.parte_leftovers)} Leftovers y ${REPARTO.p100(1 - g.parte_leftovers)} Lote 2. Es provisional hasta el ✂️ corte de lote: lo disponible puede moverse unos pesos.`; },
+};
 const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.costo - t.comisiones + (t.envio_cobro - t.envio_costo) - R.gastos - +(R.merma?.costo || 0) + +(C?.ajuste_utilidad || 0); };
 (() => {
   ICON.home = '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>';
@@ -131,6 +149,8 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
     const svMin = sv.reduce((s, x) => s + +x.min, 0), svMax = sv.reduce((s, x) => s + +x.max, 0), svPz = sv.reduce((s, x) => s + +x.piezas, 0);
     const gcat = T?.gastos_cat || [];
     const sinDato = '<span>falta la migración nueva</span>';
+    const rp = d.us?.rango, pts = rp?.partes || [], una = pts.length === 1 ? pts[0] : null, conCont = Math.abs(+rp?.contador || 0) > 0.004;
+    const quien = (n, p) => `${n}${p ? ` ${p}` : ''}`;
     const L = [
       { k: 'ventas', t: 'Ventas', c: '#8f6bff', g: 1, f: 1, v: ventasCob, ir: '#/ventas',
         sub: `${A ? delta(vt.total, A.total) : ''}${+C?.registrado ? `<span style="color:#ffb547"><b style="color:#ffb547">${mx(vt.total)}</b> registrado · <b style="color:#ffb547">${mx(C.registrado)}</b> a crédito</span>` : ''}<span><b>${mx(vt.efectivo)}</b> efectivo</span><span><b>${mx(vt.transferencia)}</b> transferencia</span>`,
@@ -159,10 +179,18 @@ const utilidadNeta = (R, C) => { const t = R.ventas; return t.productos - t.cost
         sub: `${A ? delta(R.gastos, A.gastos, true) : ''}<span>${esc(gcat.slice(0, 3).map((g) => g.categoria).join(', ') || 'sin gastos')}</span>`,
         det: gcat.length ? gcat.map((g) => [g.categoria[0].toUpperCase() + g.categoria.slice(1), g.total, '#ff4f73']) : [['Sin gastos en el periodo', 0, null, 'i']] },
       { k: 'socios', t: 'Utilidad socios', c: '#ffb547', f: 1, v: neta, ir: '',
-        sub: `<span>Luis 80% <b>${mx(neta * 0.8)}</b></span><span>Vicente 20% <b>${mx(neta * 0.2)}</b></span>`, avs: [['L', '#8f6bff'], ['V', '#ff3fd8']],
-        det: [['Luis · 80%', neta * 0.8, '#8f6bff'], ['Vicente · 20%', neta * 0.2, '#ff3fd8'], ...cortesDet(d.us), ...(vic && +vic.comision ? [['Vicente · sus comisiones', vic.comision, '#ff3fd8'], ['Vicente · total (20% + comisiones)', neta * 0.2 + +vic.comision, '#ff3fd8']] : []),
+        sub: !rp ? sinDato : d.us.cuadra === false ? '<span style="color:#ffb547">⚠️ no cuadra: toca para ver</span>'
+          : `<span>${quien('Luis', una && REPARTO.luis(una))} <b>${mx(rp.dueno)}</b></span><span>${quien('Vicente', una && REPARTO.socio(una))} <b>${mx(rp.socio)}</b></span>${conCont ? `<span>contador <b>${mx(rp.contador)}</b></span>` : ''}`,
+        avs: [['L', '#8f6bff'], ['V', '#ff3fd8']],
+        det: [...pts.flatMap((p) => { const c = una ? '' : `${REPARTO.nombre(p)} · `, a = (n, x) => `${c}${n}${x ? ` · ${x}` : ''}`;
+          return [[a('Luis', REPARTO.luis(p)), +p.dueno, '#8f6bff'], [a('Vicente', REPARTO.socio(p)), +p.socio, '#ff3fd8'],
+            ...(Math.abs(+p.contador) > 0.004 ? [[`${c}Contador ${REPARTO.p100(p.parte_contador)} (de Vicente, aparte)`, +p.contador, '#ffb547']] : [])]; }),
+          ...(una || !rp ? [] : [['Luis · total', +rp.dueno, '#8f6bff'], [`Vicente · total${conCont ? ' sin el contador' : ''}`, +rp.socio, '#ff3fd8']]),
+          ...cortesDet(d.us), ...(rp && vic && +vic.comision ? [['Vicente · sus comisiones', vic.comision, '#ff3fd8'], ['Vicente · utilidad + comisiones', +rp.socio + +vic.comision, '#ff3fd8']] : []),
           ...pv.filter((x) => x !== vic && +x.comision > 0).map((x) => [`${x.nombre} · comisiones`, x.comision, color(x)])],
-        nota: 'El número grande es la utilidad total: 80% de Luis más 20% de Vicente. Las comisiones ya se restaron antes de repartirla, por eso van aparte.' },
+        nota: d.us?.cuadra === false ? `⚠️ ${d.us.problema}`
+          : ['El número grande es la utilidad total. Cada venta va en la bolsa de sus piezas y lo viejo sale primero.', ...pts.filter((p) => !p.fijo).map((p) => `${REPARTO.regla(p)}.`),
+              REPARTO.quedan(d.us), REPARTO.generales(d.us), 'Las comisiones ya se restaron antes de repartirla, por eso van aparte.'].filter(Boolean).join(' ') },
       { k: 'comisiones', t: 'Comisiones', c: '#ff3fd8', f: 1, v: vt.comisiones, ir: '#/caja',
         sub: pv.filter((x) => +x.comision > 0).sort((a, b) => b.comision - a.comision).slice(0, 2).map((x) => `<span>${esc(x.nombre)} <b>${mx(x.comision)}</b></span>`).join(''),
         det: [...pv.filter((x) => +x.comision > 0).map((x) => [x.nombre, x.comision, color(x)]), ['Por pagar hoy (todas)', R.dinero.por_pagar_comisiones, null, 'i']] },
