@@ -1170,7 +1170,8 @@ VIEWS['ventas'] = async (v, q) => {
       r = await API.rpc('registrar_venta', {
         p_cliente: cliente, p_metodo: metodo, p_vendedor: admin ? vendId : null, p_tipo: tipo,
         p_items: cart.map((l) => ({ opcion_id: l.opcion_id, cantidad: l.cantidad, promo: l.promo })),
-        p_nota: $('#nota', v).value || null, p_telefono: $('#telefono', v).value || null,
+        p_nota: [pedBot && `Pedido del bot #${pedBot.id}`, $('#nota', v).value.trim()].filter(Boolean).join(' · ') || null,   // así la venta nace con el número del pedido
+        p_telefono: $('#telefono', v).value || null,
         p_descuento: descuento(),
         p_efectivo: metodo === 'mixto' ? ef : null, p_extra: ex,
         p_municipio: tipo === 'paqueteria' ? munId : null,
