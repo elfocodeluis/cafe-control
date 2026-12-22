@@ -12,8 +12,9 @@
     recarga: { e: '📱', t: 'Recarga', s: '$100, una al mes', c: '#3fe4ff' },
     insumos: { e: '🧺', t: 'Insumos', s: 'hasta $5,000 por semana', c: '#45ffb0' },
     renta: { e: '🏠', t: 'Renta', s: 'se cobra sola cada lunes', c: '#8f6bff' },
+    recoleccion: { e: '🚚', t: 'Recolección', s: '$2,000 fijos por misión', c: '#5cc8ff' },   // misión de recolección de la recarga (regla de Luis, 21 dic: fijo, no más)
   };
-  const ORDEN = ['gas', 'mandado', 'taxi', 'propina', 'ml', 'recarga', 'insumos', 'renta'];
+  const ORDEN = ['gas', 'mandado', 'taxi', 'propina', 'ml', 'recarga', 'insumos', 'renta', 'recoleccion'];
   const ML_CATS = [['bolsas', '🛍️ Bolsas'], ['empaque', '📦 Empaque'], ['insumos', '🧺 Insumos']];
   const botonDe = (g) => g.boton || (g.categoria === 'gasolina' ? 'gas' : g.categoria === 'taxis' ? 'taxi' : g.categoria === 'propinas' ? 'propina' : g.categoria === 'recarga' ? 'recarga' : g.categoria === 'renta' ? 'renta'
     : g.beneficiario === 'Mercado Libre' ? 'ml' : 'insumos');
@@ -66,6 +67,12 @@
     catch (e) { return toast(e.message, true); }
     const R = T.reglas;
     R.mandado = MD;
+    // 🚚 recolección: montos de config y a quién se le paga (las personas de la tesorería; McLovin primero)
+    const RC = await API.rpc('recoleccion_montos').catch(() => ({ pago: 2000, ultima: null }));
+    const esVicente = (x) => /mclovin|vicente/i.test(`${x.usuario || ''} ${x.nombre || ''}`);
+    const PARA = (d.vendedores || []).slice().sort((a, x) => esVicente(x) - esVicente(a));
+    // 🧾 a su utilidad: los administradores socios (McLovin primero)
+    const SOC = ((await API.rpc('utilidad_socios').catch(() => null))?.socios || []).slice().sort((a, x) => esVicente(x) - esVicente(a));
     modal(`<div class="cs-form"><h2>🧾 Registrar gasto</h2>
       <div class="muted small">Se guarda con <b>doble llave</b>: tu firma lo propone y se hace cuando firma el otro administrador. Mientras, no toca el banco ni el efectivo.</div>
       <div class="cs-tipos" role="radiogroup" aria-label="Tipo de gasto">${ORDEN.map((k) => { const b = BOT[k]; const m = medidor(k, R); return `<button type="button" role="radio" aria-checked="${k === boton}" class="cs-tipo ${k === boton ? 'on' : ''}" data-b="${k}" style="--c:${b.c}">
@@ -109,16 +116,23 @@
           <label class="field"><span>Descripción <i class="muted">(opcional)</i></span><textarea name="desc" rows="2" maxlength="200" placeholder="Para qué es, detalles…"></textarea></label>` : ''}
         ${b === 'ml' ? '<label class="field"><span>Detalle de la compra</span><textarea name="det" rows="2" maxlength="200" required placeholder="Ej. 1200 bolsas kraft para medias"></textarea></label>' : ''}
         ${b === 'taxi' ? '<label class="field"><span>¿Qué viaje fue?</span><input name="det" maxlength="200" required placeholder="Ej. Uber a Polanco, entrega de pedido"></label>' : ''}
+        ${b === 'recoleccion' ? `<div class="cs-info" style="--c:${BOT.recoleccion.c}">🚚 Misión de recolección de la recarga: ${money0(RC.pago)} fijos para quien la recoge (si lleva ayudantes, los paga él)${RC.ultima ? ` · la última fue el ${esc(fecha(RC.ultima))}` : ''}</div>
+          <div class="field"><span>¿A quién se le paga?</span><div class="pick-row" id="csrpara">${PARA.map((x, i) => `<button type="button" class="pick ${i === 0 ? 'on' : ''}" data-p="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}</button>`).join('')}</div></div>
+          <label class="field"><span>¿Qué recarga fue?</span><input name="det" maxlength="200" minlength="8" required placeholder="Ej. recarga 2 del proveedor principal"></label>` : ''}
+        ${b === 'gas' ? '<label class="field" id="csgpas" hidden><span>⛽ ¿De qué días o envíos es? <i class="muted">gasolina de días pasados</i></span><input name="gpas" maxlength="200" minlength="8" placeholder="Ej. 7 envíos del 17 y 18 dic"></label>' : ''}
         ${b === 'propina' ? `<label class="field"><span>¿De qué paquetería?</span><input name="ben" maxlength="120" autocomplete="off" required placeholder="Ej. Estafeta, sucursal Centro"></label>
           <label class="field"><span>Detalle <i class="muted">(opcional)</i></span><input name="det" maxlength="200" placeholder="Ej. 6 envíos del viernes"></label>` : ''}
-        <label class="field"><span>Monto</span><input name="m" type="number" min="0.01" step="any" inputmode="decimal" class="input-big" required value="${b === 'recarga' ? +R.recarga.monto : ''}"></label>
+        <label class="field"><span>Monto</span><input name="m" type="number" min="0.01" step="any" inputmode="decimal" class="input-big" required value="${b === 'recarga' ? +R.recarga.monto : b === 'recoleccion' ? +RC.pago : ''}" ${b === 'recoleccion' ? 'readonly' : ''}></label>
         <div class="field"><span>¿De dónde sale?</span><div class="pick-row" id="csorig">
           <button type="button" class="pick on" data-o="banco"><span class="mini-ava mini-of">🏦</span>Banco<small>${money0(d.banco)}</small></button>
+          ${SOC.length ? '<button type="button" class="pick" data-o="utilidad" title="Cuando no trae efectivo de la tienda: no sale dinero, se le suma a su utilidad"><span class="mini-ava mini-of">🧾</span>A su utilidad<small>no sale dinero</small></button>' : ''}
           ${conEf.map((x) => `<button type="button" class="pick" data-o="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>Efectivo de ${esc(x.nombre)}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}
-          <button type="button" class="pick cs-bolsa" data-o="bolsa" ${bolsa.permitida ? '' : 'disabled'} title="${esc(porQue || 'Lo pagas tú y el negocio te lo regresa solo')}"><span class="mini-ava mini-of">👛</span>De mi bolsa<small>${bolsa.permitida ? 'te lo regresa el negocio' : esc(porQue)}</small></button>
+          <button type="button" class="pick cs-bolsa" data-o="bolsa" ${bolsa.permitida && b !== 'recoleccion' ? '' : 'disabled'} title="${esc(porQue || 'Lo pagas tú y el negocio te lo regresa solo')}"><span class="mini-ava mini-of">👛</span>De mi bolsa<small>${bolsa.permitida ? 'te lo regresa el negocio' : esc(porQue)}</small></button>
           <button type="button" class="pick" data-o="mixto" ${conEf.length ? '' : 'disabled'}><span class="mini-ava mini-of">🔀</span>Mixto<small>efectivo + banco</small></button></div>
           <div id="csmix" hidden>${conEf.length > 1 ? `<div class="pick-row" id="csmixv" style="margin-top:8px">${conEf.map((x) => `<button type="button" class="pick ${x.vendedor_id === mixV ? 'on' : ''}" data-mv="${x.vendedor_id}"><span class="mini-ava">${avatar(x)}</span>${esc(x.nombre)}<small>trae ${money0(x.en_poder)}</small></button>`).join('')}</div>` : ''}
             <label class="field" style="margin-top:8px"><span>💵 ¿Cuánto sale del efectivo? <i class="muted">el resto, del banco</i></span><input name="ef" type="number" min="1" step="any" inputmode="decimal"></label></div>
+          ${b !== 'recoleccion' && SOC.length ? `<div id="csutil" hidden><div class="pick-row" style="margin-top:8px">${SOC.map((x, i) => `<button type="button" class="pick ${i === 0 ? 'on' : ''}" data-u="${x.id}">🧾 ${esc(x.nombre)}</button>`).join('')}</div>
+            <div class="small cs-bolsa-txt">🧾 No sale dinero: queda el gasto y se le suma a su utilidad por cobrar. Solo si no trae efectivo de la tienda.</div></div>` : ''}
           <div class="small cs-bolsa-txt" id="csbolsa" hidden>👛 Lo pagas tú. El negocio te lo debe y, en cuanto te caiga efectivo del negocio (una venta, una comisión…), el sistema te lo regresa solo.</div>
         </div>
         <div class="cs-regla" id="csregla" hidden></div>
@@ -132,6 +146,8 @@
         $$('#csorig .pick', f).forEach((x) => x.classList.toggle('on', x.dataset.o === o));
         $('#csmix', f).hidden = o !== 'mixto';
         $('#csbolsa', f).hidden = o !== 'bolsa';
+        if ($('#csutil', f)) $('#csutil', f).hidden = o !== 'utilidad';
+        if ($('#csgpas', f)) { $('#csgpas', f).hidden = o !== 'utilidad'; f.gpas.required = o === 'utilidad'; }
         FX.tap(); revisa();
       };
       const revisa = () => {
@@ -139,8 +155,9 @@
         const w = $('#csregla', f);
         let err = '';
         // gasolina y mandados: la regla es candado (la base no deja proponer por encima del tope)
-        if (r && ['gas', 'mandado'].includes(b)) err = r;
-        const vo = !['banco', 'mixto', 'bolsa'].includes(origen) ? vx(origen) : null;
+        // (la gasolina «a su utilidad» es de días pasados: no pasa por el tope; la deciden las dos firmas)
+        if (r && ['gas', 'mandado'].includes(b) && !(b === 'gas' && origen === 'utilidad')) err = r;
+        const vo = !['banco', 'mixto', 'bolsa', 'utilidad'].includes(origen) ? vx(origen) : null;
         if (vo && monto() > +vo.en_poder + 0.005) err = `${vo.nombre} solo trae ${money0(vo.en_poder)} en efectivo`;
         if (origen === 'mixto') { const ef = +f.ef.value || 0, mv = vx(mixV); if (ef && mv && ef > +mv.en_poder + 0.005) err = `${mv.nombre} solo trae ${money0(mv.en_poder)}`; else if (ef && ef >= monto()) err = 'En mixto el efectivo va menos que el total'; }
         w.hidden = !r && !err;
@@ -151,6 +168,10 @@
       $$('#csorig .pick', f).forEach((x) => x.addEventListener('click', () => { if (!x.disabled) ponOrigen(x.dataset.o); }));
       $$('#csmixv .pick', f).forEach((x) => x.addEventListener('click', () => { mixV = x.dataset.mv; $$('#csmixv .pick', f).forEach((y) => y.classList.toggle('on', y === x)); revisa(); }));
       $$('#cscat .chip', f).forEach((x) => x.addEventListener('click', () => { cat = x.dataset.k; $$('#cscat .chip', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); }));
+      let para = PARA[0]?.vendedor_id || null;
+      $$('#csrpara .pick', f).forEach((x) => x.addEventListener('click', () => { para = x.dataset.p; $$('#csrpara .pick', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); }));
+      let utilPara = SOC[0]?.id || null;
+      $$('#csutil .pick', f).forEach((x) => x.addEventListener('click', () => { utilPara = x.dataset.u; $$('#csutil .pick', f).forEach((y) => y.classList.toggle('on', y === x)); FX.tap(); }));
       f.addEventListener('input', revisa);
       f.addEventListener('submit', (e) => e.preventDefault());
       // el formulario se dibuja después de abrir la ventana: su «Cerrar» no lo conectó modal() (Vicente, 15 dic)
@@ -161,18 +182,23 @@
           if (!f.reportValidity()) return false;
           const err = revisa(); if (err) { toast(err, true); return false; }
           if (origen === 'mixto' && !(+f.ef.value > 0)) { f.ef.focus(); toast('Escribe cuánto sale del efectivo', true); return false; }
-          const esEf = !['banco', 'mixto', 'bolsa'].includes(origen);
+          const esEf = !['banco', 'mixto', 'bolsa', 'utilidad'].includes(origen);
+          if (b === 'recoleccion') {
+            if (!para) { toast('Elige a quién se le paga', true); return false; }
+            return { recoleccion: true, p_para: para, p_detalle: f.det.value, p_cuenta: esEf ? 'caja' : origen,
+              p_vendedor: esEf ? origen : origen === 'mixto' ? mixV : null, p_efectivo: origen === 'mixto' ? +f.ef.value : null };
+          }
           return {
             p_boton: b, p_cuenta: esEf ? 'caja' : origen, p_monto: monto(),
-            p_vendedor: esEf ? origen : origen === 'mixto' ? mixV : null, p_efectivo: origen === 'mixto' ? +f.ef.value : null,
+            p_vendedor: esEf ? origen : origen === 'mixto' ? mixV : origen === 'utilidad' ? utilPara : null, p_efectivo: origen === 'mixto' ? +f.ef.value : null,
             p_categoria: b === 'ml' ? cat : null,
-            p_concepto: ['ml', 'taxi', 'propina', 'mandado'].includes(b) ? f.det.value : b === 'insumos' ? f.que.value : null,
+            p_concepto: ['ml', 'taxi', 'propina', 'mandado'].includes(b) ? f.det.value : b === 'insumos' ? f.que.value : b === 'gas' && origen === 'utilidad' ? f.gpas.value : null,
             p_beneficiario: b === 'insumos' || b === 'propina' ? f.ben.value : null,
             p_cantidad: b === 'insumos' ? f.cant.value || null : null, p_descripcion: b === 'insumos' ? f.desc.value || null : null,
           };
         },
         firmar: async (p) => {
-          const r = await API.rpc('proponer_gasto', p);
+          const r = p.recoleccion ? await API.rpc('proponer_recoleccion', (({ recoleccion, ...x }) => x)(p)) : await API.rpc('proponer_gasto', p);
           $$('input, textarea, #csorig .pick, #cscat .chip', f).forEach((x) => { x.disabled = true; });
           const otro = (r.admins || []).filter((a) => !a.firmo).map((a) => corto(a.nombre)).join(' y ');
           toast(`🔑 Firmaste ${r.resumen}. Falta la firma de ${otro}: hasta entonces no se mueve nada.`);
