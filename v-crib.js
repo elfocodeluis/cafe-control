@@ -2,6 +2,7 @@
    lo que le deben, lo que debe, sus ventas, sus entregas, lo que ha vendido y lo que trae.
    Solo la ven él y Luis (dueño). No guarda ni cambia nada: usa las mismas consultas de administrador de Home, Caja y
    Ventas, así que los números son los mismos que allá. Las firmas se firman aquí con la misma doble llave.
+   Fase 2 (22 dic): arriba «Hoy me toca», luego 4 números; lo de hoy va aparte de lo que cambia con las fechas.
    Interruptor: borra en index.html las líneas de crib.css y v-crib.js (y regresa las firmas a v-home.js). */
 (() => {
   const ES_MC = (x) => /mclov/i.test(`${x?.usuario || ''} ${x?.nombre || ''}`);
@@ -19,25 +20,28 @@
     const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
     if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
     const id = yo.vendedor_id;
-    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, entMas, movs] = await Promise.all([
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, entMas, movs, pedidos, envios] = await Promise.all([
       API.rpc('resumen', p), API.rpc('creditos_periodo', p),
       API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
       API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
       API.rpc('gastos_pendientes_abiertos'), API.rpc('deudores'), API.rpc('entregas_bitacora', { ...p, p_hasta: new Date(+new Date(r.hasta) + 30 * 864e5).toISOString() }),
       API.rpc('movimientos_lista', p),
+      // «Hoy me toca»: si una falla, esa línea lo dice y lo demás del panel sigue
+      API.rpc('pedidos_bot_mios', { p_vendedor: id }).catch(() => null), API.rpc('envios_pendientes').catch(() => null),
     ]);
     const us = await API.rpc('utilidad_socios', p).catch(() => null);   // ✂️ cortes (15 dic)
     // se piden 30 días de más: una venta con fecha de un día pudo registrarse (y surtirse) después
     const ent = entMas.filter((e) => new Date(e.fecha) < new Date(r.hasta));
-    const misDeudas = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '') && +x.saldo > 0);
+    const deProv = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '')), misDeudas = deProv.filter((x) => +x.saldo > 0);
     return {
       yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, entMas, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), origen: origenVentas(entMas.filter((e) => e.vendedor_id === id), ventas),
       ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
       todos: { total: +res.ventas.total || 0, piezas: suma(gente, (x) => x.piezas), cuadra: Math.abs(suma(gente, (x) => x.total) - (+res.ventas.total || 0)) < 1 },
       partes: partesUtilidad(res, cred),
-      prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String(misDeudas[0]?.proveedor || '').trim().toUpperCase() },
+      prov: { saldo: suma(misDeudas, (x) => x.saldo), n: misDeudas.length, clave: String((misDeudas[0] || deProv[0])?.proveedor || 'McLovin').trim().toUpperCase() },
       bolsa: gastos.filter((g) => g.persona_id === id),
+      pedidos, envios: envios && envios.filter((x) => x.vendedor === yo.nombre),
       retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
       cortado: +(us?.socios?.find((a) => a.id === id)?.cobrada_periodo || 0),
@@ -201,6 +205,33 @@
     return `<b>${pc(t.total, todos.total)}</b> de todo lo vendido${clave === 'todo' ? ' desde el 10 nov' : ''}${piezas}`;
   }
 
+  // «Hoy me toca» (Vicente, 22 dic): lo que sigue, no cuánto. No depende de las fechas; cada línea lleva a donde se resuelve.
+  // firmas = decisiones de doble llave pendientes, o null si no se pudieron revisar. Los montos van en su tarjeta, no aquí.
+  function tocaHTML(d, firmas) {
+    const mio = ES_MC(ME), ped = d.pedidos || [], trae = Math.max(0, +d.yo.en_poder || 0);
+    const listos = ped.filter((p) => p.listo), asig = ped.filter((p) => !p.listo && p.estado === 'asignado');
+    const enviar = asig.filter((p) => p.tipo === 'municipio'), entregar = asig.filter((p) => p.tipo !== 'municipio');
+    const falta = ped.filter((p) => !p.listo && p.estado !== 'asignado'), firmar = (firmas || []).filter((x) => x.admins.some((a) => a.id === d.id && !a.firmo));
+    const quienes = (l, f) => l.slice(0, 3).map(f).join(' · ') + (l.length > 3 ? ` · y ${l.length - 3} más` : '');
+    const deP = (l) => quienes(l, (p) => `#${p.id} ${esc(p.cliente || 'sin nombre')}`);
+    const vender = `href="#/ventas?v=${encodeURIComponent(d.id)}"`;
+    const filas = [
+      [firmar.length, '🔑', uno(firmar.length, 'decisión por firmar', 'decisiones por firmar'), quienes(firmar, (x) => esc(x.resumen)), 'data-ir="firmas"'],
+      [listos.length, '⭐', uno(listos.length, 'pedido por confirmar como venta', 'pedidos por confirmar como venta'), deP(listos), vender],
+      [entregar.length, '🛵', uno(entregar.length, 'pedido por entregar', 'pedidos por entregar'), deP(entregar), vender],
+      [enviar.length, '📦', uno(enviar.length, 'pedido por enviar', 'pedidos por enviar'), deP(enviar), vender],
+      [falta.length, '⏳', uno(falta.length, 'pedido detenido', 'pedidos detenidos'), quienes(falta, (p) => `#${p.id}: ${esc(p.falta || 'falta un dato')}`), vender],
+      [d.envios?.length, '🚚', uno(d.envios?.length || 0, 'paquete sin marcar como enviado', 'paquetes sin marcar como enviados'), quienes(d.envios || [], (x) => `venta ${folio(x.venta_id)} ${esc(x.cliente || '')}`), `href="#/ventas?v=${encodeURIComponent(d.id)}"`],
+      [trae > 0, '🏧', 'Efectivo de la empresa por entregar', money0(trae), 'data-ir="debo"'],
+    ].filter((x) => x[0]);
+    const sinVer = [!firmas && 'las firmas', !d.pedidos && 'los pedidos del bot', !d.envios && 'los paquetes'].filter(Boolean);
+    return `<section class="card crib-toca"><div class="card-head"><h2>${mio ? 'Hoy me toca' : 'Hoy le toca a McLovin'}</h2></div>
+      <div class="crib-tl">${filas.map(([, ic, t, sub, a]) => { const tag = a.startsWith('href') ? 'a' : 'button';
+        return `<${tag} ${tag === 'button' ? 'type="button" ' : ''}class="crib-tq" ${a}><span aria-hidden="true">${ic}</span><span><b>${t}</b><small>${sub}</small></span><i aria-hidden="true">›</i></${tag}>`; }).join('')}</div>
+      ${!filas.length && !sinVer.length ? '<p class="crib-nada">✓ Nada pendiente por ahora</p>' : ''}
+      ${sinVer.length ? `<p class="crib-n">⚠️ No se pudieron revisar ${sinVer.join(', ')}. Vuelve a abrir la pantalla.</p>` : ''}</section>`;
+  }
+
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
     const t = totalesVentas(ventas), mi20 = d.neta * SOCIO, parte = mi20 - d.cortado;
@@ -212,16 +243,27 @@
     const dep = suma(d.dash.depositos, (x) => x.monto), maxP = Math.max(1, ...t.lista.map((x) => x.piezas));
     const espera = suma(ventas.filter((x) => !x.verificada), (x) => +x.comision - retenido(x));
     const cred = suma(d.creditos, (x) => x.por_cobrar);
-    return `<div class="kpis kpis-g4 crib-k">
-        ${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
-        ${kpi('Mis comisiones', cuenta(t.comision), `ganadas ${per} · ${comDeben ? `por pagarme hoy ${money0(comDeben)}` : 'hoy no me deben ninguna ✓'}`, { click: 'comisiones' })}
-        ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, { click: 'ventas', det: miParteHTML(t, d.todos, r.clave) })}
-        ${kpi('Mi inventario', cuenta(pz, 'n') + ' pz', `hoy · vale ${money0(valor)} al público`, { click: 'inventario' })}
-        ${kpi('Me deben', cuenta(deben), 'hoy · sin contar mis utilidades', { click: 'deben' })}
-        ${kpi('Mis préstamos', cuenta(d.prestamo), d.prestamo ? 'hoy · lo que falta devolver' : 'hoy · no debes préstamos', { cls: d.prestamo ? 'warn' : '', click: 'debo' })}
-        ${kpi('Debo en total', cuenta(debo), `hoy · préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}
-      </div>
-      <div class="crib-g">
+    const hoy = `${kpi('A mi favor', cuenta(deben), 'comisiones y gastos de mi bolsa · sin contar utilidades', { click: 'deben' })}
+      ${kpi('Debo', cuenta(debo), `préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}`;
+    const periodo = `${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
+      ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz · mi comisión <b>${money0(t.comision)}</b>`, { click: 'ventas', det: miParteHTML(t, d.todos, r.clave) })}`;
+    const detHoy = `
+      ${sec('deben', '🤝 A mi favor', `<b class="crib-t">${money0(deben)}</b>`, `
+        ${d.prov.n ? fila('Cuenta de proveedor McLovin', `${uno(d.prov.n, 'compra', 'compras')} con saldo`, d.prov.saldo, '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>') : ''}
+        ${fila('Comisiones por pagarme', 'de transferencias ya verificadas', comDeben)}
+        ${fila('Gastos que pagué de mi bolsa', d.bolsa.length ? uno(d.bolsa.length, 'gasto sin reembolsar', 'gastos sin reembolsar') : 'nada pendiente', bolsa)}
+        ${d.creditos.length ? `<details class="crib-d"><summary>Clientes con crédito a mi nombre <b>${money0(cred)}</b></summary>
+          ${d.creditos.map((x) => fila(esc(x.cliente || 'Sin nombre'), `venta ${folio(x.id)} · ${fecha(x.fecha)}`, x.por_cobrar)).join('')}
+          <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que está a tu favor.</p></details>` : ''}
+        ${d.prov.n ? '' : '<button type="button" class="crib-lk" data-prov>📜 Historial de cuando fui proveedor</button>'}`)}
+      ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
+        ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm btn-primary" data-devprest>↩️ Devolví</button> <button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
+        ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae, `${trae > 0 ? '<button type="button" class="btn btn-sm btn-primary" data-midep>🏧 Ya deposité</button> ' : ''}<button type="button" class="btn btn-sm" data-efec>📜 Desglose</button>`)}
+        ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
+          ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
+      ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
+        ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}`;
+    const detPer = `
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
         ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
         ${fila('Mi 20 %', per, mi20, '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>')}
@@ -232,22 +274,7 @@
       ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
         ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
         ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}
-        ${fila('Por pagarme hoy', comDeben ? 'de transferencias ya verificadas · también está en «Me deben»' : 'todo pagado ✓', comDeben)}
         <p class="crib-n">En las ventas en efectivo tomas tu comisión al cobrar.</p>`)}
-      ${sec('deben', '🤝 Me deben', `<b class="crib-t">${money0(deben)}</b>`, `
-        ${fila('Cuenta de proveedor McLovin', d.prov.n ? `${uno(d.prov.n, 'compra', 'compras')} con saldo` : 'sin saldo', d.prov.saldo, d.prov.n ? '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>' : '')}
-        ${fila('Comisiones por pagarme', 'de transferencias ya verificadas', comDeben)}
-        ${fila('Gastos que pagué de mi bolsa', d.bolsa.length ? uno(d.bolsa.length, 'gasto sin reembolsar', 'gastos sin reembolsar') : 'nada pendiente', bolsa)}
-        ${d.creditos.length ? `<details class="crib-d"><summary>Clientes con crédito a mi nombre <b>${money0(cred)}</b></summary>
-          ${d.creditos.map((x) => fila(esc(x.cliente || 'Sin nombre'), `venta ${folio(x.id)} · ${fecha(x.fecha)}`, x.por_cobrar)).join('')}
-          <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que te deben a ti.</p></details>` : ''}`)}
-      ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
-        ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm btn-primary" data-devprest>↩️ Devolví</button> <button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
-        ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae, `${trae > 0 ? '<button type="button" class="btn btn-sm btn-primary" data-midep>🏧 Ya deposité</button> ' : ''}<button type="button" class="btn btn-sm" data-efec>📜 Desglose</button>`)}
-        ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
-          ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
-      ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
-        ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}
       ${sec('almacen', '📦 Lo que me entregaron y devolví', `<span class="muted small">${per}</span>`, almacenHTML(d.almacen, per))}
       ${sec('vendido','☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
         ? `<ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul>` : vacio(`Sin ventas · ${per}`))}
@@ -255,7 +282,9 @@
         <div class="crib-3"><div><b>${fnum(env.length)}</b><small>locales</small></div><div><b>${fnum(paq.length)}</b><small>por paquetería</small></div><div><b>${fnum(mano)}</b><small>en mano</small></div></div>
         ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}`)}
       ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventasHTML(ventas, d.origen, per))}
-      </div>`;
+`;
+    return { hoy, periodo, det: `<h2 class="crib-gt">Detalle de hoy</h2><div class="crib-g">${detHoy}</div>
+      <h2 class="crib-gt">Detalle del periodo <small>${per}</small></h2><div class="crib-g">${detPer}</div>` };
   }
 
   // ↩️ Devolución de préstamo desde la Crib (Vicente, 16 dic). Es dinero que ya llegó al banco del negocio:
@@ -286,20 +315,32 @@
     if (!puede()) throw new Error('Esta sección es solo para McLovin y Luis');
     v.innerHTML = `<div class="crib">
       <div class="page-head crib-h"><span class="crib-ava">${avatar({ usuario: 'mclovin', nombre: 'McLovin' })}</span>
-        <div><h1>McLovin Crib</h1><div class="muted small">${ES_MC(ME) ? 'Todo lo tuyo' : 'Todo lo de McLovin'} en un solo lugar</div></div>
-        <div class="crib-r">${rangoHTML('todo', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Todo']] })}</div></div>
-      <div data-firmas></div><div data-cuerpo></div></div>`;
+        <div><h1>McLovin Crib</h1><div class="muted small">${ES_MC(ME) ? 'Todo lo tuyo' : 'Todo lo de McLovin'} en un solo lugar</div></div></div>
+      <div data-toca></div><div data-firmas></div>
+      <div data-cuerpo><div class="crib-4">
+        <section><div class="crib-ph"><h2>Hoy</h2><small>no cambia con las fechas</small></div><div class="kpis crib-k" data-hoy></div></section>
+        <section><div class="crib-ph"><h2>Periodo</h2><div class="crib-r">${rangoHTML('todo', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Todo']] })}</div></div><div class="kpis crib-k" data-per></div></section></div>
+        <div data-det></div></div></div>`;
     const raiz = $('.crib', v), caja = $('[data-firmas]', v), cuerpo = $('[data-cuerpo]', v), rango = $('.crib-r', v);
-    let n = 0, r = leerRango(rango);
+    const pinta = (c) => { ['hoy', 'periodo', 'det'].forEach((k) => { $(`[data-${k === 'periodo' ? 'per' : k}]`, cuerpo).innerHTML = c[k] || ''; }); };
+    let n = 0, r = leerRango(rango), datos = null, llaves;   // llaves: undefined = aún no llega · null = falló
+    const ir = (el) => el?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'center' });
+    const pintarToca = () => {
+      if (!datos || llaves === undefined) return;
+      const box = $('[data-toca]', v), h = tocaHTML(datos, llaves);
+      if (box._h === h) return;   // sin cambios: no se repinta (no quita el foco)
+      box._h = h; box.innerHTML = h;
+      $$('[data-ir]', box).forEach((b) => b.addEventListener('click', () => ir(b.dataset.ir === 'firmas' ? caja : $(`[data-sec="${b.dataset.ir}"]`, cuerpo))));
+    };
     const cargar = async () => {
       const yo = ++n;
       raiz.setAttribute('aria-busy', 'true');
       try {
         const d = await traer(r);
         if (yo !== n) return;
-        cuerpo.innerHTML = cuerpoHTML(d, r);
+        pinta(cuerpoHTML(d, r)); datos = d; pintarToca();
         animarNumeros(cuerpo);
-        $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => $(`[data-sec="${b.dataset.kpi}"]`, cuerpo)?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'center' })));
+        $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => ir($(`[data-sec="${b.dataset.kpi}"]`, cuerpo))));
         $$('[data-alm]', cuerpo).forEach((b) => b.addEventListener('click', () => {
           const t = b.dataset.alm, s = b.closest('[data-sec]');
           $$('[data-alm]', s).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
@@ -321,7 +362,7 @@
         $('[data-midep]', cuerpo)?.addEventListener('click', () => window.avisarMiDeposito(d.yo.en_poder, cargar));
         $('[data-devprest]', cuerpo)?.addEventListener('click', () => devolverPrestamo(d, cargar));
       } catch (e) {
-        if (yo === n) cuerpo.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`;
+        if (yo === n) pinta({ det: `<div class="alert alert-err">${esc(e.message)}</div>` });
       } finally { if (yo === n) raiz.removeAttribute('aria-busy'); }
     };
     bindRango(rango, (x) => { r = x; cargar(); });
@@ -331,13 +372,13 @@
     const firmas = async () => {
       if (vistas !== null && !raiz.isConnected) return;   // ya salió de la sección
       try {
-        const k = (await DobleLlave.lista()).lista.filter((x) => x.estado === 'pendiente').map((x) => x.id).join();
+        llaves = (await DobleLlave.lista()).lista.filter((x) => x.estado === 'pendiente'); pintarToca();
+        const k = llaves.map((x) => x.id).join();
         if (k !== vistas) {
           vistas = k;
           await CajaSalidas.firmas(caja, () => { cargar(); clearTimeout(reloj); reloj = setTimeout(() => { vistas = '?'; firmas(); }, 1600); });
-          if (!k) caja.innerHTML = '<div class="crib-ok">🔑 No hay nada esperando firma ✓</div>';
         }
-      } catch { vistas ??= ''; /* se reintenta en la siguiente vuelta */ }
+      } catch { if (!llaves) { llaves = null; pintarToca(); } vistas ??= ''; /* se reintenta en la siguiente vuelta */ }
       clearTimeout(reloj); reloj = setTimeout(firmas, 30000);
     };
     firmas();

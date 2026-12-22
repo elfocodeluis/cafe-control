@@ -6,7 +6,28 @@
 .crib-ava { width: 56px; height: 56px; flex: none; }
 .crib-ava svg { width: 100%; height: 100%; border-radius: 50%; }
 .crib-r { margin-left: auto; }
-.crib-ok { margin-bottom: 16px; font-size: 14px; color: var(--muted); }
+/* fase 2 (22 dic): «Hoy me toca», y los 4 números en dos grupos: hoy / periodo */
+.crib-toca { margin-bottom: 16px; }
+.crib-toca .card-head { margin-bottom: 6px; }
+.crib-tq { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.crib-tq:first-child { border-top: 0; }
+.crib-tq > span:first-child { flex: none; width: 26px; font-size: 20px; text-align: center; }
+.crib-tq > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.crib-tq small { display: block; font-size: 12.5px; color: var(--muted); }
+.crib-tq i { font-style: normal; font-size: 20px; color: var(--muted); }
+.crib-tq small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+@media (min-width: 901px) { .crib-tl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; } .crib-tl .crib-tq:nth-child(2) { border-top: 0; } }
+.crib-nada { margin: 0; font-size: 14px; color: var(--muted); }
+.crib-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.crib-4 > section { display: flex; flex-direction: column; min-width: 0; }
+.crib-ph { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-height: 44px; margin-bottom: 8px; }
+.crib-ph h2, .crib-gt { margin: 0; font-size: 17px; }
+.crib-ph small, .crib-gt small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.crib-gt { margin: 12px 0; }
+.crib .crib-k { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* con el mouse encima, el vidrio general le quitaba el azul y el texto blanco no se leía */
+.crib .kpi.hl.click:hover { background: radial-gradient(120% 140% at 0% 0%, var(--brand-2), var(--brand)); }
+.crib-lk { min-height: 40px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .crib-g { columns: 2; column-gap: 16px; }
 .crib-s { break-inside: avoid; margin: 0 0 16px; }
 .crib-s h3 { margin: 16px 0 4px; font-size: 14px; }
@@ -57,11 +78,9 @@
 .crib-e > small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .crib-ep { display: flex; flex-wrap: wrap; gap: 2px 14px; font-variant-numeric: tabular-nums; }
 .crib-em { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
-/* 7 tarjetas: la primera ocupa dos lugares para que no quede un hueco */
-.crib-k .kpi:first-child { grid-column: span 2; }
+@media (max-width: 1100px) { .crib-4 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .crib-g { columns: 1; } }
 @media (max-width: 560px) {
-  .crib-k { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crib-r { margin-left: 0; width: 100%; }
   .crib-seg button { padding: 6px 2px; font-size: 13px; }
 }
