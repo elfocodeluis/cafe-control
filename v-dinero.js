@@ -506,16 +506,12 @@ VIEWS['caja'] = async (v, q) => {
           ${g.motivo_cola ? `<span class="cs-fc-r">⚠ ${esc(g.motivo_cola)}</span>` : ''}
           ${g.boton === 'prestamo' && g.cuenta === 'banco' ? `<span class="cs-fc-r">🏦 Al aprobar baja el <b>banco</b> ${money0(g.monto)}. El efectivo que trae ${esc(g.solicitante)} <b>no cambia</b>.</span>` : ''}
           ${g.boton === 'prestamo' && g.cuenta === 'banco' && /efectivo|traigo|traes|trae|en mano|cash/i.test(g.concepto || '') ? `<span class="cs-fc-r" style="color:var(--warn)">⚠️ La nota habla de efectivo, pero esto sale del banco. Si era de su efectivo, recházalo y regístralo con «💵 De su efectivo».</span>` : ''}</div></div>
-        <div class="cs-fc-a">${ME?.dueno ? `${g.boton === 'renta' ? '<button type="button" class="btn btn-sm" data-gutil title="Cuando McLovin no trae efectivo de la tienda: no sale dinero del banco, se le suma a su utilidad">🧾 A la utilidad de McLovin</button>' : ''}<button type="button" class="btn btn-sm btn-primary" data-gok>✓ Aprobar</button><button type="button" class="btn btn-sm btn-ghost cs-no" data-gno>✕ Rechazar</button>` : ''}</div></article>`).join('')}</div></section>`;
+        <div class="cs-fc-a">${ME?.dueno ? `<button type="button" class="btn btn-sm btn-primary" data-gok>✓ Aprobar</button><button type="button" class="btn btn-sm btn-ghost cs-no" data-gno>✕ Rechazar</button>` : ''}</div></article>`).join('')}</div></section>`;
     L.forEach((g) => {
       const card = $(`[data-g="${g.id}"]`, box);
       $('[data-gok]', card)?.addEventListener('click', (e) => run(e.currentTarget, async () => {
         if (!confirm(`¿Apruebas ${g.concepto} por ${money0(g.monto)}? ${g.cuenta === 'banco' ? `Sale del BANCO ahora; el efectivo de ${g.solicitante} no cambia.` : 'Se registra ahora.'}`)) return;
         await API.rpc('aprobar_gasto', { p_id: g.id }); toast(`Aprobado: ${g.concepto} · ${money0(g.monto)}`); load();
-      }));
-      $('[data-gutil]', card)?.addEventListener('click', (e) => run(e.currentTarget, async () => {
-        if (!confirm(`¿${g.concepto} por ${money0(g.monto)} a la utilidad de McLovin? No sale dinero del banco: queda el gasto de renta y a McLovin se le suma ${money0(g.monto)} a lo que se le debe de utilidad.`)) return;
-        await API.rpc('aprobar_renta_a_utilidad', { p_id: g.id }); toast(`🧾 Renta a la utilidad de McLovin · ${money0(g.monto)}`); load();
       }));
       $('[data-gno]', card)?.addEventListener('click', async () => {
         const m = await pedirTexto('✕ Rechazar', `${g.concepto} · ${money0(g.monto)}\nNo se mueve nada. ${g.solicitante} verá el motivo.`, 'Motivo', 'Rechazar');
