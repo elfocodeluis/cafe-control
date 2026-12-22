@@ -108,3 +108,21 @@
 .crib-dk { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .crib-dk0 { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
 .crib-dt { margin-top: 4px; padding-top: 8px !important; border-top: 1px solid var(--border); font-weight: 600; }
+
+/* Lote 1 contra lote 2 (22 dic, crib-lotes.js) */
+.cl { break-inside: auto; }
+.cl .card-head { flex-wrap: wrap; gap: 8px; }
+.cl-l { margin: 8px 0 12px; padding: 10px 12px; border-left: 3px solid var(--muted); font-size: 14px; line-height: 1.45; }
+.cl-l[data-tono="sube"], .cl-l[data-tono="baja"] { border-left-color: var(--brand); }
+.cl-f { margin: 0; padding: 0; list-style: none; max-height: 420px; overflow-y: auto; }
+.cl-f li { padding: 10px 0; border-top: 1px solid var(--border); }
+.cl-d { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 4px; font-size: 14px; }
+.cl-d small { color: var(--muted); font-size: 12.5px; }
+.cl-p { margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cl-b { display: grid; grid-template-columns: 46px minmax(0, 1fr) 72px 70px; align-items: center; gap: 8px; min-height: 22px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cl-b small, .cl-b em { font-size: 12.5px; font-style: normal; color: var(--muted); }
+.cl-b b, .cl-b em { text-align: right; }
+.cl-b i { height: 10px; }
+.cl-b i span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--muted); }
+.cl-2 i span { background: var(--brand); }
+.cl-r { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; }

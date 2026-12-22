@@ -394,7 +394,7 @@
       <div data-cuerpo><div class="crib-4">
         <section><div class="crib-ph"><h2>Hoy</h2><small>no cambia con las fechas</small></div><div class="kpis crib-k" data-hoy></div></section>
         <section><div class="crib-ph"><h2>Periodo</h2><div class="crib-r">${rangoHTML('todo', true, { quick: [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['todo', 'Todo']] })}</div></div><div class="kpis crib-k" data-per></div></section></div>
-        <div data-det></div></div></div>`;
+        <div data-lotes></div><div data-det></div></div></div>`;
     const raiz = $('.crib', v), caja = $('[data-firmas]', v), cuerpo = $('[data-cuerpo]', v), rango = $('.crib-r', v);
     const pinta = (c) => { ['hoy', 'periodo', 'det'].forEach((k) => { $(`[data-${k === 'periodo' ? 'per' : k}]`, cuerpo).innerHTML = c[k] || ''; }); };
     let n = 0, r = leerRango(rango), datos = null, llaves;   // llaves: undefined = aún no llega · null = falló
@@ -413,6 +413,7 @@
         const d = await traer(r);
         if (yo !== n) return;
         pinta(cuerpoHTML(d, r)); datos = d; pintarToca();
+        if (window.CribLotes) CribLotes.montar($('[data-lotes]', cuerpo), d.id);   // 📊 lote 1 contra lote 2; se carga aparte y no detiene lo demás
         animarNumeros(cuerpo);
         $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => ir($(`[data-sec="${b.dataset.kpi}"]`, cuerpo))));
         $$('details[data-mas]', cuerpo).forEach((x) => x.addEventListener('toggle', () => {
