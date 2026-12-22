@@ -23,3 +23,12 @@
   [data-hp] .tbl th, [data-hp] .tbl td { padding-left: 6px; padding-right: 6px; font-size: 13px; }
 }
 .hp-nota { margin: 3px 0; }
+/* «De dónde salen mis utilidades» → pago por pago: un renglón por día que se abre y se cierra */
+.hu-seg { display: flex; margin: 12px 0 4px; }
+.hu-seg button { flex: 1 1 auto; }
+.hu-dia { border-bottom: 1px solid var(--border); }
+.hu-dia summary { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 44px; padding: 6px 0; cursor: pointer; }
+.hu-dia summary b { display: inline-block; }
+.hu-dia summary b::first-letter { text-transform: uppercase; }
+.hu-dia summary small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hu-b { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; }

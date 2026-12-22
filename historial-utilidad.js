@@ -71,6 +71,7 @@ window.HistorialUtilidad = (() => {
         ${cuadraMeses && cuadraTarjeta ? `<p class="small">✓ Cuadra: la suma de los meses da ${money0(suma)} y tu ${Math.round(socio * 100)} % es lo mismo que la tarjeta.</p>`
           : `<div class="alert alert-warn">No cuadra: los meses suman ${money0(suma)}, el periodo da ${money0(total.neta)}${tarjeta != null ? ` y la tarjeta dice ${money0(tarjeta)}` : ''}. Avísale a Luis.</div>`}
         <p class="small muted">No es dinero apartado en una cuenta: es lo que ganó la empresa después de pagar todo. El dinero está en el banco, en el efectivo que traen los vendedores, en el café que queda y en lo que deben los clientes; tu parte sale de ahí cuando se te pague.</p>
+        ${window.PagosUtilidad?.boton || ''}
 
         <h3>Mes por mes</h3>
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Mes</th><th class="num">Ventas</th><th class="num">Costo</th><th class="num">Comisiones</th><th class="num">Gastos y otros</th><th class="num">Utilidad</th><th class="num">Mi ${Math.round(socio * 100)} %</th></tr></thead><tbody>
@@ -86,7 +87,8 @@ window.HistorialUtilidad = (() => {
 
         <h3>En qué se fueron los gastos <span class="small muted">${money0(total.gastos)}</span></h3>
         ${gl.length ? `<ul class="crib-dl">${gl.map(([k, g]) => `<li>${esc(k)}<small>${g.n}</small><b>−${money0(g.m)}</b></li>`).join('')}</ul>` : '<div class="empty">Sin gastos</div>'}`;
+      window.PagosUtilidad?.enlazar(box, r);   // 📅 pago por pago: pagos-utilidad.js
     } catch (e) { box.innerHTML = `<div class="alert alert-err">${esc(e.message)}</div>`; }
   }
-  return { abrir };
+  return { abrir, GASTO };
 })();
