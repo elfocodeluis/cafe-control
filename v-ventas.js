@@ -554,6 +554,7 @@ VIEWS['ventas'] = async (v, q) => {
 
   // «☕ Cambiar producto» (Luis y Vicente, 14 dic): se entregó otro café o alguien se equivocó. El total no cambia y la
   // diferencia queda como descuento; lo propone un administrador y firma el otro. La base calcula y revisa todo.
+  // Si se acabó el producto y cumple las reglas (20261218_1900), se cambia al momento y el otro administrador firma después.
   const MOTIVOS_CAMBIO = ['Se acabó el producto que pidió', 'El vendedor se equivocó al registrar', 'El cliente se equivocó al pedir', 'El cliente prefirió otro'];
   function cambiarProductoBot(p) {
     const grupos = [...new Set(catalogo.map((o) => o.producto))];
@@ -577,34 +578,40 @@ VIEWS['ventas'] = async (v, q) => {
         <button type="button" class="btn btn-primary" data-si disabled>Pedir el cambio 🔑</button></div>`);
     const sel = $('#bpm', d), otro = $('#bpo', d), si = $('[data-si]', d), calc = $('[data-calc]', d);
     const leer = () => $$('[data-ren]', d).map((x) => ({ opcion_id: +$('[data-op]', x).value || null, cantidad: +$('[data-cant]', x).value || 0 }));
-    let n = 0, espera;
+    let n = 0, espera, calculo = null;
+    const pintaCalc = () => {
+      const r = calculo; if (!r) return;
+      const seAcabo = sel.value === MOTIVOS_CAMBIO[0], ya = seAcabo && r.escasez?.ok;
+      const base = +r.descuento > 0 ? `Catálogo ${money0(+r.catalogo + +r.envio)} · paga ${money0(r.total)} · queda un descuento de ${money0(r.descuento)}.` : 'Cuesta lo mismo: no hay descuento.';
+      calc.textContent = ya ? `${base} Se cambia ahora y el otro administrador lo revisa después.${+r.descuento > 0 ? ' Si no lo aprueba, el descuento lo debes tú.' : ''}`
+        : `${base} Cambia cuando firme el otro administrador${seAcabo && r.escasez?.por_que ? `: ${r.escasez.por_que}` : ''}.`;
+      si.textContent = ya ? 'Cambiar ahora ☕' : 'Pedir el cambio 🔑';
+    };
     const revisar = () => {
-      clearTimeout(espera); si.disabled = true;
+      clearTimeout(espera); si.disabled = true; calculo = null;
       const yo = ++n, its = leer();
       if (its.some((x) => !x.opcion_id)) { calc.textContent = 'Elige qué producto se entregó.'; return; }
       espera = setTimeout(async () => {
-        let txt, bien = false;
+        let txt, bien = false, r;
         try {
-          const r = await API.rpc('pedido_cambiar_producto', { p_pedido: p.id, p_items: its, p_motivo: null, p_probar: true });
+          r = await API.rpc('pedido_cambiar_producto', { p_pedido: p.id, p_items: its, p_motivo: null, p_probar: true });
           if (r.ya_estaba) txt = `🔑 ${r.mensaje}`;
-          else {
-            bien = true;
-            txt = `${+r.descuento > 0 ? `Catálogo ${money0(+r.catalogo + +r.envio)} · paga ${money0(r.total)} · queda un descuento de ${money0(r.descuento)}.` : 'Cuesta lo mismo: no hay descuento.'} Cambia cuando firme el otro administrador.`;
-          }
+          else bien = true;
         } catch (e) { txt = e.message; }
         if (yo !== n || !calc.isConnected) return;
-        calc.textContent = txt; si.disabled = !bien;
+        si.disabled = !bien;
+        if (bien) { calculo = r; pintaCalc(); } else calc.textContent = txt;
       }, 250);
     };
     $$('[data-op], [data-cant]', d).forEach((x) => x.addEventListener('input', revisar));
-    sel.addEventListener('change', () => { otro.classList.toggle('hidden', sel.value !== 'otro'); if (sel.value === 'otro') otro.focus(); });
+    sel.addEventListener('change', () => { otro.classList.toggle('hidden', sel.value !== 'otro'); if (sel.value === 'otro') otro.focus(); pintaCalc(); });
     $('[data-no]', d).addEventListener('click', () => d.close());
     si.addEventListener('click', async () => {
       const motivo = (sel.value === 'otro' ? otro.value : sel.value).trim();
       if (motivo.length < 4) return toast('Elige o escribe por qué se cambia', true);
       await run(si, async () => {
         const r = await API.rpc('pedido_cambiar_producto', { p_pedido: p.id, p_items: leer(), p_motivo: motivo });
-        d.close(); FX.llaveMedia?.(); toast(`🔑 Pedido #${p.id}: ${r.mensaje}`);
+        d.close(); if (r.aplicado) FX.exito?.(); else FX.llaveMedia?.(); toast(`${r.aplicado ? '☕' : '🔑'} Pedido #${p.id}: ${r.mensaje}`);
         await cargarTodo();
       });
     });

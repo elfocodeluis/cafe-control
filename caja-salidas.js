@@ -228,7 +228,7 @@
 
   /* ───────────── Firmas pendientes (todas las decisiones de doble llave) ───────────── */
   const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤', almacen: '📦', solicitud: '⏳' };
-  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
+  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', cambio_escasez: 'Aprobar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
   // acciones: solo esas (p. ej. ['almacen'] en la pantalla del almacén); sin acciones, todas
   async function firmas(box, alCambiar = () => {}, { acciones = null } = {}) {
     if (!box) return;
@@ -254,9 +254,12 @@
         etiqueta: ETQ[x.accion] || 'Firmar',
         alHecho: () => { toast(`Hecho: ${x.resumen}`); alCambiar(); }, alDesaparecer: alCambiar }));
       $('[data-no]', card)?.addEventListener('click', async () => {
-        const m = await pedirTexto('✕ No lo apruebo', `${x.resumen}\nSe cancela y no se mueve nada. ${corto(x.propuso)} verá el motivo.`, 'Motivo (opcional)', 'No lo apruebo', { opcional: true });
+        // un cambio por escasez ya se aplicó: rechazarlo no lo deshace, le carga el descuento a quien lo hizo
+        const esc1 = x.accion === 'cambio_escasez', debe = +x.params?.descuento || 0;
+        const que = esc1 ? `El pedido ya quedó cambiado y así se queda.${debe > 0 ? ` ${corto(x.propuso)} deberá ${money0(debe)} en efectivo.` : ''}` : 'Se cancela y no se mueve nada.';
+        const m = await pedirTexto('✕ No lo apruebo', `${x.resumen}\n${que} ${corto(x.propuso)} verá el motivo.`, 'Motivo (opcional)', 'No lo apruebo', { opcional: true });
         if (m === null) return;
-        try { await API.rpc('doble_llave_rechazar', { p_id: x.id, p_motivo: m || null }); FX.quitar?.(); toast('Cancelado: no se movió nada'); alCambiar(); }
+        try { await API.rpc('doble_llave_rechazar', { p_id: x.id, p_motivo: m || null }); FX.quitar?.(); toast(!esc1 ? 'Cancelado: no se movió nada' : debe > 0 ? `No aprobado: ${corto(x.propuso)} debe ${money0(debe)}` : 'No aprobado'); alCambiar(); }
         catch (e) { toast(e.message, true); }
       });
     });

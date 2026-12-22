@@ -4,6 +4,7 @@
 const EMO_CAT = CAT_ICO;
 // Tipos de ajuste (D-17): la base exige «Tipo · a quién o a dónde». Regalo y Cambio por defecto tienen su botón.
 const AJUSTE_TIPOS = ['Conteo físico', 'Dañado o roto', 'Regresado al proveedor', 'Otro'];
+const costoTxt = (p) => p.modo === 'gramos' ? `${money(p.costo_unidad)} / ${esc(p.unidad_compra)}` : `${money(p.costo_unidad)} / pieza`;
 const nivel = (p) => {
   const ref = p.modo === 'piezas' ? 100 : p.gramos_por_unidad == 1000 ? 10000 : 4 * p.gramos_por_unidad;
   const pct = Math.min(100, (p.stock / ref) * 100);
@@ -13,7 +14,6 @@ const nivel = (p) => {
 VIEWS['almacen'] = async (v) => {
   const alm = await API.rpc('almacen');
   const adm = alm.es_admin;
-  const costoTxt = (p) => p.modo === 'gramos' ? `${money(p.costo_unidad)} / ${esc(p.unidad_compra)}` : `${money(p.costo_unidad)} / pieza`;
   // Valor al público: con el precio más bajo por gramo/pieza (seguro) y con el más alto (vendiendo en piezas chicas)
   const pub = (p) => {
     const ps = p.presentaciones.filter((pr) => +pr.precio_pieza > 0);
@@ -219,79 +219,7 @@ VIEWS['almacen'] = async (v) => {
   // doble llave: entradas, ajustes y entregas a uno mismo esperan aquí la segunda firma
   if (adm && window.CajaSalidas) CajaSalidas.firmas($('#alm-firmas', v), () => route(), { acciones: ['almacen'] });
   if (adm && window.AlmControles) AlmControles.montar(v, alm);
-  $$('[data-ent]', v).forEach((b) => b.addEventListener('click', () => {
-    const p = prodDe(b.dataset.ent);
-    const unidad = p.modo === 'piezas' ? 'Piezas' : p.unidad_compra === 'kg' ? 'Kilos' : `Bolsas (${p.unidad_compra})`;
-    let pago = 'banco';
-    modal(`<h2>${EMO_CAT[p.categoria] || ''} Entrada de ${esc(p.sku)}</h2><div class="muted">Mercancía nueva que llega al almacén. Hay ${cant(p.stock, p.modo)}.</div>
-      <form id="fent">
-        ${adm ? `<div class="field"><span>🤝 ¿Quién nos lo vendió?</span>
-          <div class="chips" id="fprov"></div>
-          <input name="pv" maxlength="80" placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" autocomplete="off" hidden style="margin-top:8px">
-          <small>Opcional, salvo a consignación. Queda anotado en el movimiento.</small></div>` : ''}
-        <div class="row">
-          <label class="field"><span>${unidad}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal" class="input-big"></label>
-          ${adm ? `<label class="field"><span>Costo total (MXN)</span><input name="t" type="number" step="any" min="0" required inputmode="decimal" class="input-big"><small id="fcosto">Costo actual: ${costoTxt(p)}</small></label>` : ''}
-        </div>
-        ${adm ? `<div class="field"><span>¿Cómo se paga?</span>
-          <div class="tiles tiles-2" id="fpago">
-            <button type="button" class="tile tile-sm on" data-p="banco"><span class="tile-e">🏦</span><span class="tile-t">Pagado del banco</span><span class="tile-s">sale del banco ahora</span></button>
-            <button type="button" class="tile tile-sm" data-p="deuda"><span class="tile-e">🤝</span><span class="tile-t">A consignación</span><span class="tile-s">se debe al proveedor</span></button>
-            <button type="button" class="tile tile-sm" data-p=""><span class="tile-e">➖</span><span class="tile-t">No registrar pago</span><span class="tile-s">ya estaba pagado</span></button>
-          </div></div>` : ''}
-        <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="n" placeholder="Factura, lote…"></label>
-        <div class="muted small alm-llave">🔑 Se hace cuando firman los dos administradores.</div>
-        <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Proponer entrada</button></div>
-      </form>`);
-    const f = $('#fent', dlg);
-    let tocado = false;
-    if (adm) {
-      // proveedores conocidos como botones; «Otro» abre el campo para escribir uno nuevo. f.pv siempre trae el elegido
-      let provs = PROVEEDORES_BASE, otro = false;
-      const pintaProv = () => {
-        const sel = f.pv.value.trim().toUpperCase();
-        $('#fprov', dlg).innerHTML = provs.map((n) => `<button type="button" class="chip${!otro && n.toUpperCase() === sel ? ' on' : ''}" data-prov="${esc(n)}">${esc(n)}</button>`).join('')
-          + `<button type="button" class="chip${otro ? ' on' : ''}" data-otro>＋ Otro</button>`;
-        f.pv.hidden = !otro;
-        ponPrecio();
-      };
-      // proveedor con precio fijo: el costo total se calcula con ese precio; con los demás, con el costo actual
-      let fijo = null;
-      const calcula = () => { if (!tocado) f.t.value = f.c.value ? Math.round(f.c.value * (fijo ?? p.costo_unidad) * 100) / 100 : ''; };
-      const ponPrecio = () => {
-        const n = PROVEEDOR_PRECIO[f.pv.value.trim().toUpperCase()] ?? null;
-        if (n === fijo) return;
-        fijo = n; tocado = false; calcula();
-        $('#fcosto', dlg).textContent = fijo == null ? `Costo actual: ${costoTxt(p)}` : `Precio de ${f.pv.value.trim()}: ${money(fijo)} / ${p.modo === 'piezas' ? 'pieza' : p.unidad_compra}`;
-      };
-      f.pv.addEventListener('input', ponPrecio);
-      $('#fprov', dlg).addEventListener('click', (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if ('otro' in b.dataset) { otro = !otro; f.pv.value = ''; } else { f.pv.value = !otro && f.pv.value === b.dataset.prov ? '' : b.dataset.prov; otro = false; }
-        pintaProv(); if (otro) f.pv.focus();
-      });
-      pintaProv();
-      proveedoresConocidos().then((l) => { if (f.isConnected) { provs = l; pintaProv(); } });
-      f.t.addEventListener('input', () => (tocado = true));
-      f.c.addEventListener('input', calcula);
-      $$('#fpago .tile', dlg).forEach((x) => x.addEventListener('click', () => { pago = x.dataset.p; $$('#fpago .tile', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
-    }
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (adm && pago === 'deuda' && !f.pv.value.trim()) { $('#fprov', dlg).scrollIntoView({ block: 'center' }); return toast('Elige el proveedor al que se le debe', true); }
-      const prov = adm ? f.pv.value.trim() : '';
-      const nota = [prov && `Proveedor: ${prov}`, f.n.value.trim()].filter(Boolean).join(' · ');
-      await run($('.btn-primary', f), async () => {
-        const r = await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: nota || null,
-          p_pago: adm ? pago || null : null, p_proveedor: prov || null });
-        dlg.close();
-        if (r?.pendiente) { route(); return; }   // el aviso «espera la firma de …» ya salió
-        FX.exito();
-        toast(adm && pago === 'deuda' ? `Entrada registrada · se debe ${money(f.t.value)} a ${prov}` : 'Entrada registrada'); route();
-      });
-    });
-    f.c.focus();
-  }));
+  $$('[data-ent]', v).forEach((b) => b.addEventListener('click', () => abrirEntrada(prodDe(b.dataset.ent), adm)));
   $$('[data-det]', v).forEach((b) => b.addEventListener('click', () => {
     const p = prodDe(b.dataset.det);
     modal(`<h2>${EMO_CAT[p.categoria] || ''} ${esc(p.sku)} <span class="muted small">${esc(p.nombre)}</span></h2>
@@ -413,15 +341,96 @@ VIEWS['vendedores'] = async (v, q) => {
   await load();
 };
 
-/* ---------- proveedores para la entrada de mercancía ---------- */
+/* ---------- entrada de mercancía: la usan Almacén y Proveedores ---------- */
 const PROVEEDORES_BASE = ['Chinese'];   // salen siempre, aunque todavía no tengan compras
 const PROVEEDOR_PRECIO = { CHINESE: 600 };   // precio fijo por unidad de compra (pieza, kilo…), en cualquier producto
-// los de base + todos a los que se les ha comprado a deuda, sin repetir (McLovin no: lo suyo es la renta)
-async function proveedoresConocidos() {
-  const hoy = new Date().toLocaleDateString('en-CA');
-  const t = await API.rpc('tesoreria', { p_desde: hoy, p_hasta: hoy }).catch(() => null);
-  const m = new Map();
-  [...PROVEEDORES_BASE, ...(t?.deudas || []).map((x) => String(x.proveedor || '').trim())]
-    .forEach((n) => { const k = n.toUpperCase(); if (n && k !== 'PROVEEDOR' && !/MCLOV/.test(k) && !m.has(k)) m.set(k, n); });
-  return [...m.values()];
+const claveProv = (n) => String(n || '').trim().toUpperCase();
+// Lo que cobra un proveedor por un producto: su precio fijo o, si no tiene, el de la última vez que nos lo vendió (null = nunca)
+const precioProveedor = (compras, prov, producto) => PROVEEDOR_PRECIO[claveProv(prov)]
+  ?? (compras.find((c) => c.proveedor === claveProv(prov) && c.producto_id === producto && +c.precio > 0)?.precio ?? null);   // vienen de la más nueva a la más vieja
+// Nombres sin repetir, escritos como la última vez
+function nombresProveedores(compras) {
+  const m = new Map(PROVEEDORES_BASE.map((n) => [claveProv(n), n]));
+  compras.forEach((c) => { if (c.proveedor && c.proveedor !== 'PROVEEDOR' && !m.has(c.proveedor)) m.set(c.proveedor, c.nombre); });
+  return m;
+}
+
+// provIni y compras: proveedor ya elegido y lo que nos ha vendido (desde su ficha en Proveedores)
+function abrirEntrada(p, adm, provIni = '', compras = []) {
+  const unidad = p.modo === 'piezas' ? 'Piezas' : p.unidad_compra === 'kg' ? 'Kilos' : `Bolsas (${p.unidad_compra})`;
+  let pago = 'banco';
+  modal(`<h2>${EMO_CAT[p.categoria] || ''} Entrada de ${esc(p.sku)}</h2><div class="muted">Mercancía nueva que llega al almacén. Hay ${cant(p.stock, p.modo)}.</div>
+    <form id="fent">
+      ${adm ? `<div class="field"><span>🤝 ¿Quién nos lo vendió?</span>
+        <div class="chips" id="fprov"></div>
+        <input name="pv" maxlength="80" placeholder="Nombre del proveedor" aria-label="Nombre del proveedor" autocomplete="off" hidden style="margin-top:8px">
+        <small>Opcional, salvo a consignación. Queda anotado en el movimiento.</small></div>` : ''}
+      <div class="row">
+        <label class="field"><span>${unidad}</span><input name="c" type="number" step="any" min="0" required inputmode="decimal" class="input-big"></label>
+        ${adm ? `<label class="field"><span>Costo total (MXN)</span><input name="t" type="number" step="any" min="0" required inputmode="decimal" class="input-big"><small id="fcosto">Costo actual: ${costoTxt(p)}</small></label>` : ''}
+      </div>
+      ${adm ? `<div class="field"><span>¿Cómo se paga?</span>
+        <div class="tiles tiles-2" id="fpago">
+          <button type="button" class="tile tile-sm on" data-p="banco"><span class="tile-e">🏦</span><span class="tile-t">Pagado del banco</span><span class="tile-s">sale del banco ahora</span></button>
+          <button type="button" class="tile tile-sm" data-p="deuda"><span class="tile-e">🤝</span><span class="tile-t">A consignación</span><span class="tile-s">se debe al proveedor</span></button>
+          <button type="button" class="tile tile-sm" data-p=""><span class="tile-e">➖</span><span class="tile-t">No registrar pago</span><span class="tile-s">ya estaba pagado</span></button>
+        </div></div>` : ''}
+      <label class="field"><span>Nota <i class="muted">(opcional)</i></span><input name="n" placeholder="Factura, lote…"></label>
+      <div class="muted small alm-llave">🔑 Se hace cuando firman los dos administradores.</div>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Cancelar</button><button class="btn btn-primary">Proponer entrada</button></div>
+    </form>`);
+  const f = $('#fent', dlg);
+  let tocado = false;
+  if (adm) {
+    // proveedores conocidos como botones; «Otro» abre el campo para escribir uno nuevo. f.pv siempre trae el elegido
+    let provs = [...new Set([...PROVEEDORES_BASE, ...(provIni ? [provIni] : [])])], otro = false;
+    f.pv.value = provIni;
+    const pintaProv = () => {
+      const sel = f.pv.value.trim().toUpperCase();
+      $('#fprov', dlg).innerHTML = provs.map((n) => `<button type="button" class="chip${!otro && n.toUpperCase() === sel ? ' on' : ''}" data-prov="${esc(n)}">${esc(n)}</button>`).join('')
+        + `<button type="button" class="chip${otro ? ' on' : ''}" data-otro>＋ Otro</button>`;
+      f.pv.hidden = !otro;
+      ponPrecio();
+    };
+    // el costo total se calcula con el precio de ese proveedor; si nunca nos ha vendido este producto, con el costo actual
+    let fijo = null;
+    const calcula = () => { if (!tocado) f.t.value = f.c.value ? Math.round(f.c.value * (fijo ?? p.costo_unidad) * 100) / 100 : ''; };
+    const ponPrecio = () => {
+      const n = f.pv.value.trim() ? precioProveedor(compras, f.pv.value, p.id) : null;
+      if (n !== fijo) { fijo = n; tocado = false; calcula(); }
+      $('#fcosto', dlg).textContent = fijo == null ? `Costo actual: ${costoTxt(p)}` : `Precio de ${f.pv.value.trim()}: ${money(fijo)} / ${p.modo === 'piezas' ? 'pieza' : p.unidad_compra}`;
+    };
+    f.pv.addEventListener('input', ponPrecio);
+    $('#fprov', dlg).addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if ('otro' in b.dataset) { otro = !otro; f.pv.value = ''; } else { f.pv.value = !otro && f.pv.value === b.dataset.prov ? '' : b.dataset.prov; otro = false; }
+      pintaProv(); if (otro) f.pv.focus();
+    });
+    pintaProv();
+    API.rpc('proveedores_panel').then((d) => {
+      if (!f.isConnected) return;
+      compras = d.compras;
+      const m = nombresProveedores(compras); m.delete('MCLOVIN'); m.delete('MCLOVING');   // lo de McLovin es su cuenta, no compras
+      if (provIni) m.set(claveProv(provIni), provIni);
+      provs = [...m.values()]; pintaProv();
+    }).catch(() => {});
+    f.t.addEventListener('input', () => (tocado = true));
+    f.c.addEventListener('input', calcula);
+    $$('#fpago .tile', dlg).forEach((x) => x.addEventListener('click', () => { pago = x.dataset.p; $$('#fpago .tile', dlg).forEach((y) => y.classList.toggle('on', y === x)); }));
+  }
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (adm && pago === 'deuda' && !f.pv.value.trim()) { $('#fprov', dlg).scrollIntoView({ block: 'center' }); return toast('Elige el proveedor al que se le debe', true); }
+    const prov = adm ? f.pv.value.trim() : '';
+    const nota = [prov && `Proveedor: ${prov}`, f.n.value.trim()].filter(Boolean).join(' · ');
+    await run($('.btn-primary', f), async () => {
+      const r = await API.rpc('registrar_entrada', { p_producto: p.id, p_cantidad: +f.c.value, p_costo_total: adm ? +f.t.value : null, p_nota: nota || null,
+        p_pago: adm ? pago || null : null, p_proveedor: prov || null });
+      dlg.close();
+      if (r?.pendiente) { route(); return; }   // el aviso «espera la firma de …» ya salió
+      FX.exito();
+      toast(adm && pago === 'deuda' ? `Entrada registrada · se debe ${money(f.t.value)} a ${prov}` : 'Entrada registrada'); route();
+    });
+  });
+  f.c.focus();
 }

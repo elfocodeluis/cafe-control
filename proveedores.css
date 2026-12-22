@@ -1,0 +1,15 @@
+/* Proveedores (ver v-proveedores.js). Todo va con prefijo pvd- para no tocar el resto de la app. */
+.pvd-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 22px; }
+.pvd-c { display: grid; gap: 3px; margin: 0; padding: 14px 16px; font: inherit; font-size: 13px; text-align: left; color: var(--muted); border: 1.5px solid var(--border); border-radius: 16px; cursor: pointer; }
+.pvd-c:hover { border-color: var(--brand); }
+.pvd-c.on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.pvd-c > b { font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
+.pvd-c span { display: flex; justify-content: space-between; gap: 8px; }
+.pvd-c span b { color: var(--text); font-variant-numeric: tabular-nums; }
+.pvd-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.pvd-h h2 { margin: 0; font-size: 22px; }
+.pvd-s { margin-bottom: 16px; }
+.pvd-s td.num { white-space: nowrap; }
+.pvd-n { line-height: 1.45; }
+.pvd-p { margin-top: 14px; }
+@media (max-width: 560px) { .pvd-l { grid-template-columns: 1fr 1fr; } }
