@@ -27,6 +27,15 @@
 .crib .crib-k { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* con el mouse encima, el vidrio general le quitaba el azul y el texto blanco no se leía */
 .crib .kpi.hl.click:hover { background: radial-gradient(120% 140% at 0% 0%, var(--brand-2), var(--brand)); }
+.crib-mas > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none; }
+.crib-mas > summary::-webkit-details-marker { display: none; }
+.crib-mas > summary::before { content: '›'; width: 10px; font-size: 18px; color: var(--muted); transition: transform .2s; }
+.crib-mas[open] > summary::before { transform: rotate(90deg); }
+.crib-mas > summary b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.card-head + .crib-mas > summary { border-top: 0; }
+.crib-s[data-sec] { scroll-margin-top: 80px; }
+.crib-cmp b { font-size: 18px; }
+.crib-n + .crib-mas { margin-top: 12px; }
 .crib-lk { min-height: 40px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .crib-g { columns: 2; column-gap: 16px; }
 .crib-s { break-inside: avoid; margin: 0 0 16px; }

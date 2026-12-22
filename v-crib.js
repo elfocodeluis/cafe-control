@@ -11,6 +11,7 @@
   NAV_ADMIN.splice(NAV_ADMIN.findIndex(([k]) => k === 'home') + 1, 0, ['crib', 'McLovin Crib', 'crib', puede]);
 
   const SOCIO = 0.2;   // la parte de Vicente; la misma que enseña Home en «Utilidad socios»
+  const TODO = { p_desde: '2000-01-01T06:00:00Z', p_hasta: '2100-01-01T06:00:00Z' }, INICIO = '2026-11-10';   // INICIO = primer día de ventas
   const suma = (l, f) => l.reduce((t, x) => t + (+f(x) || 0), 0);
   const uno = (n, s, p) => `${fnum(n)} ${+n === 1 ? s : p}`;
 
@@ -20,7 +21,7 @@
     const yo = gente.find(ES_MC) || gente.find((x) => /vicente/i.test(`${x.usuario} ${x.nombre}`));
     if (!yo) throw new Error('No encontré a McLovin entre los vendedores activos');
     const id = yo.vendedor_id;
-    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, entMas, movs, pedidos, envios] = await Promise.all([
+    const [res, cred, ventas, dash, inv, tes, ret, gastos, deu, entMas, movs, pedidos, envios, historia] = await Promise.all([
       API.rpc('resumen', p), API.rpc('creditos_periodo', p),
       API.rpc('ventas_de', { ...p, p_vendedor: id }), API.rpc('vendedor_dashboard', { ...p, p_vendedor: id }),
       API.rpc('inventario_de', { p_vendedor: id }), API.rpc('tesoreria', p), API.rpc('retiros_admin', p),
@@ -28,6 +29,8 @@
       API.rpc('movimientos_lista', p),
       // «Hoy me toca»: si una falla, esa línea lo dice y lo demás del panel sigue
       API.rpc('pedidos_bot_mios', { p_vendedor: id }).catch(() => null), API.rpc('envios_pendientes').catch(() => null),
+      // todas mis ventas: con ellas salen la comparación, cuánto me dura lo que traigo y mis clientes (en «Todo» ya son las mismas)
+      r.clave === 'todo' ? null : API.rpc('ventas_de', { ...TODO, p_vendedor: id }).catch(() => null),
     ]);
     const us = await API.rpc('utilidad_socios', p).catch(() => null);   // ✂️ cortes (15 dic)
     // se piden 30 días de más: una venta con fecha de un día pudo registrarse (y surtirse) después
@@ -35,7 +38,7 @@
     const deProv = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '')), misDeudas = deProv.filter((x) => +x.saldo > 0);
     return {
       yo, id, almacen: [...deAlmacen(ent.filter((e) => e.vendedor_id === id), ventas, id), ...devueltos(movs, entMas, yo)].sort((a, b) => new Date(b.fecha) - new Date(a.fecha)), origen: origenVentas(entMas.filter((e) => e.vendedor_id === id), ventas),
-      ventas: ventas.filter((x) => !x.anulada), dash, inv: inv.filter((i) => +i.piezas > 0),
+      ventas: ventas.filter((x) => !x.anulada), historia: (r.clave === 'todo' ? ventas : historia)?.filter((x) => !x.anulada) || null, dash, inv: inv.filter((i) => +i.piezas > 0),
       neta: utilidadNeta(res, cred),
       todos: { total: +res.ventas.total || 0, piezas: suma(gente, (x) => x.piezas), cuadra: Math.abs(suma(gente, (x) => x.total) - (+res.ventas.total || 0)) < 1 },
       partes: partesUtilidad(res, cred),
@@ -81,6 +84,8 @@
 
   const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra ? `<span class="crib-bs">${extra}</span>` : ''}</div>`;
   const sec = (clave, t, der, cuerpo) => `<section class="card crib-s" data-sec="${clave}"><div class="card-head"><h2>${t}</h2>${der}</div>${cuerpo}</section>`;
+  // Sección larga: cerrada al entrar; se acuerda en este aparato de cuáles dejaste abiertas (Vicente, 22 dic)
+  const plegada = (clave, t, cuerpo) => `<details class="crib-mas" data-mas="${clave}" ${store.get('crib.abiertas', []).includes(clave) ? 'open' : ''}><summary>${t}</summary>${cuerpo}</details>`;
   const vacio = (t) => `<div class="empty">${t}</div>`;
 
   // Lo que le entregaron del almacén: día, quién y si fue para cubrir una venta. La venta solo se dice cuando la app la
@@ -232,6 +237,68 @@
       ${sinVer.length ? `<p class="crib-n">⚠️ No se pudieron revisar ${sinVer.join(', ')}. Vuelve a abrir la pantalla.</p>` : ''}</section>`;
   }
 
+  // El mismo tramo del periodo anterior: a media semana se compara contra media semana, no contra la completa.
+  function anterior(r, ahora = Date.now()) {
+    if (['todo', 'anio'].includes(r.clave)) return null;
+    const a = +new Date(r.desde), b = +new Date(r.hasta), va = Math.min(ahora, b) - a, dia = diaMX(new Date(a + 12 * 36e5).toISOString());
+    if (va <= 0) return null;
+    const mes = r.clave === 'mes' || r.clave === 'mes_ant';
+    const ini = mes ? +new Date(isoMX(`${masDias(dia.slice(0, 8) + '01', -1).slice(0, 8)}01`)) : a - (b - a);
+    const fin = ahora >= b ? a : Math.min(a, ini + va);
+    const que = { hoy: 'ayer a esta hora', semana: 'la semana pasada a este día y hora', mes: 'el mes pasado a este día y hora', mes_ant: 'el mes de antes', sem_ant: 'la semana de antes' }[r.clave] || 'el periodo anterior';
+    return { ini, fin, que, completo: ini >= +new Date(isoMX(INICIO)) };
+  }
+  function comparar(d, r, t) {
+    const x = d.historia && anterior(r);
+    if (!x) return null;
+    const p = totalesVentas(d.historia.filter((v) => +new Date(v.fecha) >= x.ini && +new Date(v.fecha) < x.fin));
+    const cambio = (hoy, antes) => { if (!(antes > 0)) return ''; const n = Math.round(((hoy - antes) / antes) * 100); return n > 0 ? `▲ ${n} %` : n < 0 ? `▼ ${-n} %` : '= igual'; };
+    return { ...x, filas: [['Ventas', t.total, p.total, money0], ['Piezas', t.piezas, p.piezas, fnum], ['Comisión', t.comision, p.comision, money0]].map(([n, h, a, f]) => ({ n, hoy: f(h), antes: f(a), cambio: x.completo ? cambio(h, a) : '' })) };
+  }
+  const compararHTML = (c) => c ? `<div class="crib-3 crib-cmp">${c.filas.map((f) => `<div><small>${f.n}</small><b>${f.hoy}</b><small>${f.cambio ? `${f.cambio} · ` : ''}antes ${f.antes}</small></div>`).join('')}</div>
+    <p class="crib-n">Contra ${c.que}.${c.completo ? '' : ' Ese periodo no está completo (se empezó a vender el 10 nov), por eso no lleva porcentaje.'}</p>` : '';
+
+  // Cuánto me dura lo que traigo, al ritmo de mis últimos 14 días (todo lo que vendí de ese producto, lo trajera yo o saliera del almacén)
+  const RITMO = 14;
+  function duracion(d) {
+    if (!d.historia) return null;
+    const desde = Date.now() - RITMO * 864e5, m = new Map();
+    d.historia.filter((v) => +new Date(v.fecha) >= desde).forEach((v) => (v.items || []).forEach((i) => { const x = m.get(i.presentacion_id) || { n: i.descripcion.split(' · ')[0], pz: 0 }; x.pz += +i.piezas; m.set(i.presentacion_id, x); }));
+    const tengo = new Set(d.inv.map((i) => i.presentacion_id));
+    return { de: (i) => { const v = m.get(i.presentacion_id)?.pz || 0; return { v, dias: v ? Math.floor(i.piezas / (v / RITMO)) : null }; }, sin: [...m].filter(([k, x]) => !tengo.has(k) && x.pz > 0).map(([, x]) => x).sort((a, b) => b.pz - a.pz) };
+  }
+  function inventarioHTML(d) {
+    const q = duracion(d);
+    const dura = (i) => { if (!q) return ''; const { v, dias } = q.de(i);
+      return dias == null ? '<small>sin ventas en 14 días</small>' : `<small>${dias <= 3 ? '<span class="badge b-warn">' : ''}${dias < 1 ? 'alcanza para menos de 1 día' : `alcanza para unos ${uno(dias, 'día', 'días')}`}${dias <= 3 ? '</span>' : ''} · ${uno(v, 'vendida', 'vendidas')} en 14 días</small>`; };
+    return `${d.inv.length ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}${dura(i)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto')}
+      ${q?.sin.length ? `<p class="crib-n">Vendí en 14 días y ya no traigo: ${q.sin.map((x) => `${esc(x.n)} (${fnum(x.pz)})`).join(', ')}.</p>` : ''}
+      ${q ? '' : '<p class="crib-n">⚠️ No se pudo calcular cuánto te dura.</p>'}`;
+  }
+
+  // Mis clientes: se juntan por teléfono (10 dígitos) y, si no hay, por nombre. Sin ninguno de los dos no se adivina quién es.
+  const SIN_VOLVER = 14;
+  function clientes(h) {
+    const m = new Map(); let sinDatos = 0;
+    h.forEach((v) => {
+      const tel = String(v.telefono || '').replace(/\D/g, '').slice(-10), nom = String(v.cliente || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const k = tel.length === 10 ? tel : nom;
+      if (!k) { sinDatos++; return; }
+      const c = m.get(k) || { nombre: '', n: 0, total: 0, ultima: 0 }, f = +new Date(v.fecha);
+      c.n++; c.total += +v.total || 0;
+      if (f >= c.ultima) { c.ultima = f; c.nombre = v.cliente || c.nombre; }
+      m.set(k, c);
+    });
+    const l = [...m.values()].map((c) => ({ ...c, dias: Math.floor((Date.now() - c.ultima) / 864e5) }));
+    return { todos: l.length, sinDatos, mejores: l.slice().sort((a, b) => b.total - a.total).slice(0, 10), idos: l.filter((c) => c.n >= 2 && c.dias > SIN_VOLVER).sort((a, b) => b.total - a.total) };
+  }
+  function clientesHTML(c) {
+    const li = (x) => `<li><span>${esc(x.nombre || 'Sin nombre')}<small>${uno(x.n, 'compra', 'compras')} · última ${x.dias < 1 ? 'hoy' : `hace ${uno(x.dias, 'día', 'días')}`}</small></span><b>${money0(x.total)}</b></li>`;
+    return `${plegada('mejores', `Los que más me compran <b>${fnum(c.mejores.length)}</b>`, `<ul class="crib-l">${c.mejores.map(li).join('')}</ul>`)}
+      ${plegada('idos', `Dejaron de comprar <b>${fnum(c.idos.length)}</b>`, c.idos.length ? `<ul class="crib-l">${c.idos.map(li).join('')}</ul>` : vacio('Ninguno por ahora'))}
+      <p class="crib-n">«Dejaron de comprar»: me compraron 2 veces o más y llevan más de ${SIN_VOLVER} días sin volver. Solo cuenta lo que vendí yo.${c.sinDatos ? ` ${uno(c.sinDatos, 'venta', 'ventas')} sin nombre ni teléfono no ${c.sinDatos === 1 ? 'entra' : 'entran'}.` : ''}</p>`;
+  }
+
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
     const t = totalesVentas(ventas), mi20 = d.neta * SOCIO, parte = mi20 - d.cortado;
@@ -242,11 +309,11 @@
     const env = tipo('local'), paq = tipo('paqueteria'), mano = ventas.length - env.length - paq.length;
     const dep = suma(d.dash.depositos, (x) => x.monto), maxP = Math.max(1, ...t.lista.map((x) => x.piezas));
     const espera = suma(ventas.filter((x) => !x.verificada), (x) => +x.comision - retenido(x));
-    const cred = suma(d.creditos, (x) => x.por_cobrar);
+    const cred = suma(d.creditos, (x) => x.por_cobrar), cmp = comparar(d, r, t), cli = d.historia?.length ? clientes(d.historia) : null, vista = store.get('crib.vista', 'dia');
     const hoy = `${kpi('A mi favor', cuenta(deben), 'comisiones y gastos de mi bolsa · sin contar utilidades', { click: 'deben' })}
       ${kpi('Debo', cuenta(debo), `préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}`;
     const periodo = `${kpi('Utilidades no pagadas', cuenta(parte), `${per} · mi 20 % de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad' })}
-      ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz · mi comisión <b>${money0(t.comision)}</b>`, { click: 'ventas', det: miParteHTML(t, d.todos, r.clave) })}`;
+      ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz · mi comisión <b>${money0(t.comision)}</b>`, { click: 'ventas', det: [cmp?.filas[0].cambio && `<b>${cmp.filas[0].cambio}</b> contra ${cmp.que}`, miParteHTML(t, d.todos, r.clave)].filter(Boolean).join('<br>') })}`;
     const detHoy = `
       ${sec('deben', '🤝 A mi favor', `<b class="crib-t">${money0(deben)}</b>`, `
         ${d.prov.n ? fila('Cuenta de proveedor McLovin', `${uno(d.prov.n, 'compra', 'compras')} con saldo`, d.prov.saldo, '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>') : ''}
@@ -261,8 +328,8 @@
         ${fila('Efectivo de la empresa que traigo', trae ? 'falta entregarlo al banco' : 'todo entregado', trae, `${trae > 0 ? '<button type="button" class="btn btn-sm btn-primary" data-midep>🏧 Ya deposité</button> ' : ''}<button type="button" class="btn btn-sm" data-efec>📜 Desglose</button>`)}
         ${d.prestamo && d.prov.saldo ? `<p class="crib-n">Si tu préstamo se descontara de tu cuenta de proveedor, ${d.prov.saldo >= d.prestamo
           ? `te quedarían <b>${money0(d.prov.saldo - d.prestamo)}</b>` : `todavía deberías <b>${money0(d.prestamo - d.prov.saldo)}</b>`}. Es solo la cuenta: aquí no se descuenta nada.</p>` : ''}`)}
-      ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, d.inv.length
-        ? `<ul class="crib-l">${d.inv.map((i) => `<li><span>${esc(i.descripcion || `${i.sku} ${i.presentacion}`)}</span><b>${fnum(i.piezas)} pz</b></li>`).join('')}</ul>` : vacio('No traes producto'))}`;
+      ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, inventarioHTML(d))}
+      ${cli ? sec('clientes', '👥 Mis clientes', `<span class="muted small">${fnum(cli.todos)} desde el 10 nov</span>`, clientesHTML(cli)) : ''}`;
     const detPer = `
       ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
         ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
@@ -275,13 +342,15 @@
         ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
         ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}
         <p class="crib-n">En las ventas en efectivo tomas tu comisión al cobrar.</p>`)}
-      ${sec('almacen', '📦 Lo que me entregaron y devolví', `<span class="muted small">${per}</span>`, almacenHTML(d.almacen, per))}
-      ${sec('vendido','☕ Lo que he vendido', `<span class="muted small">${per} · ${fnum(t.piezas)} pz</span>`, t.lista.length
-        ? `<ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul>` : vacio(`Sin ventas · ${per}`))}
+      ${sec('almacen', '📦 Lo que me entregaron y devolví', `<span class="muted small">${per}</span>`, d.almacen.length ? plegada('almacen', `Ver ${uno(d.almacen.length, 'movimiento', 'movimientos')}`, almacenHTML(d.almacen, per)) : vacio(`Sin movimientos con el almacén · ${per}`))}
       ${sec('entregas', '🛵 Mis entregas', `<span class="muted small">${per}</span>`, `
         <div class="crib-3"><div><b>${fnum(env.length)}</b><small>locales</small></div><div><b>${fnum(paq.length)}</b><small>por paquetería</small></div><div><b>${fnum(mano)}</b><small>en mano</small></div></div>
         ${fila('Efectivo que entregué al banco', uno(d.dash.depositos.length, 'depósito', 'depósitos'), dep)}`)}
-      ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', ventasHTML(ventas, d.origen, per))}
+      ${sec('ventas', '🧾 Mis ventas', '<a class="btn btn-sm" href="#/ventas">Ver todas</a>', `${compararHTML(cmp)}
+        ${ventas.length ? plegada('ventas', `Ver ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz`, `<div class="seg crib-seg" role="group" aria-label="Cómo ver mis ventas">
+            ${[['dia', 'Por día'], ['prod', 'Por producto']].map(([k, n]) => `<button type="button" data-vista="${k}" class="${vista === k ? 'on' : ''}" aria-pressed="${vista === k}">${n}</button>`).join('')}</div>
+          <div data-v="dia" class="${vista === 'dia' ? '' : 'hidden'}">${ventasHTML(ventas, d.origen, per)}</div>
+          <div data-v="prod" class="${vista === 'prod' ? '' : 'hidden'}"><ul class="crib-l crib-b">${t.lista.slice().sort((a, b) => b.piezas - a.piezas).map((x) => `<li style="--w:${(x.piezas / maxP) * 100}%"><span>${esc(x.descripcion)}</span><b>${fnum(x.piezas)} pz</b><em>${money0(x.total)}</em></li>`).join('')}</ul></div>`) : vacio(`Sin ventas · ${per}`)}`)}
 `;
     return { hoy, periodo, det: `<h2 class="crib-gt">Detalle de hoy</h2><div class="crib-g">${detHoy}</div>
       <h2 class="crib-gt">Detalle del periodo <small>${per}</small></h2><div class="crib-g">${detPer}</div>` };
@@ -324,7 +393,7 @@
     const raiz = $('.crib', v), caja = $('[data-firmas]', v), cuerpo = $('[data-cuerpo]', v), rango = $('.crib-r', v);
     const pinta = (c) => { ['hoy', 'periodo', 'det'].forEach((k) => { $(`[data-${k === 'periodo' ? 'per' : k}]`, cuerpo).innerHTML = c[k] || ''; }); };
     let n = 0, r = leerRango(rango), datos = null, llaves;   // llaves: undefined = aún no llega · null = falló
-    const ir = (el) => el?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: 'center' });
+    const ir = (el) => { const m = el && $('details[data-mas]', el); if (m && el.dataset.sec !== 'clientes') m.open = true; el?.scrollIntoView({ behavior: REDUCE.matches ? 'auto' : 'smooth', block: m ? 'start' : 'center' }); };
     const pintarToca = () => {
       if (!datos || llaves === undefined) return;
       const box = $('[data-toca]', v), h = tocaHTML(datos, llaves);
@@ -341,6 +410,12 @@
         pinta(cuerpoHTML(d, r)); datos = d; pintarToca();
         animarNumeros(cuerpo);
         $$('[data-kpi]', cuerpo).forEach((b) => b.addEventListener('click', () => ir($(`[data-sec="${b.dataset.kpi}"]`, cuerpo))));
+        $$('details[data-mas]', cuerpo).forEach((x) => x.addEventListener('toggle', () => {
+          const l = store.get('crib.abiertas', []).filter((k) => k !== x.dataset.mas); store.set('crib.abiertas', x.open ? [...l, x.dataset.mas] : l); }));
+        $$('[data-vista]', cuerpo).forEach((b) => b.addEventListener('click', () => {
+          const s = b.closest('[data-sec]'); store.set('crib.vista', b.dataset.vista); FX.tap();
+          $$('[data-vista]', s).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+          $$('[data-v]', s).forEach((x) => x.classList.toggle('hidden', x.dataset.v !== b.dataset.vista)); }));
         $$('[data-alm]', cuerpo).forEach((b) => b.addEventListener('click', () => {
           const t = b.dataset.alm, s = b.closest('[data-sec]');
           $$('[data-alm]', s).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
