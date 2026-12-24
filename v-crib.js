@@ -32,6 +32,9 @@
       r.clave === 'todo' ? null : API.rpc('ventas_de', { ...TODO, p_vendedor: id }).catch(() => null),
     ]);
     const us = await API.rpc('utilidad_socios', p).catch(() => null);   // ✂️ cortes (15 dic)
+    const cobrada = (u, k = 'cobrada_periodo') => +(u?.socios?.find((a) => a.id === id)?.[k] || 0), cortado = cobrada(us);
+    // lo cobrado hasta el final del periodo; si es un periodo pasado, sin los cortes que vinieron después
+    const alFinal = !cortado || new Date(r.hasta) > new Date() ? cobrada(us, 'cobrada_total') : cobrada(await API.rpc('utilidad_socios', { ...TODO, p_hasta: r.hasta }));
     // se piden 30 días de más: una venta con fecha de un día pudo registrarse (y surtirse) después
     const ent = entMas.filter((e) => new Date(e.fecha) < new Date(r.hasta));
     const deProv = tes.deudas.filter((x) => /mclov/i.test(x.proveedor || '')), misDeudas = deProv.filter((x) => +x.saldo > 0);
@@ -46,10 +49,23 @@
       pedidos, envios: envios && envios.filter((x) => x.vendedor === yo.nombre),
       retiros: suma(ret.filter((a) => a.id === id), (a) => +a.sueldos + +a.otros),
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
-      cortado: +(us?.socios?.find((a) => a.id === id)?.cobrada_periodo || 0),
+      fases: us?.rango ? fases(us, cortado, alFinal) : null,
       reparto: us?.rango || null, us, noCuadra: us?.cuadra === false ? us.problema : '',   // mi parte, bolsa por bolsa (Adenda 2)
       creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
     };
+  }
+
+  // Mi utilidad en dos cuentas que no se suman ni se restan entre sí (Vicente, 23 dic). Fase 1: todo lo que va 80/20, o sea el lote 1,
+  // sus Leftovers y lo fijo por acuerdo. Fase 2: el lote 2, con mi contador del 5 % aparte. Los cortes ✂️ pagan primero todo lo de la
+  // fase 1 y solo lo que sobre es de la 2, aunque se hagan después: «hasta entonces nadie cobra utilidad nueva» (acta, §F2-4).
+  const FASE1 = ['lote1', 'leftovers', 'fijo'], esF1 = (x) => FASE1.includes(x.bolsa);
+  function fases(us, cortado, alFinal) {
+    const tope = suma(us.total.partes.filter(esF1), (x) => x.socio), deF1 = (c) => Math.max(0, Math.min(c, tope)), r2 = (n) => Math.round(n * 100) / 100;
+    const corte1 = r2(deF1(alFinal) - deF1(alFinal - cortado)), cortes = [corte1, r2(cortado - corte1)];
+    return ['📦 Lote 1', '🟢 Lote 2'].map((nombre, i) => {
+      const l = us.rango.partes.filter((x) => esF1(x) === !i);
+      return { n: i + 1, nombre, partes: l, corte: cortes[i], contador: suma(l, (x) => x.contador), parte: r2(suma(l, (x) => x.socio) - cortes[i]) };
+    });
   }
 
   // De dónde sale la utilidad (Vicente, 15 dic): las mismas piezas que utilidadNeta de Home, una por una.
@@ -83,6 +99,11 @@
   }
 
   const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra ? `<span class="crib-bs">${extra}</span>` : ''}</div>`;
+  const columna = (f) => `<section class="crib-fa"><h3>${f.nombre} <small>fase ${f.n}</small></h3>
+      <div>${f.partes.map((x) => fila(`Mi ${REPARTO.socio(x).replace('%', '&nbsp;%') || 'parte'}`, `${REPARTO.nombre(x)} · de ${money0(x.neta)}`, x.socio)).join('') || vacio('Sin movimientos')}</div>
+      ${fila('✂️ Cortes', `fase ${f.n} · ${f.corte ? 'pagué préstamos con mi utilidad' : 'ninguno'}`, -f.corte)}
+      <div class="crib-ft">${fila('Por pagarme', 'todavía no me la pagan', f.parte)}</div>
+      ${Math.abs(f.contador) > 0.004 ? fila('Mi contador del 5&nbsp;%', 'es mío y va aparte (acta, §F2-2): no está sumado', f.contador) : ''}</section>`;
   const sec = (clave, t, der, cuerpo) => `<section class="card crib-s" data-sec="${clave}"><div class="card-head"><h2>${t}</h2>${der}</div>${cuerpo}</section>`;
   // Sección larga: cerrada al entrar; se acuerda en este aparato de cuáles dejaste abiertas (Vicente, 22 dic)
   const plegada = (clave, t, cuerpo) => `<details class="crib-mas" data-mas="${clave}" ${store.get('crib.abiertas', []).includes(clave) ? 'open' : ''}><summary>${t}</summary>${cuerpo}</details>`;
@@ -301,7 +322,7 @@
 
   function cuerpoHTML(d, r) {
     const { yo, ventas } = d, per = r.clave === 'todo' ? 'desde el inicio' : esc(r.etiqueta.toLowerCase());
-    const t = totalesVentas(ventas), rp = d.reparto, mia = +rp?.socio || 0, cont = +rp?.contador || 0, parte = mia - d.cortado;
+    const t = totalesVentas(ventas), rp = d.reparto, cont = +rp?.contador || 0;
     const pts = rp?.partes || [], una = pts.length <= 1, mi = una ? `mi ${pts[0] ? REPARTO.socio(pts[0]).replace('%', ' %') || 'parte' : 'parte'}` : 'mi parte';
     const comDeben = Math.max(0, +yo.comision_pendiente || 0), bolsa = suma(d.bolsa, (g) => g.monto), trae = Math.max(0, +yo.en_poder || 0);
     const deben = d.prov.saldo + comDeben + bolsa, debo = d.prestamo + trae;
@@ -313,7 +334,7 @@
     const cred = suma(d.creditos, (x) => x.por_cobrar), cmp = comparar(d, r, t), cli = d.historia?.length ? clientes(d.historia) : null, vista = store.get('crib.vista', 'dia');
     const hoy = `${kpi('A mi favor', cuenta(deben), 'comisiones y gastos de mi bolsa · sin contar utilidades', { click: 'deben' })}
       ${kpi('Debo', cuenta(debo), `préstamos ${money0(d.prestamo)} + efectivo que traigo ${money0(trae)}`, { cls: debo ? 'warn' : '', click: 'debo' })}`;
-    const periodo = `${rp ? kpi('Utilidades no pagadas', cuenta(parte), `${per} · ${mi} de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad', det: Math.abs(cont) > 0.004 ? `Aparte: <b>${money0(cont)}</b> en mi contador del 5 %` : '' })
+    const periodo = `${rp ? kpi('Utilidades no pagadas', `<span class="crib-kf">${d.fases.map((f) => `<span><small>${f.nombre}</small>${cuenta(f.parte)}</span>`).join('')}</span>`, `${per} · ${mi} de la utilidad de la empresa`, { cls: 'hl', click: 'utilidad', det: Math.abs(cont) > 0.004 ? `Aparte: <b>${money0(cont)}</b> en mi contador del 5 %` : '' })
       : kpi('Utilidades no pagadas', '—', 'falta la migración del reparto por bolsas', { cls: 'hl', click: 'utilidad' })}
       ${kpi('Mis ventas', cuenta(t.total), `${per} · ${uno(t.num, 'venta', 'ventas')} · ${fnum(t.piezas)} pz · mi comisión <b>${money0(t.comision)}</b>`, { click: 'ventas', det: [cmp?.filas[0].cambio && `<b>${cmp.filas[0].cambio}</b> contra ${cmp.que}`, miParteHTML(t, d.todos, r.clave)].filter(Boolean).join('<br>') })}`;
     const detHoy = `
@@ -333,16 +354,13 @@
       ${sec('inventario', '🎒 Lo que traigo', `<span class="muted small">${fnum(pz)} pz · ${money0(valor)} al público</span>`, inventarioHTML(d))}
       ${cli ? sec('clientes', '👥 Mis clientes', `<span class="muted small">${fnum(cli.todos)} desde el 10 nov</span>`, clientesHTML(cli)) : ''}`;
     const detPer = `
-      ${sec('utilidad', '💰 Utilidades no pagadas', `<b class="crib-t">${money0(parte)}</b>`, `
-        ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
+      ${sec('utilidad', '💰 Utilidades no pagadas', '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>', `
         ${d.noCuadra ? `<div class="alert alert-warn">${esc(d.noCuadra)}</div>` : ''}
-        ${(pts.length ? pts : [null]).map((p, i) => { const x = p && REPARTO.socio(p).replace('%', ' %');
-          return fila(x ? `Mi ${x}` : 'Mi parte', una ? per : `${REPARTO.nombre(p)} · de ${money0(p.neta)}`, p ? +p.socio : 0, i ? '' : '<button type="button" class="btn btn-sm" data-util>📜 Desglose</button>'); }).join('')}
-        ${Math.abs(cont) > 0.004 ? fila('Mi contador del 5 %', 'es mío y se cuenta aparte (acta, §F2-2) · no está sumado arriba', cont) : ''}
-        ${d.cortado ? fila('✂️ Cobrado con cortes', `${per} · pagó préstamos con su utilidad`, -d.cortado) : ''}
-        ${d.cortado ? fila('Por pagarme', 'todavía no me la pagan', parte) : ''}
+        ${d.fases ? `<div class="crib-2">${d.fases.map(columna).join('')}</div>` : vacio('Falta la migración del reparto por bolsas')}
         ${d.retiros ? fila('Sueldos y otros retiros míos', `${per} · no se restan arriba`, d.retiros) : ''}
-        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. Cada venta va en la bolsa de sus piezas y lo viejo sale primero. ${[REPARTO.quedan(d.us), REPARTO.generales(d.us)].filter(Boolean).join(' ')} Lo único que se le resta son los cortes ✂️ (préstamos pagados con utilidad, con la firma de los dos).</p>`)}
+        <h3>Toda la empresa <small>los dos lotes juntos</small></h3>
+        ${desgloseHTML(d.partes, d.neta, per) || fila('Utilidad de la empresa', per, d.neta)}
+        <p class="crib-n">Es la misma cuenta de Home: ya sin costo del café, comisiones, envíos, gastos, merma ni lo que deben los clientes. Cada venta va en la bolsa de sus piezas y lo viejo sale primero. ${[REPARTO.quedan(d.us), REPARTO.generales(d.us)].filter(Boolean).join(' ')} Lo único que se resta son los cortes ✂️ (préstamos pagados con utilidad, con la firma de los dos): primero pagan lo del lote 1 y, cuando se acaba, lo del lote 2 (acta, §F2-4).</p>`)}
       ${sec('comisiones', '🎁 Mis comisiones', `<b class="crib-t">${money0(t.comision)}</b>`, `
         ${fila('Ganadas', `${per} · ${uno(t.num, 'venta', 'ventas')}`, t.comision)}
         ${fila('En espera', `${per} · se pagan cuando se verifica la transferencia`, espera)}

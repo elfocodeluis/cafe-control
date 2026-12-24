@@ -92,6 +92,8 @@
 @media (max-width: 560px) {
   .crib-r { margin-left: 0; width: 100%; }
   .crib-seg button { padding: 6px 2px; font-size: 13px; }
+  .crib-2 { column-gap: 20px; }
+  .crib-fa + .crib-fa::before { left: -10px; }
 }
 
 /* desglose de la utilidad (15 dic): barra 100 % de lo que entró, tramos con 2 px de separación, y su lista */
@@ -108,6 +110,27 @@
 .crib-dk { flex: none; width: 10px; height: 10px; border-radius: 3px; }
 .crib-dk0 { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
 .crib-dt { margin-top: 4px; padding-top: 8px !important; border-top: 1px solid var(--border); font-weight: 600; }
+
+/* utilidades no pagadas (23 dic): fase 1 a la izquierda y fase 2 a la derecha, también en celular; cortes y totales quedan a la misma altura */
+.crib-2 { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); column-gap: 28px; }
+.crib-fa { display: grid; grid-row: span 5; grid-template-rows: subgrid; align-content: start; min-width: 0; }
+.crib-fa + .crib-fa { position: relative; }
+.crib-fa + .crib-fa::before { content: ''; position: absolute; inset: 0 auto 0 -14px; border-left: 1px solid var(--border); }
+.crib-fa h3 { margin: 0 0 6px; font-size: 15px; }
+/* en cada renglón, el nombre y el monto arriba y la nota abajo a todo lo ancho; si la tarjeta es angosta, el monto baja a su línea */
+.crib-fa .crib-f { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-content: start; }
+.crib-fa .crib-f > div { display: contents; }
+.crib-fa .crib-m { grid-row: 1; grid-column: 2; }
+.crib-fa .crib-f small { grid-row: 2; grid-column: 1 / -1; }
+.crib-ft .crib-f { border-top-width: 2px; }
+.crib-ft .crib-m { font-size: 18px; }
+@container (max-width: 400px) {
+  .crib-fa .crib-f { grid-template-columns: minmax(0, 1fr); }
+  .crib-fa .crib-m { grid-row: 2; grid-column: 1; }
+  .crib-fa .crib-f small { grid-row: 3; }
+}
+.crib-kf { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 22px; }
+.crib-kf small { display: block; font-size: 12.5px; font-weight: 500; letter-spacing: 0; opacity: .82; }
 
 /* Lote 1 contra lote 2 (22 dic, crib-lotes.js) */
 .cl { break-inside: auto; }

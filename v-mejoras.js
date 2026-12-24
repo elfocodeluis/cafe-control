@@ -13,7 +13,7 @@
   const MEJORAS = [
     { fecha: '2026-12-22', titulo: 'Reparto por bolsas: 🟤 Leftovers y 🟢 Lote 2', donde: 'Home › Utilidad socios · McLovin Crib › Utilidades no pagadas', ir: '#/crib', ver: crib,
       que: 'Cada venta se reparte según sus piezas. 🟤 Leftovers, lo que ya traían los vendedores el 21 dic a las 16:29: 80 % Luis y 20 % Vicente. 🟢 Lote 2, lo que sale de la recarga 2: 70 % Luis, 25 % Vicente y 5 % al contador de Vicente. De un mismo producto, la pieza vieja se vende primero y cada una va a su propio costo.',
-      pasos: ['En McLovin Crib, «Utilidades no pagadas» trae un renglón por bolsa y, aparte, el contador del 5 %.', 'Ahí mismo dice cuántos Leftovers quedan por vender.', 'En «📜 Desglose» ves mes por mes tu parte y de qué bolsa sale.', 'En Caja › lista de gastos, ⚖️ dice en qué bolsa va cada gasto. Los generales se parten según lo que dejaron las ventas de cada una y son provisionales hasta el ✂️ corte de lote. La recolección va toda al Lote 2.'] },
+      pasos: ['En McLovin Crib, «Utilidades no pagadas» trae dos columnas que no se suman entre sí: a la izquierda el lote 1 con sus Leftovers y a la derecha el lote 2, cada una con sus cortes ✂️ y lo que falta pagar. El contador del 5 % va aparte.', 'Ahí mismo dice cuántos Leftovers quedan por vender.', 'En «📜 Desglose» ves mes por mes tu parte y de qué bolsa sale.', 'En Caja › lista de gastos, ⚖️ dice en qué bolsa va cada gasto. Los generales se parten según lo que dejaron las ventas de cada una y son provisionales hasta el ✂️ corte de lote. La recolección va toda al Lote 2.'] },
     { fecha: '2026-12-15', titulo: 'Menú «Mejoras»', donde: 'Menú de la izquierda › Mejoras', ir: '#/mejoras',
       que: 'Aquí se juntan las cosas nuevas del sistema con una reseña corta de cómo usarlas.',
       pasos: ['Lo que salió desde tu última visita lleva la etiqueta «Nuevo».', 'Usa el buscador para encontrar una función por nombre o pantalla.', 'El botón «Ir ›» te lleva a la pantalla donde está.'] },
@@ -22,7 +22,7 @@
       pasos: ['Abre la campanita 🔔 y toca «Ver los N uno por uno».', 'En el aviso, toca «Descartar»: baja el número de la campanita.', 'Para regresarlo: «Ver descartados» › «Mostrar».', 'Solo se esconde en ese dispositivo; los demás lo siguen viendo.'] },
     { fecha: '2026-12-15', titulo: 'Desglose de «Utilidades no pagadas»', donde: 'McLovin Crib › Utilidades no pagadas › 📜 Desglose', ir: '#/crib', ver: crib,
       que: 'Muestra de dónde sale la utilidad: mes por mes, por producto y en qué se fueron los gastos. Comprueba que cuadre con la tarjeta.',
-      pasos: ['Entra a McLovin Crib.', 'En «Utilidades no pagadas», junto a «Mi parte», toca «📜 Desglose».', 'Arriba dice «✓ Cuadra» si la suma de los meses da lo mismo que la tarjeta; si no, avísale a Luis.'] },
+      pasos: ['Entra a McLovin Crib.', 'En «Utilidades no pagadas», toca «📜 Desglose».', 'Arriba dice «✓ Cuadra» si la suma de los meses da lo mismo que la tarjeta; si no, avísale a Luis.'] },
     { fecha: '2026-12-15', titulo: 'Desglose del efectivo que traigo', donde: 'McLovin Crib › Debo › Efectivo de la empresa que traigo › 📜 Desglose', ir: '#/crib', ver: crib,
       que: 'Cada peso del efectivo de la empresa que traes: ventas cobradas, lo que entregaste al banco, comisiones, envíos y gastos, y cuánto traías después de cada movimiento.',
       pasos: ['En McLovin Crib, sección «Debo», toca «📜 Desglose» junto al efectivo.', 'Arriba ves el resumen en 4 cuadros; abajo, uno por uno, lo más nuevo primero.'] },
