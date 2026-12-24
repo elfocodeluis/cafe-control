@@ -112,8 +112,8 @@
 .crib-dt { margin-top: 4px; padding-top: 8px !important; border-top: 1px solid var(--border); font-weight: 600; }
 
 /* utilidades no pagadas (23 dic): fase 1 a la izquierda y fase 2 a la derecha, también en celular; cortes y totales quedan a la misma altura */
-.crib-2 { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); column-gap: 28px; }
-.crib-fa { display: grid; grid-row: span 5; grid-template-rows: subgrid; align-content: start; min-width: 0; }
+.crib-2 { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); column-gap: 28px; }
+.crib-fa { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-content: start; min-width: 0; }
 .crib-fa + .crib-fa { position: relative; }
 .crib-fa + .crib-fa::before { content: ''; position: absolute; inset: 0 auto 0 -14px; border-left: 1px solid var(--border); }
 .crib-fa h3 { margin: 0 0 6px; font-size: 15px; }

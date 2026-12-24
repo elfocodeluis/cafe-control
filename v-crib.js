@@ -100,10 +100,10 @@
 
   const fila = (t, sub, m, extra = '') => `<div class="crib-f"><div><b>${t}</b>${sub ? `<small>${sub}</small>` : ''}</div><b class="crib-m">${money0(m)}</b>${extra ? `<span class="crib-bs">${extra}</span>` : ''}</div>`;
   const columna = (f) => `<section class="crib-fa"><h3>${f.nombre} <small>fase ${f.n}</small></h3>
-      <div>${f.partes.map((x) => fila(`Mi ${REPARTO.socio(x).replace('%', '&nbsp;%') || 'parte'}`, `${REPARTO.nombre(x)} · de ${money0(x.neta)}`, x.socio)).join('') || vacio('Sin movimientos')}</div>
+      <div>${f.partes.map((x) => fila(`Mi ${REPARTO.socio(x).replace('%', '&nbsp;%') || 'parte'}`, `${REPARTO.nombre(x)} · de ${money0(x.neta)}`, x.socio)).join('') || vacio('Sin movimientos')}
+        ${Math.abs(f.contador) > 0.004 ? fila('Mi contador del 5&nbsp;%', 'es mío y va aparte (acta, §F2-2): no está sumado', f.contador) : ''}</div>
       ${fila('✂️ Cortes', `fase ${f.n} · ${f.corte ? 'pagué préstamos con mi utilidad' : 'ninguno'}`, -f.corte)}
-      <div class="crib-ft">${fila('Por pagarme', 'todavía no me la pagan', f.parte)}</div>
-      ${Math.abs(f.contador) > 0.004 ? fila('Mi contador del 5&nbsp;%', 'es mío y va aparte (acta, §F2-2): no está sumado', f.contador) : ''}</section>`;
+      <div class="crib-ft">${fila('Por pagarme', 'todavía no me la pagan', f.parte)}</div></section>`;
   const sec = (clave, t, der, cuerpo) => `<section class="card crib-s" data-sec="${clave}"><div class="card-head"><h2>${t}</h2>${der}</div>${cuerpo}</section>`;
   // Sección larga: cerrada al entrar; se acuerda en este aparato de cuáles dejaste abiertas (Vicente, 22 dic)
   const plegada = (clave, t, cuerpo) => `<details class="crib-mas" data-mas="${clave}" ${store.get('crib.abiertas', []).includes(clave) ? 'open' : ''}><summary>${t}</summary>${cuerpo}</details>`;
