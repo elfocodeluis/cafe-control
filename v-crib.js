@@ -51,7 +51,7 @@
       prestamo: +(ret.find((a) => a.id === id)?.prestamo_pendiente || 0),
       fases: us?.rango ? fases(us, cortado, alFinal) : null,
       reparto: us?.rango || null, us, noCuadra: us?.cuadra === false ? us.problema : '',   // mi parte, bolsa por bolsa (Adenda 2)
-      creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.vendedor === yo.nombre),
+      creditos: deu.clientes.flatMap((c) => c.ventas.map((x) => ({ ...x, cliente: c.cliente }))).filter((x) => x.responsable_id === id),   // los que respaldo yo, como en Deudores; no todos los que registré (Vicente, 24 dic)
     };
   }
 
@@ -342,9 +342,9 @@
         ${d.prov.n ? fila('Cuenta de proveedor McLovin', `${uno(d.prov.n, 'compra', 'compras')} con saldo`, d.prov.saldo, '<button type="button" class="btn btn-sm" data-prov>📜 Historial</button>') : ''}
         ${fila('Comisiones por pagarme', 'de transferencias ya verificadas', comDeben)}
         ${fila('Gastos que pagué de mi bolsa', d.bolsa.length ? uno(d.bolsa.length, 'gasto sin reembolsar', 'gastos sin reembolsar') : 'nada pendiente', bolsa)}
-        ${d.creditos.length ? `<details class="crib-d"><summary>Clientes con crédito a mi nombre <b>${money0(cred)}</b></summary>
+        ${d.creditos.length ? `<details class="crib-d"><summary>Créditos que yo respaldo <b>${money0(cred)}</b></summary>
           ${d.creditos.map((x) => fila(esc(x.cliente || 'Sin nombre'), `venta ${folio(x.id)} · ${fecha(x.fecha)}`, x.por_cobrar)).join('')}
-          <p class="crib-n">Es dinero de la empresa y lo cobra Luis: no suma en lo que está a tu favor.</p></details>` : ''}
+          <p class="crib-n">Si el cliente no paga, lo cubres tú. Es dinero de la empresa: no suma en lo que está a tu favor.</p></details>` : ''}
         ${d.prov.n ? '' : '<button type="button" class="crib-lk" data-prov>📜 Historial de cuando fui proveedor</button>'}`)}
       ${sec('debo', '📌 Debo', `<b class="crib-t">${money0(debo)}</b>`, `
         ${fila('Mi préstamo', d.prestamo ? 'lo que falta devolver' : 'no debes préstamos', d.prestamo, d.prestamo ? '<button type="button" class="btn btn-sm btn-primary" data-devprest>↩️ Devolví</button> <button type="button" class="btn btn-sm" data-prest>📜 Desglose</button>' : '')}
