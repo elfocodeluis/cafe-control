@@ -228,7 +228,7 @@
 
   /* ───────────── Firmas pendientes (todas las decisiones de doble llave) ───────────── */
   const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤', almacen: '📦', solicitud: '⏳' };
-  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', cambio_escasez: 'Aprobar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
+  const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', apartado_soltar: 'Firmar para soltar', pedido_cambiar_producto: 'Firmar cambio', cambio_escasez: 'Aprobar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
   // acciones: solo esas (p. ej. ['almacen'] en la pantalla del almacén); sin acciones, todas
   // plegar: las que ya firmaste y solo esperan al otro quedan en un renglón que se abre (McLovin Crib, Vicente 24 dic)
   async function firmas(box, alCambiar = () => {}, { acciones = null, plegar = false } = {}) {

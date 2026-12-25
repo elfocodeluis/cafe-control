@@ -73,6 +73,48 @@ function formDeposito(alGuardar) {
   $('#dp-ok', dlg).onclick = (e) => run(e.currentTarget, () => guardar(false));
 }
 
+/* Apartados detenidos (migración 20261224_1650): el dinero de un pedido con propina o pagado en partes que se quedó reservado
+   porque su venta ya se verificó por otro lado. Aquí solo se PROPONE soltarlo; se hace cuando firman los dos administradores
+   (Caja y pagos → Esperando firma). Lo que no se puede soltar sale con su motivo y sin botón. */
+async function pintarApartados(box, alCambiar) {
+  if (!box) return;
+  let lista;
+  try { lista = await API.rpc('apartados_detenidos'); }
+  catch (e) {   // sin la función (base todavía sin la migración) no se muestra; cualquier otro error sí
+    box.innerHTML = /apartados_detenidos/i.test(e.message) ? '' : `<div class="muted small">Dinero apartado: ${esc(e.message)}</div>`;
+    return;
+  }
+  if (!lista?.length) { box.innerHTML = ''; return; }
+  const queHace = (x) => x.destino === 'descartado'
+    ? 'El banco ya registró esta cantidad por esa venta: es su pago. Al soltarlo se descarta y el banco no cambia.'
+    : 'La venta ya tiene otro depósito. Al soltarlo queda libre, como depósito sin venta.';
+  box.innerHTML = `<div class="card-head"><h2>🔒 Dinero apartado detenido <span class="tab-n">${lista.length}</span></h2></div>
+    <p class="muted small">La venta de estos pedidos ya se verificó por otro lado y su depósito se quedó reservado.</p>
+    <div class="dep-lista">${lista.map((x) => `<div class="dep-item" data-apartado="${+x.pedido}">
+      <div class="dep-cab"><b>${money(x.monto)}</b> · Pedido #${+x.pedido} · Venta ${folio(x.venta)}
+        ${x.pendiente ? '<span class="badge b-info" style="margin-left:auto">🔑 Esperando firma en Caja y pagos</span>'
+          : x.puede ? `<button type="button" class="btn btn-sm btn-primary" style="margin-left:auto" data-soltar="${+x.pedido}">🔓 Soltar con doble firma</button>` : ''}</div>
+      <div class="small muted" style="margin-top:4px">${x.motivo_no ? `⚠ ${esc(x.motivo_no)}` : queHace(x)}</div>
+    </div>`).join('')}</div>`;
+  $$('[data-soltar]', box).forEach((b) => b.addEventListener('click', async () => {
+    const x = lista.find((y) => +y.pedido === +b.dataset.soltar);
+    const motivo = await pedirTexto(`🔓 Soltar el apartado del pedido #${x.pedido}`,
+      `${money(x.monto)}. ${queHace(x)}\nNo se hace nada hasta que firmen los dos administradores.`, '¿Por qué se suelta?', 'Pedir las dos firmas');
+    if (!motivo) return;
+    await run(b, async () => {
+      let r;
+      try { r = await API.rpc('apartado_soltar', { p_pedido: +x.pedido, p_motivo: motivo }); }
+      catch (e) {   // el otro administrador lo pidió mientras esta pantalla estaba abierta
+        if (!/una_pendiente|duplicate key/i.test(e.message)) throw e;
+        alCambiar();
+        return toast('Ya estaba pedido: falta una firma en Caja y pagos', true);
+      }
+      toast(r?.mensaje || 'Queda esperando la otra firma en Caja y pagos');
+      alCambiar();
+    });
+  }));
+}
+
 async function pintarDepositos(box, alCambiar = () => {}) {
   if (!box) return;
   let lista;
@@ -87,7 +129,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
   const efe = ME?.dueno ? (await API.rpc('depositos_efectivo_sugerencias').catch(() => null)) || { sugerencias: {}, personas: [] } : { sugerencias: {}, personas: [] };
   const telA = (t) => { const n = String(t || '').replace(/\D/g, '').slice(-10); return n.length === 10 ? `<a href="tel:${n}">📞 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}</a>` : ''; };
   const lec = lectores.filter((l) => l.activo).pop();
-  box.innerHTML = `<div id="vigia-dep"></div>${ME?.dueno ? '<div id="lector-seg"></div><div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
+  box.innerHTML = `<div id="vigia-dep"></div><div id="apartados-dep"></div>${ME?.dueno ? '<div id="lector-seg"></div><div id="avisos-dep"></div>' : ''}<div class="card-head"><h2>🏦 Depósitos sin venta ${lista.length ? `<span class="tab-n">${lista.length}</span>` : ''}
       <span class="muted small">${lista.length ? money0(total) : 'todo emparejado 🎉'}</span></h2>
     <div class="inline"><button type="button" class="btn btn-sm" id="dp-auto" ${lista.length ? '' : 'hidden'} title="Liga solo los que tienen una única venta con el monto exacto y el mismo nombre">🔗 Emparejar solos</button>
       <button type="button" class="btn btn-sm btn-primary" id="dp-nuevo">+ Anotar depósito</button></div></div>
@@ -123,6 +165,7 @@ async function pintarDepositos(box, alCambiar = () => {}) {
 
   $('#dp-nuevo', box).onclick = () => formDeposito(refrescar);
   pintarAvisosDeposito($('#avisos-dep', box), refrescar);
+  pintarApartados($('#apartados-dep', box), refrescar);
   if (window.LectorSeguro) LectorSeguro.pintar($('#lector-seg', box), refrescar);   // retenidos, reconexión y cuadre (solo Luis)
   if (window.pintarVigia) window.pintarVigia($('#vigia-dep', box));   // Café Seguro: lo que no cuadra
   $('#dp-llave', box).onclick = async () => {
