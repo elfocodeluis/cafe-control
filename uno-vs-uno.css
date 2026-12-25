@@ -1,0 +1,18 @@
+/* 1vs1 (ver v-uno-vs-uno.js). Todo va con prefijo uv- para no tocar el resto de la app. */
+.uv-t { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+.uv-t span { display: block; font-size: 14px; font-weight: 600; }
+.uv-t b { display: block; font-size: 32px; line-height: 1.2; }
+.uv-t small, .uv-s { font-size: 13px; color: var(--muted); }
+.uv-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 12px; }
+.uv-c.card { margin: 0; }
+.uv-c .card-head { margin-bottom: 0; }
+.uv-s { margin: 0; line-height: 1.45; }
+.uv-m { margin-top: 16px; }
+.uv-m h3 { margin: 0 0 6px; font-size: 14px; }
+.uv-b { display: grid; grid-template-columns: 62px minmax(0, 1fr) 84px; align-items: center; gap: 10px; min-height: 30px; font-size: 14px; }
+.uv-b b { font-size: 17px; text-align: right; font-variant-numeric: tabular-nums; }
+.uv-b i { height: 12px; }
+.uv-b s { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--muted); }
+.uv-1 s { background: var(--brand); }
+.uv-f { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+@media (max-width: 760px) { .uv-g { grid-template-columns: minmax(0, 1fr); } .uv-t b { font-size: 26px; } }
