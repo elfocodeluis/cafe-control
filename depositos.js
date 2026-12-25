@@ -183,14 +183,16 @@ async function pintarDepositos(box, alCambiar = () => {}) {
 }
 
 /* ---------- ENVÍOS de paquetería: Por enviar → Enviado (hora, guía) → Entregado ---------- */
-// los envíos se empezaron a registrar el 5 dic 2026: lo anterior no se sabe, así que no sale como pendiente
-const ENVIOS_DESDE = new Date('2026-12-05T06:00:00Z');
+// los envíos se empezaron a registrar el 5 dic 2026 en la tarde y la app los vigila desde el 6 («vigia_desde»): lo anterior no se
+// sabe, así que no sale como pendiente ni aquí ni en McLovin Crib (Vicente, 24 dic)
+const ENVIOS_DESDE = new Date('2026-12-06T06:00:00Z');
+const envioViejo = (fechaVenta) => !!fechaVenta && new Date(fechaVenta) < ENVIOS_DESDE;
 function envioHTML(ventaId, e, fechaVenta) {
   const est = e?.estado || 'por_enviar';
   if (est === 'por_enviar') {
-    const viejo = fechaVenta && new Date(fechaVenta) < ENVIOS_DESDE;
+    const viejo = envioViejo(fechaVenta);
     return `<div class="envio">${viejo ? '' : '<span class="badge b-warn">📦 Por enviar</span>'}
-      <button type="button" class="btn btn-sm" data-envio="${ventaId}" data-a="enviado" title="Ya salió el paquete">🚚 Enviado</button></div>`;
+      <button type="button" class="btn btn-sm" data-envio="${ventaId}" data-a="enviado" title="Ya salió el paquete">🚚 ${viejo ? 'Enviado' : 'Marcar enviado'}</button></div>`;
   }
   if (est === 'enviado') {
     return `<div class="envio"><span class="badge b-info" title="${esc(e.enviado_por || '')}">🚚 Enviado ${fecha(e.enviado_fecha)}</span>${e.guia ? `<div class="small muted">Guía ${esc(e.guia)}</div>` : ''}

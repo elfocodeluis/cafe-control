@@ -2,7 +2,8 @@
    Solo lee: usa ventas_de, la misma lectura de la pantalla de Ventas. La cuenta va aparte de lo que se dibuja para poder probarla.
    Reglas para no engañarse solo: los promedios usan únicamente días completos y la misma cantidad de días de cada lote; hoy se
    compara a la misma hora; y la lectura de abajo dice cuándo el resultado depende de una sola venta o de muy pocos días.
-   Interruptor: borra en index.html la línea de crib-lotes.js (la Crib sigue igual sin esta tarjeta). */
+   Está en la pestaña 1vs1, con las otras comparaciones (Vicente, 24 dic; antes en McLovin Crib).
+   Interruptor: borra en index.html la línea de crib-lotes.js (1vs1 sigue igual sin esta tarjeta). */
 window.CribLotes = (() => {
   const INICIO = '2026-11-10';                       // primer día de ventas = día 1 del lote 1
   const FRONTERA = +new Date('2026-12-21T22:29:00Z'); // 21 dic 2026, 16:29 en México: entró la recarga 2 (Adenda 2, §1)

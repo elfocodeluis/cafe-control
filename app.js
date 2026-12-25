@@ -598,14 +598,15 @@ function rangoHTML(def = 'hoy', rapidos = true, opts = {}) {
   const lista = opts.analitica ? RANGOS.filter(([k]) => k !== 'hoy') : RANGOS;
   return `<div class="rango" data-rango>
     ${rapidos ? `<div class="seg seg-sm" data-r="quick">${quick.map(([k, l]) => `<button type="button" data-q="${k}" class="${k === def ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
-    <select data-r="sel" aria-label="Periodo">${lista.map(([k, l]) => `<option value="${k}" ${k === def ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-r="sel" aria-label="Periodo">${lista.map(([k, l]) => `<option value="${k}" ${k === def ? 'selected' : ''}>${l}</option>`).join('')}${(opts.extra || []).map((x) => `<option value="${x.clave}" data-desde="${x.desde}" data-hasta="${x.hasta}">${x.etiqueta}</option>`).join('')}</select>
     <input type="date" data-r="d1" value="${opts.d1 || hoy}" class="${def === 'custom' ? '' : 'hidden'}">
     <input type="date" data-r="d2" value="${opts.d2 || opts.d1 || hoy}" class="${def === 'custom' ? '' : 'hidden'}">
     ${opts.cal ? `<label class="rango-cal" title="Ir a un día en específico"><span aria-hidden="true">📅</span><span class="rango-cal-t">Ir a un día</span><input type="date" data-r="cal" max="${hoy}" aria-label="Ir a un día en específico"></label>` : ''}
   </div>`;
 }
 function leerRango(root) {
-  const sel = $('[data-r=sel]', root).value;
+  const sel = $('[data-r=sel]', root).value, op = $('[data-r=sel]', root).selectedOptions[0];
+  if (op?.dataset.desde) return { clave: sel, desde: op.dataset.desde, hasta: op.dataset.hasta, etiqueta: op.textContent, hoy: false, dia: null };   // opts.extra: trae sus horas exactas
   const hoy = diaMX();
   const [y, m] = hoy.split('-').map(Number);
   const mes = (yy, mm) => { const d = new Date(Date.UTC(yy, mm - 1, 1)); return d.toISOString().slice(0, 10); };

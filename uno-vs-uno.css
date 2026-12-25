@@ -16,3 +16,4 @@
 .uv-1 s { background: var(--brand); }
 .uv-f { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
 @media (max-width: 760px) { .uv-g { grid-template-columns: minmax(0, 1fr); } .uv-t b { font-size: 26px; } }
+.uv-l { margin-top: 20px; }   /* lote 1 contra lote 2 */

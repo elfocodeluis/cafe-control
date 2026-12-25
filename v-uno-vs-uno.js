@@ -2,6 +2,7 @@
    atendidos y la utilidad que le dejaron a la cafetería, en dos cuadros: los del chat de ventas y los agregados a mano.
    Solo lee: usa ventas_de (la de Ventas) y pedidos_tablero (la de Bot). No enseña clientes, teléfonos ni notas.
    La ven los mismos que McLovin Crib: él y Luis. La cuenta va aparte de lo que se dibuja para poder probarla.
+   Abajo va «Lote 1 contra lote 2» (crib-lotes.js), que antes estaba en McLovin Crib.
    Interruptor: borra en index.html las líneas de uno-vs-uno.css y v-uno-vs-uno.js. */
 window.UnoVsUno = (() => {
   const INICIO = '2026-12-21T22:29:00Z';   // 21 dic 2026, 16:29 en México: la misma frontera del reparto por bolsas y de «Lote 1 contra lote 2»
@@ -54,7 +55,8 @@ window.UnoVsUno = (() => {
       const [gente, ventas, tb] = await Promise.all([API.rpc('ventas_panel', p), API.rpc('ventas_de', p), API.rpc('pedidos_tablero', { p_dias: dias })]);
       const mc = gente.find(ES_MC) || gente.find(de(/vicente/i)), ro = gente.find(ES_ROLA);
       if (!mc || !ro) throw new Error(`No encontré a ${mc ? 'Rola' : 'McLovin'} entre los vendedores activos`);
-      v.innerHTML = html(calcular(ventas, tb.pedidos || [], [mc, ro].map((x) => ({ id: x.vendedor_id, nombre: x.nombre }))));
+      v.innerHTML = `${html(calcular(ventas, tb.pedidos || [], [mc, ro].map((x) => ({ id: x.vendedor_id, nombre: x.nombre }))))}<div class="uv-l" data-lotes></div>`;
+      if (window.CribLotes) CribLotes.montar($('[data-lotes]', v), mc.vendedor_id);   // se carga aparte: si falla, lo de arriba sigue
     };
   }
   return { calcular, utilidad, html, INICIO };

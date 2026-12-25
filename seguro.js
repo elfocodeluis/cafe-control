@@ -146,15 +146,23 @@ window.pintarAcuses = async (v) => {
   const CLAVE = `entregas_vistas_${ME.id}`;
   const vistas = new Set(store.get(CLAVE, []).map(String));
   l = l.filter((x) => !vistas.has(String(x.id)));
+  // Vicente, 24 dic: a él no le salen las que se entregó él mismo (recargas automáticas de sus ventas): ya están registradas y no
+  // confirman nada. Lo que falte confirmar sale siempre. A los demás les sale todo, como antes.
+  if (/mclov/i.test(`${ME.usuario || ''} ${ME.nombre || ''}`)) l = l.filter((x) => x.acuse === 'pendiente' || x.entrego !== String(ME.nombre || '').split(' (')[0]);
   if (!l.length || !v.isConnected) return;
-  const box = document.createElement('div');
-  box.className = 'card acuse-card';
-  box.innerHTML = `<div class="acuse-h"><b>📦 Te entregaron</b>
-      <span class="small muted">Ya está en tu inventario. Revísalo: si cuadra, quita el aviso; si no, avísale hoy a quien te lo entregó.</span></div>
+  const lugar = $('[data-acuses]', v), faltan = l.filter((x) => x.acuse === 'pendiente').length;   // con lugar propio (McLovin Crib) va en un renglón que se abre
+  const box = document.createElement(lugar ? 'details' : 'div');
+  box.className = `card acuse-card${lugar ? ' acuse-pl' : ''}`;
+  if (lugar) box.open = !!faltan;
+  const nota = 'Ya está en tu inventario. Revísalo: si cuadra, quita el aviso; si no, avísale hoy a quien te lo entregó.';
+  const titulo = (q) => `Te entregaron ${q.length === 1 ? '1 vez' : `${q.length} veces`} · ${fnum(q.reduce((t, x) => t + +x.piezas, 0))} pz`;
+  box.innerHTML = `${lugar ? `<summary><span aria-hidden="true">📦</span><span><b>${titulo(l)}</b><small>${faltan ? `falta que confirmes ${faltan}` : 'en las últimas 48 horas'}</small></span></summary><p class="small muted">${nota}</p>`
+    : `<div class="acuse-h"><b>📦 Te entregaron</b>
+      <span class="small muted">${nota}</span></div>`}
     ${l.map((x) => `<div class="pp"><span class="mini-ava mini-of">📦</span>
       <div><b>${esc(x.detalle)}</b><div class="small muted">Te entregó ${esc(x.entrego || '—')} · ${fecha(x.fecha)}</div></div>
       <b class="pp-m">${x.piezas} pz</b><div class="pp-b"><button type="button" class="btn btn-sm btn-primary" data-sicuadra="${x.id}">✓ Sí me cuadra</button><button type="button" class="btn btn-sm" data-nocuadra="${x.id}">⚠️ Algo no cuadra</button></div></div>`).join('')}`;
-  v.prepend(box);
+  if (lugar) lugar.replaceChildren(box); else v.prepend(box);
   // blindaje (20261217_1500): la entrega de OTRO queda «por acusar»; «Sí me cuadra» la acusa en la base
   const acusar = (id) => l.find((e) => String(e.id) === String(id))?.acuse === 'pendiente';
   $$('[data-sicuadra]', box).forEach((b) => b.addEventListener('click', async () => {
@@ -162,6 +170,7 @@ window.pintarAcuses = async (v) => {
     store.set(CLAVE, [...new Set([...store.get(CLAVE, []).map(String), b.dataset.sicuadra])].slice(-200));
     b.closest('.pp').remove();
     if (!$('.pp', box)) box.remove();
+    else if (lugar) $('summary b', box).textContent = titulo(l.filter((x) => $(`[data-sicuadra="${x.id}"]`, box)));
     toast('Listo, se quitó el aviso');
   }));
   // Vicente, 12 dic 2026: el aviso sale por el chat del equipo, dirigido a quien entregó. No mueve inventario.

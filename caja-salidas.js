@@ -230,16 +230,15 @@
   const ICO = { gasto: '🧾', perdida: '💳', perdida_regresar: '↩️', admin_rol: '👤', almacen: '📦', solicitud: '⏳' };
   const ETQ = { gasto: 'Firmar gasto', admin_rol: 'Firmar cambio', almacen: 'Firmar movimiento', solicitud: 'Firmar', credito: 'Firmar crédito', pedido_cancelar: 'Firmar cancelación', pedido_cambiar_producto: 'Firmar cambio', cambio_escasez: 'Aprobar cambio', corte: 'Firmar corte', corte_lote: 'Firmar corte de lote' };
   // acciones: solo esas (p. ej. ['almacen'] en la pantalla del almacén); sin acciones, todas
-  async function firmas(box, alCambiar = () => {}, { acciones = null } = {}) {
+  // plegar: las que ya firmaste y solo esperan al otro quedan en un renglón que se abre (McLovin Crib, Vicente 24 dic)
+  async function firmas(box, alCambiar = () => {}, { acciones = null, plegar = false } = {}) {
     if (!box) return;
     let r;
     try { r = await DobleLlave.lista(); } catch (e) { box.innerHTML = ''; return; }
     const pend = r.lista.filter((x) => x.estado === 'pendiente' && (!acciones || acciones.includes(x.accion)));
     if (!pend.length) { box.innerHTML = ''; return; }
     const mias = pend.filter((x) => x.admins.some((a) => a.id === ME?.id && !a.firmo));
-    box.innerHTML = `<section class="cs-firmas" aria-label="Decisiones esperando firma">
-      <div class="cs-firmas-h"><h2>🔑 Esperando firma</h2><span>${mias.length ? `<b>${mias.length}</b> ${mias.length === 1 ? 'espera' : 'esperan'} la tuya` : 'todas tienen tu firma · falta la del otro'}</span></div>
-      <div class="cs-firmas-l">${pend.map((x) => { const falta = x.admins.filter((a) => !a.firmo).map((a) => corto(a.nombre)); const p = x.params || {};
+    const tarjeta = (x) => { const falta = x.admins.filter((a) => !a.firmo).map((a) => corto(a.nombre)); const p = x.params || {};
         // si el resumen ya empieza con su emoji (⛽, 📥, 🎒…), ese es el ícono y no se repite en el texto
         const em = (x.resumen || '').match(/^(\p{Extended_Pictographic}\uFE0F?)\s*/u);
         return `<article class="cs-fc ${p.regla ? 'fuera' : ''}" data-id="${x.id}">
@@ -247,7 +246,15 @@
           <small>Propuso ${esc(corto(x.propuso))} · ${hace(x.creado)}${p.de ? ` · ${esc(p.de)}` : ''}${p.concepto && x.accion === 'gasto' ? ` · ${esc(limpiar(p.concepto))}` : ''}</small>
           ${p.regla ? `<span class="cs-fc-r">⚠ Fuera de regla: ${esc(p.regla)}</span>` : ''}
           <span class="cs-fc-f">Falta: <b>${esc(falta.join(' y '))}</b></span></div></div>
-        <div class="cs-fc-a"><div data-ring></div>${x.admins.some((a) => a.id === ME?.id && !a.firmo) ? '<button type="button" class="btn btn-sm btn-ghost cs-no" data-no>✕ No lo apruebo</button>' : ''}</div></article>`; }).join('')}</div></section>`;
+        <div class="cs-fc-a"><div data-ring></div>${x.admins.some((a) => a.id === ME?.id && !a.firmo) ? '<button type="button" class="btn btn-sm btn-ghost cs-no" data-no>✕ No lo apruebo</button>' : ''}</div></article>`; };
+    const abiertas = plegar ? mias : pend, listas = plegar ? pend.filter((x) => !mias.includes(x)) : [];
+    const deQuien = [...new Set(listas.flatMap((x) => x.admins.filter((a) => !a.firmo).map((a) => corto(a.nombre))))].join(' y ');
+    const conMia = listas.every((x) => x.admins.some((a) => a.id === ME?.id && a.firmo));
+    box.innerHTML = `${abiertas.length ? `<section class="cs-firmas" aria-label="Decisiones esperando firma">
+      <div class="cs-firmas-h"><h2>🔑 Esperando firma</h2><span>${mias.length ? `<b>${mias.length}</b> ${mias.length === 1 ? 'espera' : 'esperan'} la tuya` : 'todas tienen tu firma · falta la del otro'}</span></div>
+      <div class="cs-firmas-l">${abiertas.map(tarjeta).join('')}</div></section>` : ''}
+      ${listas.length ? `<details class="cs-firmas cs-listas"><summary><span aria-hidden="true">🔑</span><span><b>${listas.length === 1 ? '1 decisión espera' : `${listas.length} decisiones esperan`} a ${esc(deQuien)}</b>${conMia ? `<small>ya ${listas.length === 1 ? 'tiene' : 'tienen'} tu firma</small>` : ''}</span></summary>
+        <div class="cs-firmas-l">${listas.map(tarjeta).join('')}</div></details>` : ''}`;
     pend.forEach((x) => {
       const card = $(`.cs-fc[data-id="${x.id}"]`, box);
       $('[data-ring]', card).append(DobleLlave.crear({ accion: x.accion, clave: x.clave, params: x.params, resumen: x.resumen, pendiente: x,

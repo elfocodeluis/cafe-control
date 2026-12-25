@@ -35,7 +35,8 @@
 .card-head + .crib-mas > summary { border-top: 0; }
 .crib-s[data-sec] { scroll-margin-top: 80px; }
 .crib-cmp b { font-size: 18px; }
-.crib-n + .crib-mas { margin-top: 12px; }
+.crib-n + .crib-mas, .crib-f + .crib-mas, .crib-2 + .crib-mas { margin-top: 12px; }
+.crib-n.crib-np { margin: 0 0 12px; }   /* nota que explica el renglón de arriba */
 .crib-lk { min-height: 40px; padding: 6px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
 .crib-g { columns: 2; column-gap: 16px; }
 .crib-s { break-inside: avoid; margin: 0 0 16px; }
@@ -87,10 +88,14 @@
 .crib-e > small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .crib-ep { display: flex; flex-wrap: wrap; gap: 2px 14px; font-variant-numeric: tabular-nums; }
 .crib-em { margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
+/* los dos grupos comparten renglones: si las fechas ocupan dos líneas, las tarjetas de «Hoy» y «Periodo» siguen parejas */
+@media (min-width: 1101px) { .crib-4 { grid-template-rows: auto 1fr; } .crib-4 > section { display: grid; grid-row: span 2; grid-template-rows: subgrid; } .crib-ph { align-content: flex-end; } }
 @media (max-width: 1100px) { .crib-4 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .crib-g { columns: 1; } }
 @media (max-width: 560px) {
   .crib-r { margin-left: 0; width: 100%; }
+  .crib-r .seg { flex: 1 1 100%; }
+  .crib-r .seg button { flex: 1 1 auto; min-height: 40px; padding-inline: 6px; }
   .crib-seg button { padding: 6px 2px; font-size: 13px; }
   .crib-2 { column-gap: 20px; }
   .crib-fa + .crib-fa::before { left: -10px; }
@@ -122,6 +127,8 @@
 .crib-fa .crib-f > div { display: contents; }
 .crib-fa .crib-m { grid-row: 1; grid-column: 2; }
 .crib-fa .crib-f small { grid-row: 2; grid-column: 1 / -1; }
+.crib-2.una { grid-template-columns: minmax(0, 1fr); }
+.crib-so { margin-top: 12px; }   /* Leftovers: su propio saldo, debajo de los dos lotes */
 .crib-ft .crib-f { border-top-width: 2px; }
 .crib-ft .crib-m { font-size: 18px; }
 @container (max-width: 400px) {
@@ -129,10 +136,12 @@
   .crib-fa .crib-m { grid-row: 2; grid-column: 1; }
   .crib-fa .crib-f small { grid-row: 3; }
 }
-.crib-kf { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 22px; }
-.crib-kf small { display: block; font-size: 12.5px; font-weight: 500; letter-spacing: 0; opacity: .82; }
+/* un renglón por cuenta: nombre a la izquierda y monto a la derecha; en la tarjeta angosta del celular, el monto baja */
+.crib-kf { display: grid; gap: 2px; font-size: 22px; }
+.crib-kf > span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }
+.crib-kf small { font-size: 12.5px; font-weight: 500; letter-spacing: 0; opacity: .82; }
 
-/* Lote 1 contra lote 2 (22 dic, crib-lotes.js) */
+/* Lote 1 contra lote 2 (22 dic, crib-lotes.js); desde el 24 dic está en la pestaña 1vs1 */
 .cl { break-inside: auto; }
 .cl .card-head { flex-wrap: wrap; gap: 8px; }
 .cl-l { margin: 8px 0 12px; padding: 10px 12px; border-left: 3px solid var(--muted); font-size: 14px; line-height: 1.45; }

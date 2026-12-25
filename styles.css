@@ -1819,6 +1819,16 @@ body.arrastrando .cesta { border-color: var(--accent); background: var(--accent-
 .acuse-card{border:1px solid var(--warn, #e0a030);margin-bottom:14px}
 .acuse-h{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
 .acuse-card .pp{margin-top:10px}
+/* en McLovin Crib: un renglón que se abre (Vicente, 24 dic) */
+.acuse-card.acuse-pl{border-color:var(--border);padding-block:0;margin-bottom:16px}
+.acuse-pl>summary{display:flex;align-items:center;gap:12px;min-height:52px;font-size:14px;cursor:pointer;list-style:none}
+.acuse-pl>summary::-webkit-details-marker{display:none}
+.acuse-pl>summary>span:first-child{flex:none;width:26px;font-size:20px;text-align:center}
+.acuse-pl>summary small{display:block;font-size:12.5px;color:var(--muted)}
+.acuse-pl>summary::after{content:'›';margin-left:auto;font-size:20px;color:var(--muted);transition:transform .2s}
+.acuse-pl[open]>summary::after{transform:rotate(90deg)}
+.acuse-pl>p{margin:0}
+.acuse-pl>:last-child{margin-bottom:16px}
 /* Café Seguro: recargas inteligentes */
 .rec-card .rec{padding:10px 0;border-top:1px solid var(--line, rgba(255,255,255,.08))}
 .rec-card .rec:first-of-type{border-top:0}

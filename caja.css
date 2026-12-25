@@ -43,6 +43,15 @@
 .cs-firmas-h h2 { margin: 0; font-family: var(--cj-display); font-weight: 500; font-size: 18px; }
 .cs-firmas-h span { font-size: 13px; color: var(--muted); }
 .cs-firmas-l { display: grid; gap: 10px; }
+/* las que ya firmaste y esperan al otro: un renglón que se abre (McLovin Crib) */
+.cs-listas { padding: 0 16px; }
+.cs-listas > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: 14px; cursor: pointer; list-style: none; }
+.cs-listas > summary::-webkit-details-marker { display: none; }
+.cs-listas > summary > span:first-child { flex: none; width: 26px; font-size: 20px; text-align: center; }
+.cs-listas > summary small { display: block; font-size: 12.5px; color: var(--muted); }
+.cs-listas > summary::after { content: '›'; margin-left: auto; font-size: 20px; color: var(--muted); transition: transform .2s; }
+.cs-listas[open] > summary::after { transform: rotate(90deg); }
+.cs-listas > .cs-firmas-l { padding-bottom: 16px; }
 .cs-fc { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
 .cs-fc.fuera { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); }
 .cs-fc-i { display: flex; gap: 12px; align-items: flex-start; min-width: 0; flex: 1 1 280px; }
